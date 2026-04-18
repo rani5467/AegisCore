@@ -1,0 +1,15 @@
+nohup: ignoring input
+INFO:     Will watch for changes in these directories: ['/home/kam/Desktop/files (6)/backend']
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [40976] using WatchFiles
+
+╔══════════════════════════════════════════════════════════════╗
+║         Cyber AI Agent — SOC Platform                  ║
+║         Kali Linux Edition — Refactored             ║
+╚══════════════════════════════════════════════════════════════╝
+    
+[*] Ensuring port 8000 is free...
+[*] Starting Cyber AI Agent — SOC Platform on port 8000...
+INFO:     Started server process [40996]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.

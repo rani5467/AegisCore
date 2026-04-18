@@ -1,0 +1,49 @@
+import json
+from app.nexus.router import generate_ollama
+from app.core.config import NEXUS_E4B_MODEL
+
+COMPLIANCE_REPORT_PROMPT = """You are the Lead Cybersecurity Compliance Officer for an Algerian Enterprise.
+Your task is to transform raw technical evidence into a "C-Level Executive Summary Report" aligned with National Digital Sovereignty regulations.
+
+Raw Evidence Collected:
+{evidence_text}
+
+Output MUST be valid JSON matching this structure:
+{{
+  "report_title": "Enterprise Cyber Sovereignty & Risk Assessment",
+  "threats_blocked": ["List of threats mitigated or actions blocked by the Validation Gate"],
+  "policy_violations": ["List of non-compliant configurations (e.g., unauthorized assets, open cleartext ports)"],
+  "compliance_status": "COMPLIANT, WARNING, or NON-COMPLIANT",
+  "executive_summary": "A concise 3-sentence summary prioritizing sovereign risk and business impact.",
+  "recommended_actions": ["List of strict recommendations to enforce local security policies"]
+}}
+
+Do NOT provide markdown. ONLY valid JSON. Keep the tone highly professional, objective, and risk-focused.
+"""
+
+def generate_compliance_report(evidence: list[str], blocked_actions: list[str] = None) -> dict:
+    """"Generates an AI-driven compliance report using E4B based on collected mission evidence."""
+    if not evidence and not blocked_actions:
+        return {"error": "No evidence or actions provided for the compliance report."}
+        
+    # Append blocked actions to the evidence text so the E4B model knows about them
+    combined = list(evidence)
+    if blocked_actions:
+        combined.append(f"ACTIONS BLOCKED BY SOVEREIGNTY GATE: {blocked_actions}")
+        
+    evidence_text = "\n".join(combined)
+    
+    prompt = COMPLIANCE_REPORT_PROMPT.format(evidence_text=evidence_text)
+    
+    response = generate_ollama(
+        model=NEXUS_E4B_MODEL,
+        prompt=prompt,
+        format_type="json"
+    )
+    
+    try:
+        report = json.loads(response)
+        return report
+    except json.JSONDecodeError:
+        print(f"[REPORTER ERROR] JSON decode failed: {response}")
+        return {"error": "Failed to map executive report. Model output was not valid JSON.", "raw_output": response}

@@ -1,0 +1,75 @@
+import aiohttp
+from typing import Optional, Dict
+from app.core import config
+
+# BACKUP OF CLOUD-BASED AI SERVICES (CLAUDE, DEEPSEEK, GEMINI)
+# Created: 2026-04-09 19:30
+
+SOC_SYSTEM_PROMPT = """Tu es CyberAI Agent, un expert en cybersécurité de niveau mondial dans une plateforme SOC professionnelle Kali Linux.
+(System prompt omitted for brevity in backup comments)
+"""
+
+async def call_claude(message: str) -> str:
+    if not config.CLAUDE_API_KEY:
+        raise Exception("Claude API key not configured")
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            "https://api.anthropic.com/v1/messages",
+            headers={
+                "Content-Type": "application/json",
+                "x-api-key": config.CLAUDE_API_KEY,
+                "anthropic-version": "2023-06-01"
+            },
+            json={
+                "model": "claude-sonnet-4-20250514",
+                "max_tokens": 2000,
+                "system": SOC_SYSTEM_PROMPT,
+                "messages": [{"role": "user", "content": message}]
+            },
+            timeout=aiohttp.ClientTimeout(total=30)
+        ) as resp:
+            data = await resp.json()
+            if resp.status != 200:
+                raise Exception(f"Claude error: {data}")
+            return data["content"][0]["text"]
+
+async def call_deepseek(message: str) -> str:
+    if not config.DEEPSEEK_API_KEY:
+        raise Exception("DeepSeek API key not configured")
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            "https://api.deepseek.com/v1/chat/completions",
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {config.DEEPSEEK_API_KEY}"},
+            json={
+                "model": "deepseek-chat",
+                "max_tokens": 2000,
+                "messages": [
+                    {"role": "system", "content": SOC_SYSTEM_PROMPT},
+                    {"role": "user", "content": message}
+                ]
+            },
+            timeout=aiohttp.ClientTimeout(total=30)
+        ) as resp:
+            data = await resp.json()
+            if resp.status != 200:
+                raise Exception(f"DeepSeek error: {data}")
+            return data["choices"][0]["message"]["content"]
+
+async def call_gemini(message: str) -> str:
+    if not config.GEMINI_API_KEY:
+        raise Exception("Gemini API key not configured")
+    model_name = config.GEMINI_MODEL_NAME or "gemini-1.5-flash"
+    async with aiohttp.ClientSession() as session:
+        async with session.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={config.GEMINI_API_KEY}",
+            headers={"Content-Type": "application/json"},
+            json={
+                "contents": [{"role": "user", "parts": [{"text": SOC_SYSTEM_PROMPT + "\n\nQuestion: " + message}]}],
+                "generationConfig": {"maxOutputTokens": 2000}
+            },
+            timeout=aiohttp.ClientTimeout(total=30)
+        ) as resp:
+            data = await resp.json()
+            if resp.status != 200:
+                raise Exception(f"Gemini error: {data}")
+            return data["candidates"][0]["content"]["parts"][0]["text"]

@@ -1,0 +1,68 @@
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap');
+
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #020617;
+  --color-deep: #0f172a;
+  --color-panel: #1e293b;
+  --color-border: #334155;
+  --color-cyber-lime: #84cc16;
+  --color-alert-red: #ef4444;
+  --color-nexus-blue: #3b82f6;
+  --color-text-main: #e2e8f0;
+  --color-text-dim: #94a3b8;
+
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  /* Legacy Compatibility Variables */
+  --ink: #020810; --deep: #060d1a; --panel: #0a1525; --card: #0e1c30; --hover: #131f35; --border: #172035;
+  --cyan: #00f0c8; --cg: rgba(0,240,200,.15); --red: #ff2255; --rg: rgba(255,34,85,.18);
+  --gold: #f0b429; --purple: #9b59ff; --green: #00e676; --orange: #ff8c00;
+  --text: #a8c4e0; --dim: #3a5570;
+  --mono: 'DM Mono', monospace; --title: 'Syne', sans-serif; --ui: 'Outfit', sans-serif;
+}
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background-color: var(--color-ink);
+    color: var(--color-text-main);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  ::-webkit-scrollbar {
+    width: 4px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-panel);
+    border-radius: 10px;
+  }
+}
+
+/* Custom Animations */
+@keyframes pulse-glow {
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 3s ease-in-out infinite;
+}
+
+/* Custom Scrollbar for Thought Stream */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 3px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #334155;
+}
