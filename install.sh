@@ -10,7 +10,11 @@ set -e
 
 # --- Configuration ---
 INSTALL_DIR="/opt/cyberai"
-REPO_URL="https://github.com/rani5467/cyberai.git"
+if [ -n "$GITHUB_TOKEN" ]; then
+    REPO_URL="https://oauth2:${GITHUB_TOKEN}@github.com/rani5467/cyberai.git"
+else
+    REPO_URL="https://github.com/rani5467/cyberai.git"
+fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- Hardware Detection ---
