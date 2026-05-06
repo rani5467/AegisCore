@@ -10,7 +10,7 @@ set -e
 
 # --- Configuration ---
 INSTALL_DIR="/opt/cyberai"
-REPO_URL="https://github.com/YourUsername/cyberai.git" # User: Update this for GitHub one-liner
+REPO_URL="https://github.com/rani5467/cyberai.git"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # --- Hardware Detection ---
