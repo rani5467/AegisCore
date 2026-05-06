@@ -10,8 +10,8 @@ if __name__ == "__main__":
 ╚══════════════════════════════════════════════════════════════╝
     """)
     
-    # Clean up port 8000 if in use
-    PORT = 8000
+    # Clean up port 8005 if in use
+    PORT = 8005
     print(f"[*] Ensuring port {PORT} is free...")
     import subprocess
     import time

@@ -344,6 +344,8 @@ header {
 .cmod { display: flex; gap: 4px; padding: 10px 20px; background: var(--deep); }
 .cmb { flex: 1; padding: 6px; font-size: 8px; font-weight: 800; border-radius: 4px; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text-dim); }
 .cmb.on { color: #fff; border-color: currentColor; }
+.cmb.u.on { border-color: var(--primary); color: var(--primary); }
+.cmb.n.on { border-color: var(--green); color: var(--green); }
 .cmb.c.on { border-color: var(--purple); color: var(--purple); }
 .cmb.d.on { border-color: var(--cyan); color: var(--cyan); }
 .cmb.g.on { border-color: var(--gold); color: var(--gold); }
@@ -515,9 +517,18 @@ header {
   white-space: nowrap;
 }
 
-/* ── UTILS ── */
-.btn-m { background-color: var(--accent); color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; }
-.cve-row { display: flex; justify-content: space-between; font-size: 11px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
-.cscore { font-family: var(--font-mono); font-weight: 800; padding: 1px 4px; border-radius: 3px; }
-.cscore.c { background: var(--red); color: #fff; }
-.cscore.h { background: var(--orange); color: #000; }
+/* ── ENTERPRISE ENHANCEMENTS ── */
+.mbox.danger { border: 2px solid var(--red); box-shadow: 0 0 40px rgba(255, 51, 102, 0.3); }
+.mbox.danger h2 { color: var(--red); text-shadow: 0 0 10px rgba(255, 51, 102, 0.5); }
+
+#tasksList .tli {
+  border-left: 3px solid var(--cyan);
+  background: rgba(0, 210, 255, 0.03);
+  margin-bottom: 10px;
+  padding: 12px;
+  transition: all 0.3s;
+}
+#tasksList .tli.re { border-left-color: var(--red); background: rgba(255, 51, 102, 0.03); }
+#tasksList .tli:hover { background: var(--bg-hover); transform: translateX(5px); }
+
+.tcnt { font-family: var(--font-mono); font-size: 11px; margin-top: 6px; color: var(--text); }

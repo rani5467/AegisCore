@@ -1,0 +1,40 @@
+Integrated Kali Linux Tools
+===========================
+
+HexStrike integrates 100+ security tools via the `mcp_bridge.py`.
+
+RECONNAISSANCE
+--------------
+- nmap: Service and port discovery.
+- masscan: High-speed IP scanning.
+- rustscan: Port discovery with high throughput.
+- autorecon: Automated multi-tool enumeration.
+
+WEB SCANNING
+------------
+- gobuster: Directory and DNS fuzzing.
+- ffuf: Fast web fuzzing.
+- nikto: General web vulnerability scanning.
+- nuclei: Template-based vulnerability scanning.
+- sqlmap: Automated SQL injection.
+
+EXPLOITATION
+------------
+- msfconsole: Full Metasploit Framework integration.
+- msfvenom: Payload generation.
+- hydra: Parallelized login cracker.
+- john/hashcat: High-performance password cracking.
+
+ENUMERATION
+-----------
+- enum4linux-ng: Deep SMB/AD enumeration.
+- smbmap: Shared resource mapping.
+- netexec (nxc): Multi-protocol execution.
+- responder: LLMNR/NBT-NS/MDNS poisoning.
+
+OSINT & WEB RECON
+-----------------
+- subfinder: Passive subdomain discovery.
+- katana: Modern web crawling.
+- httpx: Service probing and tech detection.
+- gau: Passive URL discovery.

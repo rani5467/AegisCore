@@ -1,39 +1,34 @@
 from enum import Enum
 import requests
 from typing import Dict, Any
-
-from app.core.config import NEXUS_E2B_MODEL, NEXUS_E4B_MODEL, NEXUS_COMPLEXITY_THRESHOLD, OLLAMA_BASE_URL
+from app.core import config
 from app.nexus.models import ModelDecision
 
 class TaskComplexity(Enum):
     REFLEXIVE = "e2b"
     COGNITIVE = "e4b"
 
-def generate_ollama(model: str, prompt: str, system: str = "", format_type: str = "") -> str:
-    payload = {
-        "model": model,
-        "prompt": prompt,
-        "system": system,
-        "stream": False,
-        "options": {"temperature": 0.1}
-    }
-    if format_type == "json":
-        payload["format"] = "json"
+async def generate_ai_response(model: str, prompt: str, system: str = "", format_type: str = "") -> str:
+    """
+    Unified AI generation entry point for NEXUS.
+    Routes to HexStrike AI Core (Cloud primary, Local fallback).
+    """
+    from app.services.local_gemma_agent import call_local_gemma
     
-    try:
-        res = requests.post(f"{OLLAMA_BASE_URL}/api/generate", json=payload, timeout=120)
-        
-        # Memory Fallback Check: If 500 OOM occurs, retry with gemma:2b (Reflexive)
-        if res.status_code == 500 and "memory" in res.text.lower() and model != "gemma:2b":
-            print(f"[RECOVERY] OOM detected for {model}. Falling back to gemma:2b...")
-            payload["model"] = "gemma:2b"
-            res = requests.post(f"{OLLAMA_BASE_URL}/api/generate", json=payload, timeout=120)
-            
-        res.raise_for_status()
-        return res.json().get("response", "")
-    except Exception as e:
-        print(f"Ollama generation error ({model}): {e}")
-        return ""
+    # We pass 'format_type' to support JSON mode if requested
+    result = await call_local_gemma(message=prompt, system_prompt=system, format_type=format_type)
+    
+    # Extract the main response text
+    # Note: call_local_gemma returns a dict with 'response', 'thought', etc.
+    # For NEXUS loop, we primarily need the 'response' (or 'command' if applicable)
+    
+    response_text = result.get("response", "")
+    
+    # If the model is supposed to return JSON, we should ensure we return clean JSON
+    # The 'response' from call_local_gemma might contain markdown or status messages
+    # but for Planner/Observer we need the raw content.
+    
+    return response_text
 
 def score_complexity(task: str) -> int:
     """Heuristic scoring: keyword weights + structural analysis"""
@@ -60,10 +55,10 @@ def route_task(task_description: str) -> ModelDecision:
     """Decides whether to use E2B or E4B based on complexity."""
     score = score_complexity(task_description)
     
-    if score >= NEXUS_COMPLEXITY_THRESHOLD:
+    if score >= config.NEXUS_COMPLEXITY_THRESHOLD:
         return ModelDecision(model="e4b", reason="High complexity features detected", complexity_score=score)
     else:
         return ModelDecision(model="e2b", reason="Task is reflexive and simple", complexity_score=score)
 
 def get_model_name(decision: str) -> str:
-    return NEXUS_E4B_MODEL if decision == "e4b" else NEXUS_E2B_MODEL
+    return config.HEXSTRIKE_LOCAL_MODEL

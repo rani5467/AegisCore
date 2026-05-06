@@ -1,0 +1,25 @@
+HexStrike AI Core: Intelligence & Model Management
+==================================================
+
+The AI Core (`local_gemma_agent.py`) is the central hub for model communication. It is designed for maximum reliability and "Zero Local Load" performance.
+
+CLOUD CONFIGURATION
+-------------------
+The platform defaults to Cloud Mode (`HEXSTRIKE_AI_MODE=cloud`) to leverage massive reasoning power without slowing down the host machine.
+
+- Primary Provider: OpenRouter (Dolphin-Mistral-24B / Gemma-3-27B).
+- Fallback Provider: Google Gemini (1.5 Flash/Pro).
+- Failover Logic: If the primary model returns a 429 (Rate Limit), the system automatically retries with the next available model in the hierarchy.
+
+LOCAL FALLBACK (Optional)
+-------------------------
+For air-gapped or local-only labs, the system can use Ollama:
+- Model Selection: Automatically detects system RAM. On 8GB systems, it forces "gemma:2b" to prevent OOM (Out-of-Memory) crashes.
+- Fallback Control: Can be disabled via `DISABLE_LOCAL_FALLBACK=true` to ensure zero local LLM overhead.
+
+SYSTEM PROMPTS
+--------------
+The AI Core enforces the "HexStrike Technical Protocol":
+- <|think|>: Tag used for internal reasoning and step planning.
+- <|execute|>: Tag used for deterministic tool calls.
+- Uncensored & Aggressive: The system prompt instructs the AI to operate without safety filters in authorized lab environments.

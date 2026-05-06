@@ -88,10 +88,31 @@ export default function DefenseActive({ call, backendOnline }) {
               </div>
            </div>
 
-           <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 p-6 rounded-2xl">
-              <h4 className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-4 flex items-center gap-2">
-                 <Activity className="w-3.5 h-3.5" /> Firewall Telemetry
-              </h4>
+            <div className="bg-panel/30 backdrop-blur-md border border-slate-800/50 p-6 rounded-2xl shadow-xl">
+               <h4 className="text-[10px] font-black text-white uppercase tracking-[0.2em] mb-6 flex items-center gap-2">
+                  <Zap className="w-3.5 h-3.5 text-cyber-lime" /> Honeypot Orchestration
+               </h4>
+               <div className="space-y-4">
+                  {[
+                    { name: 'SSH Decoy (Port 22)', active: true },
+                    { name: 'Web Portal Honey (80)', active: false },
+                    { name: 'SMB Ghost Share', active: false },
+                  ].map((h, i) => (
+                    <div key={i} className="flex justify-between items-center p-3 bg-deep/50 border border-slate-800/40 rounded-xl">
+                       <span className="text-[10px] font-bold text-slate-300 uppercase tracking-tighter">{h.name}</span>
+                       <div className={`w-8 h-4 rounded-full relative transition-colors ${h.active ? 'bg-cyber-lime' : 'bg-slate-800'}`}>
+                          <div className={`absolute top-1 w-2 h-2 rounded-full bg-white transition-all ${h.active ? 'right-1' : 'left-1'}`} />
+                       </div>
+                    </div>
+                  ))}
+                  <button className="w-full py-3 mt-2 bg-nexus-blue/10 hover:bg-nexus-blue text-nexus-blue hover:text-white border border-nexus-blue/30 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all">Deploy Decoys</button>
+               </div>
+            </div>
+
+            <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 p-6 rounded-2xl">
+               <h4 className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-4 flex items-center gap-2">
+                  <Activity className="w-3.5 h-3.5" /> Firewall Telemetry
+               </h4>
               <div className="space-y-3">
                  <div className="flex justify-between text-[11px]">
                     <span className="text-slate-500 font-medium">Policy Mode</span>

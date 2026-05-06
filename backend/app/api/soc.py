@@ -39,12 +39,16 @@ async def get_rules(user: models.User = Depends(get_current_user), db: Session =
 
 @router.get("/api/soc/evidence")
 async def get_evidence(user: models.User = Depends(get_current_user), db: Session = Depends(session.get_db)):
-    # Simple mock/fetch of evidence from the CTF/SOC log
-    # For now, we return a list of latest mission activities
-    return [
-        "Nmap scan completed for target 192.168.1.1 — 10 open ports found.",
-        "Searchsploit mapping successfully found 3 exploits for vsftpd 2.3.4.",
-        "FFUF directory discovery identified /admin and /backup.",
-        "New CTF flag 'USER' captured and logged in persistent storage.",
-        "AI Agent Reasoning: Vulnerability CVE-2023-1234 identified as critical."
-    ]
+    import os
+    # Read from real evidence_log.md instead of returning mock data
+    evidence_file = os.path.join(os.getcwd(), "evidence_log.md")
+    evidence_list = []
+    if os.path.exists(evidence_file):
+        with open(evidence_file, "r") as f:
+            for line in f.readlines():
+                if line.startswith("|") and not line.startswith("| Timestamp") and not line.startswith("| :---"):
+                    parts = line.split("|")
+                    if len(parts) >= 5:
+                        timestamp, category, source, data = parts[1].strip(), parts[2].strip(), parts[3].strip(), parts[4].strip()
+                        evidence_list.append(f"[{category}] {source} - {data}")
+    return list(reversed(evidence_list))[:5]

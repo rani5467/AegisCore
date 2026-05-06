@@ -54,9 +54,9 @@ export default function IncidentResponse({ call, backendOnline }) {
               </h4>
               <div className="space-y-4">
                  {[
-                   { label: 'Evidence Collection', val: 'Active', color: 'text-cyber-lime' },
-                   { label: 'Log Aggregation', val: 'Local MCP', color: 'text-white' },
-                   { label: 'Anomaly Heuristics', val: 'Enabled', color: 'text-nexus-blue' }
+                   { label: 'Evidence Collection', val: backendOnline ? 'Active' : 'Offline', color: backendOnline ? 'text-cyber-lime' : 'text-alert-red' },
+                   { label: 'Log Aggregation', val: backendOnline ? 'Local MCP' : 'Disconnected', color: backendOnline ? 'text-white' : 'text-slate-500' },
+                   { label: 'Anomaly Heuristics', val: backendOnline ? 'Enabled' : 'Disabled', color: backendOnline ? 'text-nexus-blue' : 'text-slate-500' }
                  ].map((t, i) => (
                    <div key={i} className="flex justify-between items-center text-[10px]">
                       <span className="text-slate-500 font-bold uppercase tracking-tighter">{t.label}</span>

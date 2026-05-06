@@ -1,0 +1,28 @@
+Ghidra Reverse Engineering Bridge
+==================================
+
+The Ghidra Bridge integrates advanced binary analysis into the HexStrike autonomous workflow.
+
+IMPLEMENTATION
+--------------
+- Location: `/home/kam/Documents/GhidraMCP/`
+- Core Script: `bridge_mcp_ghidra.py`
+- Protocol: Model Context Protocol (MCP)
+
+FEATURES
+--------
+1. Autonomous Import: The agent can automatically import exfiltrated .bin or .elf files into a Ghidra project.
+2. Decompilation: The agent can request the decompilation of specific functions (e.g., 'main', 'validate_license').
+3. Secret Extraction: The AI Observer analyzes decompiled C code to identify hardcoded credentials, XOR keys, and hidden network endpoints.
+
+UNIFIED WORKFLOW
+----------------
+Phase 1: HexStrike exfiltrates a suspicious binary.
+Phase 2: The Agent switches to the Ghidra Bridge.
+Phase 3: The Agent imports and decompiles the binary.
+Phase 4: Findings (e.g., a hidden password) are fed back into HexStrike to complete the exploit.
+
+CONFIGURATION
+-------------
+The bridge connects to the GhidraMCP Plugin running inside the Ghidra GUI on port 8080.
+- Command: `python3 bridge_mcp_ghidra.py --ghidra-server http://127.0.0.1:8080/`

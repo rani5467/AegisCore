@@ -15,7 +15,8 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
-        CONNECTED_WS.remove(websocket)
+        if websocket in CONNECTED_WS:
+            CONNECTED_WS.remove(websocket)
 
 async def broadcast(event_type: str, data: dict):
     """Broadcast event to all connected WebSocket clients"""
@@ -29,3 +30,7 @@ async def broadcast(event_type: str, data: dict):
     for ws in dead:
         if ws in CONNECTED_WS:
             CONNECTED_WS.remove(ws)
+
+async def nexus_ws_callback(event_type: str, data: dict):
+    """Callback for NEXUS Planner to push updates to the UI"""
+    await broadcast("nexus_update", {"event": event_type, "data": data})

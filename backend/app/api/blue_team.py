@@ -94,3 +94,37 @@ async def incident_logs(user=Depends(get_current_user)):
 @router.post("/network-scan")
 async def network_ping_sweep(req: NetScanRequest, user=Depends(get_current_user)):
     return await kali.run_kali_tool(["nmap", "-sn", req.target], timeout=120)
+
+@router.post("/emergency-lockdown")
+async def emergency_lockdown(user=Depends(get_current_user)):
+    """Drop ALL incoming traffic except localhost — real iptables lockdown."""
+    cmds = [
+        "sudo iptables -A INPUT -i lo -j ACCEPT",
+        "sudo iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT",
+        "sudo iptables -A INPUT -j DROP",
+    ]
+    results = []
+    for cmd in cmds:
+        proc = await asyncio.create_subprocess_shell(cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        stdout, stderr = await proc.communicate()
+        results.append(stdout.decode() or stderr.decode() or "OK")
+    return {"status": "lockdown_active", "message": "All incoming traffic dropped. Only localhost and established connections allowed.", "details": results}
+
+@router.get("/assets")
+async def get_assets(user: models.User = Depends(get_current_user), db: Session = Depends(session.get_db)):
+    """Return real assets discovered from scan results."""
+    scan_results = db.query(models.ScanResult).all()
+    assets = []
+    seen = set()
+    for s in scan_results:
+        if s.target not in seen:
+            seen.add(s.target)
+            assets.append({
+                "id": s.id,
+                "ip": s.target,
+                "name": f"Host-{s.target.replace('.', '-')}",
+                "tool": s.tool,
+                "status": s.status,
+                "timestamp": s.timestamp.isoformat() if s.timestamp else None,
+            })
+    return {"assets": assets}

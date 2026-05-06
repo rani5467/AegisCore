@@ -13,15 +13,17 @@
 <div class="modal" id="apiModal">
   <div class="mbox">
     <h2>⚙️ CONFIGURATION API</h2>
-    <div class="mfld"><label>BACKEND URL (FastAPI Kali)</label><input id="apiUrl" value="http://localhost:8000" placeholder="http://localhost:8000"></div>
+    <div class="mfld"><label>BACKEND URL (FastAPI Kali)</label><input id="apiUrl" value="http://localhost:8005" placeholder="http://localhost:8005"></div>
     <div class="mfld"><label>🟣 CLAUDE API KEY</label><input type="password" id="claudeKey" placeholder="sk-ant-..."></div>
-    <div class="mfld"><label>🔵 DEEPSEEK API KEY</label><input type="password" id="deepseekKey" placeholder="sk-..."></div>
+    <div class="mfld"><label>🟢 NVIDIA API KEY</label><input type="password" id="nvidiaKey" placeholder="nvapi-..."></div>
     <div class="mfld"><label>🟡 GEMINI API KEY</label><input type="password" id="geminiKey" placeholder="AIza..."></div>
+    <div class="mfld"><label>🏠 OLLAMA URL</label><input id="ollamaUrl" value="http://localhost:11434" placeholder="http://localhost:11434"></div>
     <div class="mfld"><label>MODÈLE AI ACTIF</label>
       <select id="modelSel">
-        <option value="claude">🟣 Claude Sonnet (Anthropic)</option>
-        <option value="deepseek">🔵 DeepSeek Chat</option>
-        <option value="gemini">🟡 Google Gemini Pro</option>
+        <option value="universal">🚀 HEXSTRIKE UNIVERSAL (Auto)</option>
+        <option value="nvidia">🟢 NVIDIA Llama-3.1 NIM</option>
+        <option value="claude">🟣 Claude 3 Sonnet</option>
+        <option value="gemini">🟡 Google Gemini Flash</option>
       </select>
     </div>
     <div id="connStatus" class="conn-status">⚙️ Configurez le backend Kali Linux pour activer toutes les fonctionnalités</div>
@@ -33,17 +35,31 @@
   </div>
 </div>
 
+<!-- HITL APPROVAL MODAL -->
+<div class="modal" id="approvalModal">
+  <div class="mbox danger">
+    <h2>🛡️ SOVEREIGNTY GATE: APPROVAL REQUIRED</h2>
+    <div id="approvalContent" class="mfld" style="background:var(--deep);padding:10px;font-family:var(--mono);font-size:12px;color:var(--orange)">
+      <!-- Command details will be injected here -->
+    </div>
+    <div class="mbtns">
+      <button class="btn danger" id="approveBtn">✅ APPROVE EXECUTION</button>
+      <button class="btn ghost" id="rejectBtn">❌ REJECT</button>
+    </div>
+  </div>
+</div>
+
 <div class="app">
 <!-- ── HEADER ── -->
 <header>
   <a class="logo" href="#">
     <div class="logo-mark"><svg viewBox="0 0 30 30" fill="none"><polygon points="15,2 28,25 2,25" stroke="#00f0c8" stroke-width="1.5" fill="none"/><circle cx="15" cy="18" r="4" fill="#00f0c8" opacity=".8"/><line x1="15" y1="6" x2="15" y2="14" stroke="#ff2255" stroke-width="1.5"/></svg></div>
-    <div><div class="logo-text"><span class="r">CYBER</span><span class="b">AI</span></div><div class="logo-sub">SOC PLATFORM v3.0</div></div>
+    <div><div class="logo-text"><span class="r">HEX</span><span class="b">STRIKE</span></div><div class="logo-sub">ENTERPRISE AGENT v4.0</div></div>
   </a>
   <div class="h-pills">
     <div class="pill"><div class="pdot r"></div>THREAT: HIGH</div>
     <div class="pill"><div class="pdot b"></div>SOC: LIVE</div>
-    <div class="pill"><div class="pdot g"></div>AI: ONLINE</div>
+    <div class="pill"><div class="pdot g"></div>AI: <span id="ai-provider">UNIVERSAL</span></div>
     <div class="pill"><div class="pdot p"></div>KALI: READY</div>
   </div>
   <div class="h-models">
@@ -65,6 +81,7 @@
   <div class="ni" onclick="showTab('siem')"><span class="ic">📡</span>SIEM Live<span class="nbadge d">23</span></div>
   <div class="ni" onclick="showTab('alerts')"><span class="ic">🚨</span>Alertes<span class="nbadge d" id="alert-count">12</span></div>
   <div class="ni" onclick="showTab('network')"><span class="ic">🌐</span>Network Map<span class="nbadge w">4</span></div>
+  <div class="ni" onclick="showTab('tasks')"><span class="ic">⏳</span>Background Tasks<span class="nbadge i" id="task-count">0</span></div>
   <div class="ndiv"></div>
   <div class="ns">🔴 RED TEAM</div>
   <div class="ni ri" onclick="showTab('recon')"><span class="ic">🔍</span>Reconnaissance</div>
@@ -118,12 +135,25 @@
     <div class="tab rt" id="tab-exploit" onclick="showTab('exploit')">💥 EXPLOIT</div>
     <div class="tab" id="tab-threat" onclick="showTab('threat')">🕵️ THREAT</div>
     <div class="tab" id="tab-siem" onclick="showTab('siem')">📡 SIEM</div>
+    <div class="tab" id="tab-tasks" onclick="showTab('tasks')">⏳ TASKS</div>
     <div class="tab" id="tab-learning" onclick="showTab('learning')">🧠 AI LEARN</div>
+  </div>
+
+  <!-- TASKS -->
+  <div class="tc" id="content-tasks">
+    <div class="panel">
+      <div class="ph"><span>⏳</span><span class="pt">BACKGROUND TASK MONITOR (MCP)</span></div>
+      <div class="pb">
+        <div class="tline" id="tasksList">
+          <div class="tli"><span class="ttm">SYS</span><span class="tcnt">En attente de tâches...</span></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- DASHBOARD -->
   <div class="tc on" id="content-dashboard">
-    <div class="api-bar" id="apiBar" onclick="openModal()">⚠️ Backend non connecté — Mode démo. Cliquez pour configurer le backend Kali Linux (localhost:8000)</div>
+    <div class="api-bar" id="apiBar" onclick="openModal()">⚠️ Backend non connecté — Mode démo. Cliquez pour configurer le backend Kali Linux (localhost:8005)</div>
     <div class="mrow">
       <div class="mcard r" onclick="showTab('alerts')"><div class="mv r" id="m-threats">0</div><div class="ml">MENACES ACTIVES</div><div class="mc u"></div></div>
       <div class="mcard b"><div class="mv b" id="m-hosts">0</div><div class="ml">HOSTS SURVEILLÉS</div><div class="mc d"></div></div>
@@ -315,8 +345,9 @@
     <div class="csub">SOC ANALYST · RED & BLUE TEAM · <span id="model-lbl" style="color:var(--purple)">CLAUDE</span></div>
   </div>
   <div class="cmod">
-    <button class="cmb on c" id="cm-c" onclick="setModel('claude')">🟣 CLAUDE</button>
-    <button class="cmb d" id="cm-d" onclick="setModel('deepseek')">🔵 DEEPSEEK</button>
+    <button class="cmb on u" id="cm-u" onclick="setModel('universal')">🚀 UNIVERSAL</button>
+    <button class="cmb n" id="cm-n" onclick="setModel('nvidia')">🟢 NVIDIA</button>
+    <button class="cmb c" id="cm-c" onclick="setModel('claude')">🟣 CLAUDE</button>
     <button class="cmb g" id="cm-g" onclick="setModel('gemini')">🟡 GEMINI</button>
   </div>
   <div class="cmsgs" id="cmsgs">

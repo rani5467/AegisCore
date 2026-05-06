@@ -15,6 +15,10 @@ const DEFAULT_CFG = {
   redisPort: 6379,
   model: 'local_gemma',
   team: 'red',
+  hexstrikeMode: 'cloud',
+  hexstrikeApiKey: '',
+  ollamaCloudKey: '',
+  ollamaModel: 'glm-5.1:cloud',
 };
 
 export function useApi() {

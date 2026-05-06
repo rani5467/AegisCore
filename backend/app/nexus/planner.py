@@ -3,12 +3,12 @@ import asyncio
 from typing import Callable, Optional
 
 from app.nexus.models import MissionState, MissionStep
-from app.nexus.router import generate_ollama, route_task, get_model_name
+from app.nexus.router import generate_ai_response, route_task, get_model_name
 from app.nexus.prompts import E4B_PLANNER_PROMPT, REFLECTION_PROMPT
 from app.nexus.executor import shell_exec
 from app.nexus.observer import observe
 from app.nexus.memory import get_recent_evidence
-from app.core.config import NEXUS_MAX_ITERATIONS, NEXUS_E4B_MODEL
+from app.core.config import NEXUS_MAX_ITERATIONS, HEXSTRIKE_LOCAL_MODEL
 
 async def _default_callback(event: str, data: dict):
     pass
@@ -38,17 +38,22 @@ class Planner:
         await self.callback("status", {"status": "planning"})
         
         prompt = f"Goal: {goal}\nTarget: {target}\nGenerate a plan with the tools available."
-        response = generate_ollama(NEXUS_E4B_MODEL, prompt, system=E4B_PLANNER_PROMPT, format_type="json")
+        response = await generate_ai_response(HEXSTRIKE_LOCAL_MODEL, prompt, system=E4B_PLANNER_PROMPT, format_type="json")
         try:
             clean_res = extract_json(response)
             data = json.loads(clean_res)
             steps = data.get("steps", [])
             
-            # Enterprise Sovereignty Integration: Enforce Asset Visibility
+            # Enterprise Sovereignty Integration: Adaptive Asset Visibility
             from app.nexus.memory import is_asset_authorized
             is_auth = is_asset_authorized(target)
             
-            if not is_auth:
+            # Only force a high-level scan if it's a high-complexity tactical task
+            # and not a simple informational discovery request.
+            from app.nexus.router import score_complexity
+            is_complex_tactical = score_complexity(goal) > 50
+            
+            if not is_auth and is_complex_tactical:
                 import logging
                 logging.getLogger("nexus").info(f"Target {target} not in Authorized Assets. Prepending Discovery Step.")
                 discovery_step = {
@@ -87,7 +92,7 @@ class Planner:
         await self.callback("status", {"status": "observing"})
         
         if step.output:
-            findings = observe(step.id, step.tool or "unknown", step.command or "", step.output)
+            findings = await observe(step.id, step.tool or "unknown", step.command or "", step.output)
             step.findings = findings
             state.evidence.extend(findings)
             await self.callback("findings", {"step_id": step.id, "findings": findings})
@@ -120,7 +125,7 @@ class Planner:
         model_decision = route_task("evaluate mission complete and plan update")
         model_name = get_model_name(model_decision.model)
         
-        res = generate_ollama(model_name, prompt, format_type="json")
+        res = await generate_ai_response(model_name, prompt, format_type="json")
         try:
             clean_res = extract_json(res)
             data = json.loads(clean_res)

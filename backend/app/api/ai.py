@@ -1,58 +1,102 @@
-from typing import Optional, Dict
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+import asyncio
+from typing import Optional
+from fastapi import APIRouter, Depends, BackgroundTasks
 from pydantic import BaseModel
 from app.api.auth import get_current_user
-from app.nexus.planner import run_mission
 from app.nexus.memory import get_recent_evidence
+from app.services.local_gemma_agent import call_local_gemma
+from app.services import ctf_logger
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 class ChatRequest(BaseModel):
     message: str
     target: Optional[str] = "127.0.0.1"
-    model: str = "nexus" # Ignored, managed by nexus router
+    model: str = "hexstrike"
     context: Optional[str] = "soc"
 
 # In-memory learning log
 LEARNING_LOG = []
-ACTIVE_MISSIONS = {}
+
+# In-memory registry to track active mission tasks
+MISSION_REGISTRY = {}
 
 @router.post("/chat")
-async def ai_chat(req: ChatRequest, background_tasks: BackgroundTasks, user=Depends(get_current_user)):
+async def ai_chat(req: ChatRequest, user=Depends(get_current_user)):
+    """
+    Intelligent AI chat endpoint with task tracking.
+    """
     try:
-        # NEXUS Autonomous Mission Entry Point
-        LEARNING_LOG.append(f"[NEXUS] User '{user.username}' initiated goal: {req.message[:50]}...")
+        from app.api.ws import nexus_ws_callback
+        from app.nexus.planner import run_mission
+        from app.services.local_gemma_agent import call_litellm
+        from app.nexus.router import score_complexity, TaskComplexity
         
-        final_state = await run_mission(goal=req.message, target=req.target)
+        # 1. Get real AI response first
+        ai_res = await call_litellm(
+            message=req.message,
+            system_prompt=(
+                "You are the HexStrike Tactical Intelligence Engine. "
+                "For simple questions or requests, give a DIRECT and CONCISE answer to save tokens. "
+                "Only provide deep strategic analysis if the user provides a complex tactical objective."
+            )
+        )
         
-        # Format for backward compatibility
-        ai_text = f"Mission completed with status: {final_state.get('status')}. Collected {len(final_state.get('evidence', []))} pieces of evidence."
+        response_text = ai_res.get("response", "No response from core.")
+        thought_text = ai_res.get("thought", "Analyzing tactical data...")
         
-        execution_result = None
-        if final_state.get('steps'):
-            last_step = final_state['steps'][-1]
-            execution_result = {
-                "status": "success" if last_step.get('status') == 'done' else "error",
-                "output": last_step.get('output', ''),
-                "command": last_step.get('command', '')
-            }
-            LEARNING_LOG.append(f"[EXEC] {last_step.get('command', '')}")
+        simple_queries = ["what is", "how to", "who is", "explain", "tell me", "my ip", "current time"]
+        is_simple = any(q in req.message.lower() for q in simple_queries)
+        
+        complexity = score_complexity(req.message)
+        is_task = (complexity > 40 or any(kw in req.message.lower() for kw in ["scan", "hack", "exploit", "audit"])) and not is_simple
+        
+        status = "conversation"
+        if is_task:
+            # Cancel any existing mission for this user (simple single-user logic for now)
+            if user.username in MISSION_REGISTRY:
+                MISSION_REGISTRY[user.username].cancel()
+                
+            # Define a wrapper to clean up the registry
+            async def mission_wrapper():
+                try:
+                    await run_mission(goal=req.message, target=req.target, callback=nexus_ws_callback)
+                finally:
+                    if MISSION_REGISTRY.get(user.username) == task:
+                        del MISSION_REGISTRY[user.username]
+
+            task = asyncio.create_task(mission_wrapper())
+            MISSION_REGISTRY[user.username] = task
+            
+            status = "mission_started"
+            response_text = f"🛡️ **Mission Protocol Initiated.**\n\n{response_text}\n\nI am now operating in **Autonomous Mode** to execute this objective. Monitor the live feed below."
 
         return {
-            "response": ai_text, 
-            "execution": execution_result,
-            "thought": "Executed via NEXUS Plan-and-Execute Loop",
-            "model": "nexus (hybrid E2B/E4B)",
-            "status": "success",
-            "mission_state": final_state
+            "response": response_text,
+            "thought": thought_text,
+            "status": status,
+            "model": ai_res.get("model", "hexstrike-core")
         }
+
     except Exception as e:
-        return {"error": str(e), "message": "NEXUS Core failed to execute."}
+        import traceback
+        traceback.print_exc()
+        return {"response": f"⚠️ **Critical Mission Failure**: {str(e)}", "status": "error"}
+
+@router.post("/stop")
+async def stop_mission(user=Depends(get_current_user)):
+    """Terminate the currently active mission for the user"""
+    if user.username in MISSION_REGISTRY:
+        task = MISSION_REGISTRY[user.username]
+        task.cancel()
+        del MISSION_REGISTRY[user.username]
+        return {"status": "success", "message": "Mission terminated by supervisor."}
+    return {"status": "idle", "message": "No active mission to stop."}
 
 @router.get("/mission/status")
 async def mission_status(user=Depends(get_current_user)):
     return {
-        "active": len(ACTIVE_MISSIONS) > 0,
+        "active": user.username in MISSION_REGISTRY,
         "evidence": get_recent_evidence()
     }
 

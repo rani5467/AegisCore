@@ -41,9 +41,9 @@ async def shell_exec(command_str: str, timeout: int = 120) -> ExecutionResult:
             execution_time=0.0
         )
         
-    # Enterprise Sovereignty Gate
+    # Enterprise Sovereignty Gate (Async HITL)
     from app.nexus.enterprise.gate import ValidationGate
-    is_approved, justification = ValidationGate.evaluate(command_str)
+    is_approved, justification = await ValidationGate.evaluate(command_str)
     if not is_approved:
         return ExecutionResult(
             command=command_str,

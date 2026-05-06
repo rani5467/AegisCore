@@ -12,10 +12,10 @@ export function getBaseUrl() {
     const saved = localStorage.getItem('cyberai_cfg');
     if (saved) {
       const cfg = JSON.parse(saved);
-      return cfg.apiUrl || 'http://localhost:8000';
+      return cfg.apiUrl || '';
     }
   } catch (e) {}
-  return 'http://localhost:8000';
+  return '';
 }
 
 // ──────────────────────────────────────────────
@@ -277,7 +277,11 @@ export async function updateBackendConfig(payload) {
       virustotalKey: payload.virustotalKey,
       redisHost: payload.redisHost,
       redisPort: payload.redisPort,
-      model: payload.model
+      model: payload.model,
+      hexstrikeMode: payload.hexstrikeMode,
+      hexstrikeApiKey: payload.hexstrikeApiKey,
+      ollamaCloudKey: payload.ollamaCloudKey,
+      ollamaModel: payload.ollamaModel
     }),
   });
 }

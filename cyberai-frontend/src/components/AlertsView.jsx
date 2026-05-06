@@ -83,7 +83,7 @@ export default function AlertsView({ call, onAsk }) {
                         <Clock className="w-2.5 h-2.5" /> {new Date(a.timestamp).toLocaleTimeString()}
                      </span>
                   </div>
-                  <div className="text-[9px] font-bold text-slate-600 uppercase tracking-tighter">Event ID: {Math.random().toString(36).substr(2, 6).toUpperCase()}</div>
+                  <div className="text-[9px] font-bold text-slate-600 uppercase tracking-tighter">Event #{String(i + 1).padStart(3, '0')}</div>
                </div>
 
                <h4 className="text-sm font-bold text-white mb-2 leading-relaxed group-hover:text-nexus-blue transition-colors">

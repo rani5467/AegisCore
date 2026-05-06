@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.99 scan initiated Tue Apr 21 19:43:13 2026 as: /usr/lib/nmap/nmap -&#45;privileged -n -Pn -T4 -&#45;open -p 22,80,443,8080 -oA network_discovery 10.49.235.0/24 -->
+<nmaprun scanner="nmap" args="/usr/lib/nmap/nmap -&#45;privileged -n -Pn -T4 -&#45;open -p 22,80,443,8080 -oA network_discovery 10.49.235.0/24" start="1776814993" startstr="Tue Apr 21 19:43:13 2026" version="7.99" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="4" services="22,80,443,8080"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<hosthint><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="10.49.235.244" addrtype="ipv4"/>
+<address addr="CA:50:6E:D3:E8:B4" addrtype="mac"/>
+<hostnames>
+</hostnames>
+</hosthint>
+<runstats><finished time="1776815002" timestr="Tue Apr 21 19:43:22 2026" summary="Nmap done at Tue Apr 21 19:43:22 2026; 256 IP addresses (2 hosts up) scanned in 8.65 seconds" elapsed="8.65" exit="success"/><hosts up="2" down="254" total="256"/>
+</runstats>
+</nmaprun>

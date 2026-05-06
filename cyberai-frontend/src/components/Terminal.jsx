@@ -63,9 +63,9 @@ export default function Terminal({ call, backendOnline }) {
         const res = await call('/api/terminal/exec', 'POST', { command: cmd });
         if (res?.output) {
           res.output.split('\n').slice(0, 100).forEach(line => {
-             if (line.trim()) addLine('text-slate-400 font-mono text-[10px]', line);
+             if (line.trim()) addLine('text-slate-300 font-mono text-[13px]', line);
           });
-          addLine('text-cyber-lime font-bold', `[✓] EXECUTION COMPLETE (${res.elapsed || '?'}s)`);
+          addLine('text-cyber-lime font-bold text-[14px]', `[✓] EXECUTION COMPLETE (${res.elapsed || '?'}s)`);
         } else {
           addLine('text-alert-red font-bold', '[!] COMMAND RETURNED NO DATA');
         }
@@ -108,14 +108,14 @@ export default function Terminal({ call, backendOnline }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 h-[700px]">
+      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 h-[850px]">
         
         {/* Terminal Viewport */}
         <div className="xl:col-span-3 bg-panel/30 backdrop-blur-md border border-slate-800/50 rounded-2xl flex flex-col shadow-2xl relative overflow-hidden">
            {/* CRT Scanline Overlay */}
            <div className="absolute inset-0 pointer-events-none opacity-[0.05] z-30" style={{ backgroundImage: 'linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06))', backgroundSize: '100% 2px, 3px 100%' }}></div>
            
-           <div className="flex-1 p-6 overflow-y-auto font-mono text-[11px] leading-relaxed custom-scrollbar bg-black/40" ref={termRef}>
+           <div className="flex-1 p-6 overflow-y-auto font-mono text-[14px] leading-relaxed custom-scrollbar bg-black/40" ref={termRef}>
               {lines.map((l, i) => (
                 <div key={i} className={l.type}>
                   {l.text}

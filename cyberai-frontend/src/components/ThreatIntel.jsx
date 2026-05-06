@@ -49,13 +49,13 @@ export default function ThreatIntel({ call, onAsk }) {
       {/* Modern Search Container */}
       <div className="bg-panel/30 backdrop-blur-md border border-slate-800/50 p-6 rounded-2xl shadow-xl">
         <div className="flex flex-col md:flex-row gap-4">
-           <div className="flex-1 relative group">
+     <div className="flex-1 relative group">
              <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
                <Search className="w-5 h-5 text-slate-500 group-focus-within:text-nexus-blue transition-colors" />
              </div>
              <input 
                type="text" 
-               placeholder="Query Hash, Domain, or IP Address (VirusTotal Bridge)..." 
+               placeholder="Query Hash (MD5/SHA), CVE-ID, Email, or IP Address..." 
                className="w-full bg-ink/60 border border-slate-800 text-white p-4 pl-12 rounded-2xl focus:border-nexus-blue focus:ring-1 focus:ring-nexus-blue/20 outline-none transition-all placeholder:text-slate-600 font-medium text-sm"
                value={iocInput}
                onChange={e => setIocInput(e.target.value)}
@@ -92,16 +92,43 @@ export default function ThreatIntel({ call, onAsk }) {
                    <div className="flex items-center gap-2 mb-1">
                       <span className="text-[10px] text-slate-500 font-bold uppercase tracking-tighter">[{r.ts}]</span>
                       <span className="text-sm font-bold text-white font-mono">{r.indicator}</span>
+                      {r.data.source && (
+                        <span className="text-[9px] font-bold text-nexus-blue bg-nexus-blue/10 border border-nexus-blue/30 px-2 rounded uppercase tracking-widest">
+                           Source: {r.data.source}
+                        </span>
+                      )}
                    </div>
                    <div className="text-[11px] text-text-dim font-medium italic">
                       {r.data.error ? (
                         <span className="text-alert-red">{r.data.error}</span>
                       ) : (
-                        <span>
-                           Reputation: <span className={r.data.malicious > 0 ? 'text-alert-red font-bold' : 'text-cyber-lime'}>
-                             {r.data.malicious || 0} Malicious
-                           </span> | {r.data.suspicious || 0} Suspicious
-                        </span>
+                        <div className="mt-2 space-y-1">
+                           {r.data.type === 'cve' && (
+                              <>
+                                 <div><strong className="text-slate-400">CVSS:</strong> <span className={r.data.details.cvss >= 7 ? 'text-alert-red' : 'text-orange-400'}>{r.data.details.cvss}</span></div>
+                                 <div className="line-clamp-2"><strong className="text-slate-400">Summary:</strong> {r.data.details.summary}</div>
+                              </>
+                           )}
+                           {r.data.type === 'hash' && (
+                              <>
+                                 <div><strong className="text-slate-400">File Name:</strong> {r.data.details.file_name || 'N/A'}</div>
+                                 <div><strong className="text-slate-400">Known Malware:</strong> <span className={r.data.details.known_malware === 'Potentiel' ? 'text-alert-red' : 'text-cyber-lime'}>{r.data.details.known_malware}</span></div>
+                              </>
+                           )}
+                           {r.data.type === 'email' && (
+                              <>
+                                 <div><strong className="text-slate-400">Reputation:</strong> <span className={r.data.details.reputation === 'high' ? 'text-cyber-lime' : 'text-alert-red'}>{r.data.details.reputation}</span></div>
+                                 <div><strong className="text-slate-400">Suspicious:</strong> {r.data.details.suspicious ? 'Yes' : 'No'} | <strong className="text-slate-400">Blacklisted:</strong> {r.data.details.blacklisted ? 'Yes' : 'No'}</div>
+                              </>
+                           )}
+                           {r.data.type === 'network' && (
+                              <>
+                                 <div><strong className="text-slate-400">Reputation:</strong> <span className={r.data.details.malicious > 0 ? 'text-alert-red font-bold' : 'text-cyber-lime'}>
+                                   {r.data.details.malicious || 0} Malicious
+                                 </span> | {r.data.details.suspicious || 0} Suspicious</div>
+                              </>
+                           )}
+                        </div>
                       )}
                    </div>
                 </div>

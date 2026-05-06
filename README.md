@@ -17,7 +17,8 @@ curl -sSL https://raw.githubusercontent.com/YourUsername/cyberai/main/install.sh
 
 - **AIRecon Pipeline**: Autonomous `RECON → ANALYSIS → EXPLOIT` state machine that thinks before it acts.
 - **The 80% Success Rule**: The agent uses its `<|think|>` channel to justify any exploit with ≥80% probability analysis.
-- **Kali MCP Bridge**: Direct, high-speed connection to `nmap`, `sqlmap`, and `metasploit` via the Model Context Protocol.
+- **Kali MCP Bridge**: Direct, high-speed connection to `nmap`, `sqlmap`, `metasploit`, `nikto`, `ffuf`, and `gobuster` via the Model Context Protocol.
+- **Free OSINT Integrations**: Natively queries CIRCL Hashlookup (MD5/SHA), CIRCL CVE Search, and EmailRep.io for global Threat Intelligence without requiring API keys.
 - **Gemma 4 E4B (Thinking Mode)**: Edge-optimized local LLM for maximum privacy and performance.
 - **Real-Time Terminal Streaming**: Watch the AI execute tools in real-time through the interactive dashboard.
 - **Evidence Feedback Loop**: All findings are logged to `evidence_log.md` and automatically re-injected into the AI's context.

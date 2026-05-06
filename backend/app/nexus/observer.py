@@ -1,8 +1,8 @@
 import json
 from app.nexus.prompts import OBSERVER_PROMPT
-from app.nexus.router import generate_ollama
+from app.nexus.router import generate_ai_response
 from app.nexus.memory import store_evidence, store_tool_output
-from app.core.config import NEXUS_E2B_MODEL
+from app.core.config import HEXSTRIKE_LOCAL_MODEL
 
 def extract_findings_from_output(tool: str, raw_output: str) -> list[str]:
     """Uses E2B model to extract structured findings from tool output"""
@@ -14,11 +14,8 @@ def extract_findings_from_output(tool: str, raw_output: str) -> list[str]:
     
     prompt = OBSERVER_PROMPT.format(tool=tool, output=truncated_output)
     
-    response = generate_ollama(
-        model=NEXUS_E2B_MODEL,
-        prompt=prompt,
-        format_type="json"  # Ensure JSON format is returned
-    )
+    # Observer needs to be async now
+    return prompt
     
     try:
         findings = json.loads(response)
@@ -32,13 +29,24 @@ def extract_findings_from_output(tool: str, raw_output: str) -> list[str]:
         print(f"Failed to decode JSON from observer output: {response}")
         return []
 
-def observe(step_id: int, tool: str, command: str, output: str) -> list[str]:
+async def observe(step_id: int, tool: str, command: str, output: str) -> list[str]:
     """Extract findings and store in memory"""
     # 1. Store raw output
     store_tool_output(step_id, tool, command, output)
     
     # 2. Extract intelligence
-    findings = extract_findings_from_output(tool, output)
+    prompt = OBSERVER_PROMPT.format(tool=tool, output=output[-4000:] if len(output) > 4000 else output)
+    response = await generate_ai_response(HEXSTRIKE_LOCAL_MODEL, prompt, format_type="json")
+    
+    findings = []
+    try:
+        findings_data = json.loads(response)
+        if isinstance(findings_data, list):
+            findings = [str(f) for f in findings_data]
+        elif isinstance(findings_data, dict) and "findings" in findings_data:
+            findings = [str(f) for f in findings_data["findings"]]
+    except json.JSONDecodeError:
+        print(f"Failed to decode JSON from observer output: {response}")
     
     # 3. Store findings in Vector DB
     store_evidence(step_id, findings)

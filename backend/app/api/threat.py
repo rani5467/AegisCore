@@ -39,26 +39,93 @@ async def get_cve_feed(limit: int = 20):
     except: 
         pass
     
-    # Fallback/Mock Data for UI stability
-    mock_cves = [
-        {"id": "CVE-2024-21413", "description": "Microsoft Outlook Remote Code Execution Vulnerability (CVE-2024-21413)", "cvss": 9.8, "severity": "critical", "published": "2024-02-13"},
-        {"id": "CVE-2024-21626", "description": "runc container breakout vulnerability via file descriptor leak.", "cvss": 8.6, "severity": "high", "published": "2024-01-31"},
-        {"id": "CVE-2023-44487", "description": "HTTP/2 Rapid Reset Attack (DDoS vulnerability).", "cvss": 7.5, "severity": "high", "published": "2023-10-10"},
-        {"id": "CVE-2024-23897", "description": "Jenkins Arbitrary File Read Vulnerability.", "cvss": 9.1, "severity": "critical", "published": "2024-01-24"}
-    ]
-    return {"cves": mock_cves, "source": "CyberAI Internal Cache", "total": len(mock_cves)}
+    # Fallback removed - no fake data on UI
+    return {"cves": [], "source": "API Unavailable", "total": 0}
+
+import re
 
 @router.get("/ioc-check/{indicator}")
 async def check_ioc(indicator: str, user=Depends(get_current_user)):
-    """Check IOC against VirusTotal"""
-    vt_key = config.VIRUSTOTAL_API_KEY
-    if vt_key:
+    """Smart IOC routing: Uses Free Authless APIs (CIRCL, EmailRep) or VT for IPs"""
+    indicator = indicator.strip()
+    
+    # 1. CVE Check (CIRCL CVE Search)
+    if re.match(r"^CVE-\d{4}-\d{4,}$", indicator, re.IGNORECASE):
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get(f"https://www.virustotal.com/api/v3/ip_addresses/{indicator}", headers={"x-apikey": vt_key}, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                async with session.get(f"https://cve.circl.lu/api/cve/{indicator}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        if data:
+                            return {
+                                "indicator": indicator, "source": "CIRCL CVE Search", "type": "cve",
+                                "details": {
+                                    "cvss": data.get("cvss"),
+                                    "summary": data.get("summary"),
+                                    "published": data.get("Published")
+                                }
+                            }
+                        return {"error": f"CVE {indicator} non trouvé dans la base CIRCL."}
+        except: return {"error": "CIRCL CVE API inaccessible."}
+
+    # 2. Hash Check (CIRCL Hashlookup)
+    if re.match(r"^[a-fA-F0-9]{32}$|^[a-fA-F0-9]{40}$|^[a-fA-F0-9]{64}$", indicator):
+        hash_type = "md5" if len(indicator) == 32 else "sha1" if len(indicator) == 40 else "sha256"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(f"https://hashlookup.circl.lu/lookup/{hash_type}/{indicator}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        return {
+                            "indicator": indicator, "source": "CIRCL Hashlookup", "type": "hash",
+                            "details": {
+                                "file_name": data.get("FileName"),
+                                "file_size": data.get("FileSize"),
+                                "known_malware": "Non (Fichier Connu/Légitime)" if data.get("KnownMalicious") is None else "Potentiel",
+                                "source_db": data.get("source")
+                            }
+                        }
+                    elif resp.status == 404:
+                        return {"error": "Hash inconnu. Non présent dans la base NSRL/CIRCL."}
+        except: return {"error": "CIRCL Hash API inaccessible."}
+
+    # 3. Email Check (EmailRep.io)
+    if re.match(r"^[\w\.-]+@[\w\.-]+\.\w+$", indicator):
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(f"https://emailrep.io/{indicator}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        return {
+                            "indicator": indicator, "source": "EmailRep.io", "type": "email",
+                            "details": {
+                                "reputation": data.get("reputation"),
+                                "suspicious": data.get("suspicious"),
+                                "references": data.get("references"),
+                                "blacklisted": data.get("details", {}).get("blacklisted")
+                            }
+                        }
+        except: return {"error": "EmailRep API inaccessible."}
+
+    # 4. IP / Domain Fallback (VirusTotal - Requires API Key)
+    vt_key = config.VIRUSTOTAL_API_KEY
+    if vt_key:
+        is_ip = re.match(r"^\d{1,3}(\.\d{1,3}){3}$", indicator)
+        endpoint = f"https://www.virustotal.com/api/v3/ip_addresses/{indicator}" if is_ip else f"https://www.virustotal.com/api/v3/domains/{indicator}"
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(endpoint, headers={"x-apikey": vt_key}, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                     if resp.status == 200:
                         data = await resp.json()
                         stats = data.get("data", {}).get("attributes", {}).get("last_analysis_stats", {})
-                        return {"indicator": indicator, "source": "VirusTotal", "stats": stats}
+                        return {
+                            "indicator": indicator, "source": "VirusTotal", "type": "network",
+                            "details": {
+                                "malicious": stats.get("malicious", 0),
+                                "suspicious": stats.get("suspicious", 0),
+                                "harmless": stats.get("harmless", 0)
+                            }
+                        }
         except: pass
-    return {"error": "Cette fonctionnalité requiert une clé API VirusTotal."}
+    
+    return {"error": "Les IPs et Domaines requièrent une clé VirusTotal. Les APIs gratuites supportent: Hashes (MD5/SHA1/SHA256), CVEs (CVE-XXXX-XXXX), et Emails."}

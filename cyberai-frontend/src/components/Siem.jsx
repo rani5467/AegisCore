@@ -79,8 +79,8 @@ export default function Siem({ call, onAsk }) {
         {[
           { label: 'Active Alerts', val: stats.alerts_count || 0, color: 'text-alert-red', border: 'border-alert-red/30', icon: <AlertTriangle className="w-4 h-4" /> },
           { label: 'Total Scans', val: stats.scan_count || 0, color: 'text-nexus-blue', border: 'border-nexus-blue/30', icon: <Cpu className="w-4 h-4" /> },
-          { label: 'Uptime', val: stats.uptime || '99.9%', color: 'text-cyber-lime', border: 'border-cyber-lime/30', icon: <Clock className="w-4 h-4" /> },
-          { label: 'Latency', val: stats.detection_latency || '12ms', color: 'text-white', border: 'border-slate-800', icon: <BarChart3 className="w-4 h-4" /> }
+          { label: 'Threats Active', val: stats.threats_active || 0, color: 'text-orange-400', border: 'border-orange-500/30', icon: <Shield className="w-4 h-4" /> },
+          { label: 'Hosts Monitored', val: stats.hosts_monitored || 0, color: 'text-white', border: 'border-slate-800', icon: <BarChart3 className="w-4 h-4" /> }
         ].map((m, i) => (
           <div key={i} className={`bg-panel/20 backdrop-blur-md border ${m.border} p-5 rounded-2xl flex flex-col items-center justify-center text-center shadow-xl`}>
              <div className={`${m.color} mb-3 opacity-60`}>{m.icon}</div>

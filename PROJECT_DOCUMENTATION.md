@@ -72,25 +72,29 @@ The project follows a modern client-server architecture:
 ## 🛠 Features & Capabilities
 
 ### Offensive (Red Teaming)
-- **Reconnaissance**: Automated target discovery.
-- **Payload Gen**: AI-assisted generation of security payloads.
-- **ExploitDB**: Direct search of known vulnerabilities.
+- **Agentic Reconnaissance**: Automated target discovery leveraging local Nmap scans and AI-driven reasoning via Gemma 4 E4B.
+- **Payload Gen (Tactical Forge)**: AI-assisted generation of security payloads directly wired to `msfvenom`.
+- **ExploitDB**: Direct search of known vulnerabilities using the local Kali Linux `searchsploit` archive.
+- **Web Attacks**: Native bridging to `nikto`, `ffuf`, and `sqlmap` to fuzz and attack web targets in real-time.
 
 ### Defensive (Blue Teaming)
-- **SIEM / Alerts**: Visualization of security events.
-- **Incident Response**: AI-guided steps for mitigation.
-- **Rules Engine**: Management of security policies.
+- **SIEM / Alerts**: Visualization of security events and real-time monitoring of network health.
+- **Active Defense**: Emergency Kill Switch utilizing host-level `iptables` to drop malicious connections instantly.
+- **Threat Intelligence**: Integrated with **Free OSINT APIs** (CIRCL Hashlookup, CIRCL CVE Search, EmailRep.io) and VirusTotal for instant IOC verification without keys.
+- **Incident Response**: AI-guided steps for mitigation and forensic timeline generation.
 
-### AI Integration
-- **AI Chat**: Interactive assistant for cybersecurity queries.
-- **AI Learning**: Dynamic knowledge base updates through AI analysis.
+### AI Intelligence (NEXUS Engine)
+- **AI Chat**: Interactive assistant for cybersecurity queries running locally via Ollama.
+- **Autonomous Mission Control**: The AI can execute long-running automated tasks while streaming output to the UI. Includes a **Stop Mission** fail-safe to safely abort runaway AI routines.
+- **AI Learning & Evidence**: Dynamic knowledge base that stores flags and recon artifacts persistently in SQLite.
 
 ---
 
 ## 🕒 Last Update & Maintenance
 
-**Status as of April 7, 2026:**
-- **Configuration**: `cyberai.env` updated with latest API keys and environment settings.
-- **AI Models**: Updated to support Gemini 1.5 Flash via `list_gemini_models_v1beta.py`.
-- **Backend Stability**: Fixed model identification errors and 404 response issues.
-- **Frontend**: Integrated real-time WebSocket connectivity for the dashboard.
+**Status as of May 6, 2026:**
+- **Architecture**: Completed transition to a unified "Data-Honest" environment. All mock/fake telemetry has been purged.
+- **Backend Integrations**: Successfully wired the backend to execute real Kali Linux binaries (`nmap`, `msfvenom`, `searchsploit`, `nikto`, `ffuf`, `sqlmap`).
+- **Threat Intel APIs**: Implemented authless API querying routing logic for CIRCL and EmailRep.
+- **Frontend**: Added the Stop Mission capability and fixed Unicode/PDF generation bugs in the `report_service`.
+- **Cleanup**: Purged redundant verification scripts and consolidated project files.

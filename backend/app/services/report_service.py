@@ -32,7 +32,7 @@ def generate_pdf_report(report_type: str, target: str, findings: List[Dict], use
         pdf.cell(190, 10, "CYBER AI AGENT", align="C")
         pdf.set_font("Helvetica", "", 12)
         pdf.set_xy(10, 22)
-        pdf.cell(190, 8, f"Rapport {report_type.upper()} — {datetime.now().strftime('%d/%m/%Y %H:%M')}", align="C")
+        pdf.cell(190, 8, f"Rapport {report_type.upper()} - {datetime.now().strftime('%d/%m/%Y %H:%M')}", align="C")
         pdf.set_text_color(180, 205, 224)
         pdf.set_font("Helvetica", "", 10)
         pdf.set_xy(10, 32)
@@ -44,11 +44,11 @@ def generate_pdf_report(report_type: str, target: str, findings: List[Dict], use
         # Executive Summary
         pdf.set_font("Helvetica", "B", 14)
         pdf.set_text_color(255, 51, 102)
-        pdf.cell(0, 10, "1. RÉSUMÉ EXÉCUTIF", ln=True)
+        pdf.cell(0, 10, "1. RESUME EXECUTIF", ln=True)
         pdf.set_text_color(0, 0, 0)
         pdf.set_font("Helvetica", "", 11)
         
-        summary_text = f"Ce rapport présente les résultats de l'évaluation de sécurité conduite par CyberAI Agent sur la cible {target}.\nL'évaluation a été réalisée avec les outils Kali Linux intégrés (Nmap, Metasploit, Nikto, SQLmap).\nGénération automatique par AI — {datetime.now().strftime('%d/%m/%Y')}."
+        summary_text = f"Ce rapport presente les resultats de l'evaluation de securite conduite par CyberAI Agent sur la cible {target}.\nL'evaluation a ete realisee avec les outils Kali Linux (Nmap, Metasploit, Nikto, SQLmap).\nGeneration automatique par AI - {datetime.now().strftime('%d/%m/%Y')}."
         pdf.multi_cell(0, 7, summary_text)
         pdf.ln(5)
         

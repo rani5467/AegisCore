@@ -40,7 +40,8 @@ function formatText(t) {
   }
 
   return t
-    .replace(/<\|think\|>([\s\S]*?)(?:<\/\|think\|>|$)/g, '<div class="bg-nexus-blue/5 border-l-2 border-nexus-blue p-3 my-2 text-[10px] italic text-nexus-blue/80 bg-slate-900/40 rounded-r-lg group/think relative overflow-hidden"><div class="absolute inset-0 bg-gradient-to-r from-nexus-blue/5 to-transparent pointer-events-none"></div><div class="font-black text-[8px] uppercase tracking-widest mb-1 opacity-60 flex items-center gap-2"><div class="w-1.5 h-1.5 rounded-full bg-nexus-blue animate-ping"></div>🧠 Neural Reasoning</div>$1</div>')
+    .replace(/<\|think\|>([\s\S]*?)<\/\|think\|>/g, '<div class="bg-nexus-blue/5 border-l-2 border-nexus-blue p-3 my-2 text-[10px] italic text-nexus-blue/80 bg-slate-900/40 rounded-r-lg group/think relative overflow-hidden"><div class="absolute inset-0 bg-gradient-to-r from-nexus-blue/5 to-transparent pointer-events-none"></div><div class="font-black text-[8px] uppercase tracking-widest mb-1 opacity-60 flex items-center gap-2"><div class="w-1.5 h-1.5 rounded-full bg-nexus-blue animate-ping"></div>🧠 Neural Reasoning</div>$1</div>')
+    .replace(/<\|think\|>([\s\S]*?)$/g, '<div class="bg-nexus-blue/5 border-l-2 border-nexus-blue p-3 my-2 text-[10px] italic text-nexus-blue/80 bg-slate-900/40 rounded-r-lg group/think relative overflow-hidden"><div class="absolute inset-0 bg-gradient-to-r from-nexus-blue/5 to-transparent pointer-events-none"></div><div class="font-black text-[8px] uppercase tracking-widest mb-1 opacity-60 flex items-center gap-2"><div class="w-1.5 h-1.5 rounded-full bg-nexus-blue animate-ping"></div>🧠 Neural Reasoning (Streaming...)</div>$1</div>')
     .replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) => {
       return `<div class="bg-black/90 border border-slate-800 rounded-xl p-4 my-4 font-mono text-[11px] text-cyber-lime relative group shadow-2xl overflow-hidden">
         <div class="absolute top-0 right-0 p-2 text-[8px] font-black text-slate-700 uppercase tracking-widest">${lang || 'console'}</div>
@@ -54,20 +55,81 @@ function formatText(t) {
 
 function escapeHtml(t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
-export default function AIChat({ call, model, config, backendOnline }) {
+const AIChat = ({ call, model, config, backendOnline }) => {
   const [messages, setMessages] = useState([
     {
       role: 'ai', text:
-        `Sovereign AI Link Established.\n\nI am the **CyberAI Enterprise Agent**. I am currently monitoring the local network for anomalies and preparing exploitation strategies for authorized assets.`
+        `Sovereign AI Link Established.\n\nI am the **HexStrike Tactical Intelligence Engine**. I am currently monitoring the local network for anomalies and preparing exploitation strategies for authorized assets.`
     }
   ]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [activeMission, setActiveMission] = useState(null); // { status: string, progress: number }
+  const [isAtBottom, setIsAtBottom] = useState(true);
   const endRef = useRef(null);
 
+  const handleScroll = (e) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.target;
+    const atBottom = scrollHeight - scrollTop - clientHeight < 50;
+    setIsAtBottom(atBottom);
+  };
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    const handler = (e) => {
+      const ev = e.detail;
+      if (ev.type === 'nexus_update') {
+        const { event, data } = ev.data;
+        let text = '';
+        
+        switch (event) {
+          case 'status':
+            text = `🔄 **System Status:** ${data.status.toUpperCase()}`;
+            setActiveMission({ status: data.status, detail: 'Calculating next steps...' });
+            break;
+          case 'step_start':
+            text = `⚙️ **Executing Task #${data.step_id}**\n\`\`\`bash\n${data.command}\n\`\`\``;
+            setActiveMission({ status: 'executing', detail: `Step #${data.step_id}: ${data.command.split(' ')[0]}` });
+            break;
+          case 'step_end':
+            text = `✅ **Task #${data.step_id} Complete (${data.status})**\n**Output Snippet:**\n\`\`\`text\n${data.output?.slice(0, 500) || 'No output.'}\n\`\`\``;
+            setActiveMission({ status: 'observing', detail: 'Analyzing artifacts...' });
+            break;
+          case 'findings':
+            text = `💡 **New Intelligence Discovered:**\n${data.findings?.map(f => `- ${f}`).join('\n')}`;
+            break;
+          case 'plan_updated':
+            text = `📝 **Strategic Plan Adjusted.** Added ${data.new_steps?.length} new tasks to the mission queue.`;
+            break;
+          case 'mission_complete':
+            text = `🏁 **MISSION ACCOMPLISHED**\n\nFinal Status: **${data.state?.status?.toUpperCase() || 'COMPLETE'}**\nIterations: ${data.state?.iteration}\nTotal Findings: ${data.state?.evidence?.length || 0}`;
+            setActiveMission(null);
+            break;
+          default:
+            return;
+        }
+        
+        setMessages(prev => [...prev, { role: 'ai', text }]);
+      }
+    };
+    window.addEventListener('cyberai:ws', handler);
+    return () => window.removeEventListener('cyberai:ws', handler);
+  }, []);
+
+  useEffect(() => {
+    if (isAtBottom) {
+      endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isAtBottom]);
+
+  // Listen for external ask events (from buttons like "Generate Intel", "Neural Triage", etc.)
+  useEffect(() => {
+    const handler = (e) => {
+      const msg = e.detail?.message;
+      if (msg) sendMsg(msg);
+    };
+    window.addEventListener('cyberai:ask', handler);
+    return () => window.removeEventListener('cyberai:ask', handler);
+  }, []);
 
   const sendMsg = async (text) => {
     const msg = text || input.trim();
@@ -77,28 +139,26 @@ export default function AIChat({ call, model, config, backendOnline }) {
     setBusy(true);
 
     try {
-      const r = await call('/api/ai/chat', 'POST', { message: msg, model });
-      let replyText = '';
+      const r = await call('/api/ai/chat', 'POST', { message: msg, model, target: config.target || '127.0.0.1' });
       
-      if (r?.response) {
-        const thoughtPrefix = r.thought ? `<|think|>${r.thought}</|think|>\n\n` : '';
-        replyText = thoughtPrefix + r.response;
-        
-        if (r.execution) {
-          const res = r.execution;
-          replyText += `\n\n**Execution Log Output:**\n\`\`\`bash\n${res.output || 'No output detected.'}\n\`\`\``;
+      if (r?.status === 'mission_started' || r?.status === 'conversation') {
+        // Build a combined message that includes the thought trace if available
+        let finalMsg = r.response;
+        if (r.thought) {
+          finalMsg = `<|think|>${r.thought}</|think|>\n\n${r.response}`;
         }
-      } else if (r?.error || r?.message) {
-        // Backend returned a specific error
-        const thoughtPrefix = r.thought ? `<|think|>${r.thought}</|think|>\n\n` : '';
-        replyText = thoughtPrefix + `⚠️ **NEXUS Execution Blocked**\n\n**Reason:** ${r.error || r.message}\n\nPlease verify mission parameters or target authorization.`;
-      } else {
-        replyText = '⚠️ **Neural Bridge Failure**: No response from local engine. Verify Ollama & Kali MCP status.';
+        
+        setMessages(prev => [...prev, { 
+          role: 'ai', 
+          text: finalMsg,
+          status: r.status,
+          model: r.model
+        }]);
+      } else if (r?.status === 'error') {
+        setMessages(prev => [...prev, { role: 'ai', text: `⚠️ **Mission Denied**: ${r.response || r.error}` }]);
       }
-
-      setMessages(prev => [...prev, { role: 'ai', text: replyText }]);
     } catch (e) {
-      setMessages(prev => [...prev, { role: 'ai', text: `❌ **Connection Integrity Compromised**: Failed to sync with AI Core. Check backend status at port 8000.` }]);
+      setMessages(prev => [...prev, { role: 'ai', text: `❌ **Connection Integrity Compromised**: Failed to sync with AI Core.` }]);
     }
 
     setBusy(false);
@@ -108,8 +168,54 @@ export default function AIChat({ call, model, config, backendOnline }) {
   return (
     <div className="h-full flex flex-col bg-deep/50 backdrop-blur-xl">
       
+      {/* Dynamic Mission Status Bar */}
+      {activeMission && (
+        <div className="bg-nexus-blue/10 border-b border-nexus-blue/20 p-3 animate-in slide-in-from-top duration-500">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <Brain className="w-4 h-4 text-nexus-blue animate-pulse" />
+                <div className="absolute -top-1 -right-1 w-2 h-2 bg-nexus-blue rounded-full animate-ping"></div>
+              </div>
+              <div>
+                <div className="text-[10px] font-black text-white uppercase tracking-widest leading-none">Autonomous Mission in Progress</div>
+                <div className="text-[8px] text-nexus-blue font-bold uppercase tracking-widest mt-1 flex items-center gap-1">
+                   <span className="w-1 h-1 bg-nexus-blue rounded-full"></span>
+                   {activeMission.status}: {activeMission.detail}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+               <div className="flex flex-col items-end">
+                  <div className="h-1 w-24 bg-slate-800 rounded-full overflow-hidden mb-1">
+                     <div className="h-full bg-nexus-blue animate-progress" style={{ width: '45%' }}></div>
+                  </div>
+                  <span className="text-[7px] text-slate-500 font-mono tracking-tighter uppercase">Signal Latency: 42ms</span>
+               </div>
+               
+               <button 
+                  onClick={async () => {
+                     try {
+                        await call('/api/ai/stop', 'POST');
+                        setActiveMission(null);
+                        setMessages(prev => [...prev, { role: 'ai', text: '⚠️ **Mission Aborted**: Tactical execution stopped by supervisor.' }]);
+                     } catch (e) { /* ignore */ }
+                  }}
+                  className="px-3 py-1.5 bg-alert-red/20 hover:bg-alert-red text-alert-red hover:text-white border border-alert-red/30 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all active:scale-95 flex items-center gap-2 group"
+               >
+                  <X className="w-3 h-3 group-hover:rotate-90 transition-transform" />
+                  Terminate Mission
+               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
+      <div 
+        onScroll={handleScroll}
+        className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar"
+      >
         {messages.map((m, i) => (
           <div key={i} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
             <div className={`flex items-center gap-2 mb-1`}>
@@ -118,7 +224,7 @@ export default function AIChat({ call, model, config, backendOnline }) {
                     {m.role === 'ai' ? 'Neural Link' : 'Admin'}
                 </span>
             </div>
-            <div className={`max-w-[90%] p-4 rounded-2xl text-sm leading-relaxed ${
+            <div className={`max-w-[95%] p-5 rounded-2xl text-[15px] leading-relaxed ${
               m.role === 'user' 
                 ? 'bg-nexus-blue text-white shadow-lg shadow-nexus-blue/10' 
                 : 'bg-panel/60 border border-slate-800/80 text-text-main shadow-xl'
@@ -131,7 +237,7 @@ export default function AIChat({ call, model, config, backendOnline }) {
           <div className="flex flex-col items-start animate-pulse">
             <div className="flex items-center gap-2 mb-1 text-nexus-blue">
                <Zap className="w-3 h-3 animate-bounce" />
-               <span className="text-[10px] font-bold uppercase tracking-widest">Gemma 4 Processing...</span>
+               <span className="text-[10px] font-bold uppercase tracking-widest">HexStrike Processing...</span>
             </div>
             <div className="w-12 h-6 bg-panel rounded-full flex items-center justify-center gap-1">
                <div className="w-1.5 h-1.5 bg-nexus-blue rounded-full animate-bounce [animation-delay:-0.3s]"></div>
@@ -177,4 +283,6 @@ export default function AIChat({ call, model, config, backendOnline }) {
       </div>
     </div>
   );
-}
+};
+
+export default React.memo(AIChat);

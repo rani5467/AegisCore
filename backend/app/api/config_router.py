@@ -15,11 +15,15 @@ class ConfigUpdate(BaseModel):
     redisHost: Optional[str] = None
     redisPort: Optional[int] = None
     model: Optional[str] = None
+    hexstrikeMode: Optional[str] = None
+    hexstrikeApiKey: Optional[str] = None
+    ollamaCloudKey: Optional[str] = None
+    ollamaModel: Optional[str] = None
 
 @router.post("/update")
 async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
     """
-    Update API keys in memory for the current session.
+    Update API keys in memory for the current session and persist HexStrike config.
     """
     if req.claudeKey is not None:
         config.CLAUDE_API_KEY = req.claudeKey
@@ -27,8 +31,15 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
         config.DEEPSEEK_API_KEY = req.deepseekKey
     if req.geminiKey is not None:
         config.GEMINI_API_KEY = req.geminiKey
+        os.environ["GEMINI_API_KEY"] = req.geminiKey
+        env_updated = True
     if req.geminiModel is not None:
         config.GEMINI_MODEL_NAME = req.geminiModel
+        os.environ["GEMINI_MODEL_NAME"] = req.geminiModel
+        # Also update the fallback model if it's currently a gemini one
+        if config.HEXSTRIKE_FALLBACK_MODEL.startswith("gemini/"):
+            config.HEXSTRIKE_FALLBACK_MODEL = f"gemini/{req.geminiModel}"
+        env_updated = True
     if req.virustotalKey is not None:
         config.VIRUSTOTAL_API_KEY = req.virustotalKey
     if req.redisHost is not None:
@@ -37,6 +48,64 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
         config.REDIS_PORT = req.redisPort
     if req.model is not None:
         config.MODEL_NAME = req.model
+    if req.ollamaCloudKey is not None:
+        config.OLLAMA_CLOUD_API_KEY = req.ollamaCloudKey
+    if req.ollamaModel is not None:
+        config.HEXSTRIKE_LOCAL_MODEL = req.ollamaModel
+        
+    env_updated_flag = env_updated # local tracker for persistence
+    
+    if req.hexstrikeMode is not None:
+        config.HEXSTRIKE_AI_MODE = req.hexstrikeMode
+        env_updated_flag = True
+        
+        # Local "Sleep" Mode: Unload local models to free up 8GB RAM when switching to cloud
+        if req.hexstrikeMode == "cloud":
+            import os
+            try:
+                os.system(f"ollama stop {config.HEXSTRIKE_LOCAL_MODEL} &")
+            except Exception as e:
+                print(f"[!] Failed to stop local Ollama model: {e}")
+        
+    if req.hexstrikeApiKey is not None:
+        config.HEXSTRIKE_CLOUD_API_KEY = req.hexstrikeApiKey
+        env_updated_flag = True
+    
+    if req.ollamaCloudKey is not None:
+        env_updated_flag = True
+    
+    if req.ollamaModel is not None:
+        env_updated_flag = True
+        
+    if env_updated_flag and hasattr(config, 'ENV_FILE') and config.ENV_FILE.exists():
+        import re
+        try:
+            env_content = config.ENV_FILE.read_text()
+            
+            # Helper to update or append env var
+            def set_env_var(content, key, value):
+                if f"{key}=" in content:
+                    return re.sub(f'{key}=.*', f'{key}={value}', content)
+                else:
+                    return content.strip() + f"\n{key}={value}\n"
+
+            if req.geminiKey is not None:
+                env_content = set_env_var(env_content, 'GEMINI_API_KEY', req.geminiKey)
+            if req.geminiModel is not None:
+                env_content = set_env_var(env_content, 'GEMINI_MODEL_NAME', req.geminiModel)
+                env_content = set_env_var(env_content, 'HEXSTRIKE_FALLBACK_MODEL', f"gemini/{req.geminiModel}")
+            if req.hexstrikeMode is not None:
+                env_content = set_env_var(env_content, 'HEXSTRIKE_AI_MODE', req.hexstrikeMode)
+            if req.hexstrikeApiKey is not None:
+                env_content = set_env_var(env_content, 'HEXSTRIKE_CLOUD_API_KEY', req.hexstrikeApiKey)
+            if req.ollamaCloudKey is not None:
+                env_content = set_env_var(env_content, 'OLLAMA_CLOUD_API_KEY', req.ollamaCloudKey)
+            if req.ollamaModel is not None:
+                env_content = set_env_var(env_content, 'HEXSTRIKE_LOCAL_MODEL', req.ollamaModel)
+                
+            config.ENV_FILE.write_text(env_content)
+        except Exception as e:
+            print(f"[!] Config persistence failure: {e}")
         
     return {
         "status": "success", 

@@ -1,0 +1,45 @@
+# Nmap 7.99 scan initiated Wed Apr 22 13:35:06 2026 as: /usr/lib/nmap/nmap --privileged -sV -sC -p- -oN full_scan_results 10.49.235.244 10.49.235.236
+Nmap scan report for 10.49.235.244
+Host is up (0.010s latency).
+Not shown: 65533 closed tcp ports (reset)
+PORT      STATE SERVICE VERSION
+53/tcp    open  domain  dnsmasq 2.51
+| dns-nsid: 
+|_  bind.version: dnsmasq-2.51
+55231/tcp open  unknown
+| fingerprint-strings: 
+|   DNSVersionBindReqTCP, FourOhFourRequest, Kerberos, LDAPSearchReq, RPCCheck, SMBProgNeg, SSLSessionReq, TLSSessionReq, TerminalServerCookie: 
+|_    Error in frame decoder
+1 service unrecognized despite returning data. If you know the service/version, please submit the following fingerprint at https://nmap.org/cgi-bin/submit.cgi?new-service :
+SF-Port55231-TCP:V=7.99%I=7%D=4/22%Time=69E906E1%P=x86_64-pc-linux-gnu%r(N
+SF:ULL,15,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff")%r(Ge
+SF:nericLines,15,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff
+SF:")%r(GetRequest,15,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0\xf
+SF:f\xff")%r(HTTPOptions,15,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\
+SF:0\0\xff\xff")%r(RTSPRequest,15,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\
+SF:0\x04\0\0\xff\xff")%r(RPCCheck,3C,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20
+SF:\0\0\x04\0\0\xff\xff\0\0\x1e\x07\0\0\0\0\0\0\0\0\0\0\0\0\x02Error\x20in
+SF:\x20frame\x20decoder")%r(DNSVersionBindReqTCP,3C,"\0\0\x0c\x04\0\0\0\0\
+SF:0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff\0\0\x1e\x07\0\0\0\0\0\0\0\0\0\0\0\0
+SF:\x02Error\x20in\x20frame\x20decoder")%r(DNSStatusRequestTCP,15,"\0\0\x0
+SF:c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff")%r(Help,15,"\0\0\x0c
+SF:\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff")%r(SSLSessionReq,3C,"
+SF:\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff\0\0\x1e\x07\0\
+SF:0\0\0\0\0\0\0\0\0\0\0\x02Error\x20in\x20frame\x20decoder")%r(TerminalSe
+SF:rverCookie,3C,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff
+SF:\0\0\x1e\x07\0\0\0\0\0\0\0\0\0\0\0\0\x02Error\x20in\x20frame\x20decoder
+SF:")%r(TLSSessionReq,3C,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0
+SF:\xff\xff\0\0\x1e\x07\0\0\0\0\0\0\0\0\0\0\0\0\x02Error\x20in\x20frame\x2
+SF:0decoder")%r(Kerberos,3C,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0\x04\
+SF:0\0\xff\xff\0\0\x1e\x07\0\0\0\0\0\0\0\0\0\0\0\0\x02Error\x20in\x20frame
+SF:\x20decoder")%r(SMBProgNeg,3C,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\0\0
+SF:\x04\0\0\xff\xff\0\0\x1e\x07\0\0\0\0\0\0\0\0\0\0\0\0\x02Error\x20in\x20
+SF:frame\x20decoder")%r(X11Probe,15,"\0\0\x0c\x04\0\0\0\0\0\0\x06\0\0\x20\
+SF:0\0\x04\0\0\xff\xff")%r(FourOhFourRequest,3C,"\0\0\x0c\x04\0\0\0\0\0\0\
+SF:x06\0\0\x20\0\0\x04\0\0\xff\xff\0\0\x1e\x07\0\0\0\0\0\0\0\0\0\0\0\0\x02
+SF:Error\x20in\x20frame\x20decoder")%r(LPDString,15,"\0\0\x0c\x04\0\0\0\0\
+SF:0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff")%r(LDAPSearchReq,3C,"\0\0\x0c\x04\
+SF:0\0\0\0\0\0\x06\0\0\x20\0\0\x04\0\0\xff\xff\0\0\x1e\x07\0\0\0\0\0\0\0\0
+SF:\0\0\0\0\x02Error\x20in\x20frame\x20decoder");
+MAC Address: E6:2F:DA:AA:C5:D1 (Unknown)
+

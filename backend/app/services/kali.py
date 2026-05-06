@@ -11,11 +11,20 @@ async def run_kali_tool(command: List[str], timeout: int = 120) -> Dict:
     tool_name = command[0]
     start_time = time.time()
     
+    import os
+    from pathlib import Path
+    
+    # Ensure internal modules are importable by adding backend to PYTHONPATH
+    env = os.environ.copy()
+    backend_path = str(Path(__file__).parent.parent.parent.absolute())
+    env["PYTHONPATH"] = f"{backend_path}:{env.get('PYTHONPATH', '')}"
+    
     try:
         process = await asyncio.create_subprocess_exec(
             *command,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE
+            stderr=asyncio.subprocess.PIPE,
+            env=env
         )
         
         try:

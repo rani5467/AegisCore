@@ -1,6 +1,5 @@
 import json
-from app.nexus.router import generate_ollama
-from app.core.config import NEXUS_E4B_MODEL
+from app.core.config import HEXSTRIKE_LOCAL_MODEL
 
 COMPLIANCE_REPORT_PROMPT = """You are the Lead Cybersecurity Compliance Officer for an Algerian Enterprise.
 Your task is to transform raw technical evidence into a "C-Level Executive Summary Report" aligned with National Digital Sovereignty regulations.
@@ -21,8 +20,9 @@ Output MUST be valid JSON matching this structure:
 Do NOT provide markdown. ONLY valid JSON. Keep the tone highly professional, objective, and risk-focused.
 """
 
-def generate_compliance_report(evidence: list[str], blocked_actions: list[str] = None) -> dict:
+async def generate_compliance_report(evidence: list[str], blocked_actions: list[str] = None) -> dict:
     """"Generates an AI-driven compliance report using E4B based on collected mission evidence."""
+    from app.nexus.router import generate_ai_response
     if not evidence and not blocked_actions:
         return {"error": "No evidence or actions provided for the compliance report."}
         
@@ -35,8 +35,8 @@ def generate_compliance_report(evidence: list[str], blocked_actions: list[str] =
     
     prompt = COMPLIANCE_REPORT_PROMPT.format(evidence_text=evidence_text)
     
-    response = generate_ollama(
-        model=NEXUS_E4B_MODEL,
+    response = await generate_ai_response(
+        model=HEXSTRIKE_LOCAL_MODEL,
         prompt=prompt,
         format_type="json"
     )

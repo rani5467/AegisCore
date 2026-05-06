@@ -31,22 +31,22 @@ detect_hardware() {
         log_info "Aucun GPU NVIDIA détecté, utilisation du CPU/RAM."
     fi
 
-    # Model Selection Logic
+    # Model Selection Logic (Standard Ollama Models Only)
     if [ "$VRAM_GB" -ge 8 ] || [ "$RAM_GB" -ge 16 ]; then
         MODEL_NAME="gemma2:9b"
         E2B_MODEL="gemma2:2b"
         E4B_MODEL="gemma2:9b"
         log_ok "Hardware High-End détecté. Sélection de Gemma 2 9B."
     elif [ "$RAM_GB" -ge 7 ]; then
-        MODEL_NAME="gemma:4-e4b"
-        E2B_MODEL="gemma:2b"
-        E4B_MODEL="gemma:4-e4b"
-        log_ok "Hardware Mid-Range détecté. Sélection de Gemma 4-e4b (Experimental)."
-    else
         MODEL_NAME="gemma2:2b"
         E2B_MODEL="gemma2:2b"
         E4B_MODEL="gemma2:2b"
-        log_warn "Hardware Low-End (${RAM_GB}GB RAM). Sélection de Gemma 2 2B pour la stabilité."
+        log_ok "Hardware Mid-Range détecté. Sélection de Gemma 2 2B."
+    else
+        MODEL_NAME="qwen2.5:0.5b"
+        E2B_MODEL="qwen2.5:0.5b"
+        E4B_MODEL="qwen2.5:0.5b"
+        log_warn "Hardware Low-End (${RAM_GB}GB RAM). Sélection de Qwen 2.5 0.5B pour la stabilité."
     fi
 }
 

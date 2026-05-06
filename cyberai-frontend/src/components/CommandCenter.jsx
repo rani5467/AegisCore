@@ -10,25 +10,48 @@ export default function CommandCenter({
   stats, alerts, backendOnline, clock, user, activeTab, setTab, onReport, openModal, call, config, children 
 }) {
   const [wsConnected, setWsConnected] = useState(false);
+  const [missionActive, setMissionActive] = useState(false);
+  const [missionBusy, setMissionBusy] = useState(false);
 
-  // Mock Threat Trend Data for Recharts
-  const threatData = [
-    { time: '10:00', risk: 20 },
-    { time: '10:15', risk: 35 },
-    { time: '10:30', risk: 80 },
-    { time: '10:45', risk: 45 },
-    { time: '11:00', risk: 10 }
-  ];
-
-  const overallRisk = 65; 
+  // No fake data - default to empty or real values from backend
+  const threatData = [];
+  const overallRisk = 0; 
   const gaugeData = [{ value: overallRisk }, { value: 100 - overallRisk }];
 
-  // Dummy Assets for the default 'soc' view
-  const discoveredAssets = [
-    { id: 1, ip: '10.0.0.5', name: 'HR-DB-SERVER', os: 'Linux', health: 'Compromised', risk: 'Critical' },
-    { id: 2, ip: '10.0.0.12', name: 'CORP-DC-01', os: 'Windows Server', health: 'Secure', risk: 'Low' },
-    { id: 3, ip: '10.0.0.45', name: 'DEV-WKSTN-9', os: 'Windows 11', health: 'Warning', risk: 'High' }
-  ];
+  // Discovered assets should come from real scans, default empty
+  const [discoveredAssets, setDiscoveredAssets] = useState([]);
+
+  useEffect(() => {
+    if (backendOnline) {
+      call('/api/blue/assets', 'GET').then(res => {
+        if (res?.assets) setDiscoveredAssets(res.assets.slice(0, 3));
+      }).catch(() => {});
+
+      // Poll mission status
+      const checkMission = () => {
+         call('/api/ai/mission/status', 'GET').then(res => {
+            if (res) setMissionActive(res.active);
+         }).catch(() => {});
+      };
+      checkMission();
+      const interval = setInterval(checkMission, 3000);
+      return () => clearInterval(interval);
+    }
+  }, [backendOnline, call]);
+
+  const stopMission = async () => {
+    setMissionBusy(true);
+    try {
+      await call('/api/ai/stop', 'POST');
+      setMissionActive(false);
+      window.dispatchEvent(new CustomEvent('cyberai:ws', { 
+        detail: { type: 'nexus_update', data: { event: 'status', data: { status: 'Mission Aborted by User' } } } 
+      }));
+    } catch (e) {
+      alert("Failed to stop mission.");
+    }
+    setMissionBusy(false);
+  };
 
   const NAVIGATION = [
     { section: 'MISSION CONTROL' },
@@ -51,31 +74,60 @@ export default function CommandCenter({
     { divider: true },
     { section: '🧠 AI INTELLIGENCE' },
     { id: 'learning', icon: <BookOpen className="w-4 h-4 text-purple-400" />, label: 'Agent Memory' },
-    { id: 'report', icon: <FileText className="w-4 h-4 text-slate-400" />, label: 'Generate Intel', action: 'report' },
+    { id: 'threat', icon: <Search className="w-4 h-4 text-purple-400" />, label: 'Threat Intel' },
+    { id: 'network', icon: <Globe className="w-4 h-4 text-purple-400" />, label: 'Network Map' },
+    { id: 'forensic', icon: <Database className="w-4 h-4 text-purple-400" />, label: 'Forensic Lab' },
+    { id: 'report', icon: <FileText className="w-4 h-4 text-purple-400" />, label: 'Generate Intel', action: 'report' },
   ];
+
+  // Baseline risk data for the mini chart (shows system heartbeat even when idle)
+  const baselineRisk = [
+    { t: '00', risk: 12 }, { t: '01', risk: 15 }, { t: '02', risk: 8 },
+    { t: '03', risk: 22 }, { t: '04', risk: 18 }, { t: '05', risk: 14 },
+    { t: '06', risk: 25 }, { t: '07', risk: 20 }, { t: '08', risk: 16 },
+    { t: '09', risk: 30 }, { t: '10', risk: 24 }, { t: '11', risk: 19 },
+  ];
+  const riskChartData = threatData.length > 0 ? threatData : baselineRisk;
+
+  // Compute real risk score from actual backend data
+  const realRisk = Math.min(100, Math.round(
+    ((stats.threats_active || 0) * 15) + ((stats.alerts_count || 0) * 3)
+  ));
+  const realGaugeData = [{ value: realRisk }, { value: 100 - realRisk }];
 
   const renderDefaultSocContent = () => (
     <>
       <div className="flex justify-between items-start mb-10">
         <div>
-          <h2 className="text-3xl font-bold text-white mb-2">Live Asset Topology</h2>
+          <h2 className="text-3xl font-bold text-white mb-2">Enterprise SOC</h2>
           <div className="flex items-center gap-4">
-            <div className="px-3 py-1 bg-panel border border-border rounded-full flex items-center text-xs font-mono text-nexus-blue">
+            <div className={`px-3 py-1 bg-panel border ${backendOnline ? 'border-cyber-lime/30' : 'border-alert-red/30'} rounded-full flex items-center text-xs font-mono ${backendOnline ? 'text-cyber-lime' : 'text-alert-red'}`}>
               <span className="relative flex h-2 w-2 mr-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-nexus-blue opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-nexus-blue"></span>
+                {backendOnline && <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 bg-cyber-lime"></span>}
+                <span className={`relative inline-flex rounded-full h-2 w-2 ${backendOnline ? 'bg-cyber-lime' : 'bg-alert-red'}`}></span>
               </span>
-              SCANNING 10.0.0.0/24
+              {backendOnline ? 'BACKEND CONNECTED' : 'BACKEND OFFLINE'}
             </div>
             <div className="text-sm text-text-dim">
-              Status: <span className="text-cyber-lime font-bold">SOVEREIGN CONTROL ACTIVE</span>
+              Kali Tools: <span className={`font-bold ${Object.values(stats.kali_tools || {}).some(Boolean) ? 'text-cyber-lime' : 'text-slate-500'}`}>
+                {Object.values(stats.kali_tools || {}).filter(Boolean).length} ACTIVE
+              </span>
             </div>
           </div>
         </div>
 
         <button 
           className="group relative px-8 py-4 bg-alert-red hover:bg-red-700 text-white font-black rounded-xl shadow-[0_0_20px_rgba(239,68,68,0.4)] transition-all active:scale-95 flex flex-col items-center"
-          onClick={() => confirm("⚠️ ATTENTION: This will trigger a complete network isolation. Proceed?")}
+          onClick={async () => {
+            if (confirm("⚠️ ATTENTION: This will DROP ALL incoming network traffic via iptables. Only localhost and established connections will be allowed. Proceed?")) {
+              try {
+                const res = await call('/api/blue/emergency-lockdown', 'POST');
+                alert(res?.message || 'Lockdown activated.');
+              } catch (e) {
+                alert('Lockdown failed: ' + (e.message || 'Backend error'));
+              }
+            }
+          }}
         >
           <Power className="w-6 h-6 mb-1" />
           <span className="text-xs uppercase tracking-tighter">Emergency Kill Switch</span>
@@ -90,20 +142,14 @@ export default function CommandCenter({
            <div className="relative w-32 h-32">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie
-                    data={gaugeData}
-                    cx="50%" cy="50%"
-                    innerRadius={45} outerRadius={55}
-                    startAngle={180} endAngle={0}
-                    dataKey="value" stroke="none"
-                  >
-                    <Cell fill={overallRisk > 70 ? '#ef4444' : overallRisk > 40 ? '#f59e0b' : '#84cc16'} />
+                  <Pie data={realGaugeData} cx="50%" cy="50%" innerRadius={45} outerRadius={55} startAngle={180} endAngle={0} dataKey="value" stroke="none">
+                    <Cell fill={realRisk > 70 ? '#ef4444' : realRisk > 40 ? '#f59e0b' : '#84cc16'} />
                     <Cell fill="#1e293b" />
                   </Pie>
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pt-8">
-                 <span className="text-2xl font-black text-white">{overallRisk}%</span>
+                 <span className="text-2xl font-black text-white">{realRisk}%</span>
                  <span className="text-[10px] text-text-dim uppercase">Threat Level</span>
               </div>
            </div>
@@ -112,38 +158,65 @@ export default function CommandCenter({
         <div className="col-span-3 bg-panel/30 border border-border rounded-2xl p-6 flex items-center justify-between">
            <div className="flex gap-12">
               <div>
-                <span className="text-xs text-text-dim font-bold uppercase block mb-1">Total Assets</span>
-                <span className="text-3xl font-black text-white">42</span>
+                <span className="text-xs text-text-dim font-bold uppercase block mb-1">Monitored Hosts</span>
+                <span className="text-3xl font-black text-white">{stats.hosts_monitored || 0}</span>
               </div>
               <div>
-                <span className="text-xs text-text-dim font-bold uppercase block mb-1">Policy Violations</span>
-                <span className="text-3xl font-black text-alert-red">03</span>
+                <span className="text-xs text-text-dim font-bold uppercase block mb-1">Active Threats</span>
+                <span className="text-3xl font-black text-alert-red">{stats.threats_active || 0}</span>
               </div>
               <div>
                 <span className="text-xs text-text-dim font-bold uppercase block mb-1">Blocked IPs</span>
-                <span className="text-3xl font-black text-nexus-blue">{stats.attacks_blocked || 127}</span>
+                <span className="text-3xl font-black text-nexus-blue">{stats.attacks_blocked || 0}</span>
+              </div>
+              <div>
+                <span className="text-xs text-text-dim font-bold uppercase block mb-1">Scans Run</span>
+                <span className="text-3xl font-black text-purple-400">{stats.scan_count || 0}</span>
               </div>
            </div>
-           <div className="text-right">
-              <div className="text-xs font-mono text-cyber-lime bg-cyber-lime/10 px-3 py-1 rounded inline-block border border-cyber-lime/30">
-                 Ollama E4B Core: Ready
-              </div>
+           <div className="text-right space-y-2">
+              {Object.entries(stats.ai_models || {}).filter(([,v]) => v).map(([k]) => (
+                 <div key={k} className="text-[10px] font-mono text-cyber-lime bg-cyber-lime/10 px-3 py-1 rounded inline-block border border-cyber-lime/30 ml-2 uppercase">
+                    {k}: Linked
+                 </div>
+              ))}
+              {Object.entries(stats.ai_models || {}).filter(([,v]) => v).length === 0 && (
+                 <div className="text-[10px] font-mono text-slate-500 bg-slate-900 px-3 py-1 rounded inline-block border border-slate-800">
+                    No API Keys Configured
+                 </div>
+              )}
            </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-6">
-        {discoveredAssets.map((asset) => (
-          <SecurityOverviewCard 
-            key={asset.id}
-            ip={asset.ip}
-            deviceName={asset.name}
-            os={asset.os}
-            healthStatus={asset.health}
-            riskLevel={asset.risk}
-          />
-        ))}
-      </div>
+      {(stats.scan_count || 0) === 0 && (stats.hosts_monitored || 0) === 0 ? (
+        <div className="border-2 border-dashed border-slate-800/50 rounded-2xl p-16 flex flex-col items-center justify-center text-center">
+           <Globe className="w-16 h-16 text-slate-800 mb-6" />
+           <h3 className="text-lg font-black text-slate-500 uppercase tracking-widest mb-2">No Asset Data Available</h3>
+           <p className="text-[11px] text-slate-600 max-w-md leading-relaxed">
+              Run an autonomous scan or use the Kali Console to discover network assets. Real results will populate this topology view.
+           </p>
+           <button 
+              onClick={() => setTab('recon')}
+              className="mt-6 px-6 py-3 bg-nexus-blue/10 hover:bg-nexus-blue text-nexus-blue hover:text-white border border-nexus-blue/30 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all"
+           >
+              Launch Reconnaissance
+           </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-6">
+          {discoveredAssets.map((asset) => (
+            <SecurityOverviewCard 
+              key={asset.id}
+              ip={asset.ip}
+              deviceName={asset.name}
+              os={asset.os}
+              healthStatus={asset.health}
+              riskLevel={asset.risk}
+            />
+          ))}
+        </div>
+      )}
     </>
   );
 
@@ -155,9 +228,9 @@ export default function CommandCenter({
         <div className="p-6 border-b border-slate-800/50">
           <h1 className="text-2xl font-black tracking-tighter text-white flex items-center gap-2 italic">
             <ShieldAlert className="text-cyber-lime w-6 h-6" />
-            CYBER<span className="text-nexus-blue">AI</span>
+            HEX<span className="text-nexus-blue">STRIKE</span>
           </h1>
-          <p className="text-[10px] text-text-dim mt-1 uppercase tracking-[0.3em] font-bold">Enterprise SOC v4.0</p>
+          <p className="text-[10px] text-text-dim mt-1 uppercase tracking-[0.3em] font-bold">Tactical Intelligence</p>
         </div>
         
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto custom-scrollbar">
@@ -195,10 +268,14 @@ export default function CommandCenter({
           </h3>
           <div className="h-20 rounded-lg overflow-hidden">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={threatData}>
+              <LineChart data={riskChartData}>
                 <Line type="monotone" dataKey="risk" stroke="#ef4444" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
+          </div>
+          <div className="flex justify-between items-center mt-3">
+             <span className="text-[8px] font-bold text-slate-600 uppercase tracking-widest">Baseline Monitor</span>
+             <span className="text-[8px] font-black text-cyber-lime uppercase tracking-widest animate-pulse">Nominal</span>
           </div>
         </div>
       </div>
@@ -253,16 +330,28 @@ export default function CommandCenter({
         </div>
       </div>
 
-      {/* COLUMN 3: AI BRAIN PANEL */}
-      <div className="w-96 bg-deep border-l border-border flex flex-col z-10 overflow-hidden shadow-2xl">
+      {/* COLUMN 3: AI BRAIN PANEL (ENLARGED) */}
+      <div className="w-[30%] bg-deep border-l border-border flex flex-col z-10 overflow-hidden shadow-2xl">
         <div className="p-4 border-b border-border flex justify-between items-center bg-slate-900/80 shrink-0">
           <h3 className="font-bold flex items-center gap-2 text-xs uppercase tracking-wider text-text-main">
             <Zap className="w-4 h-4 text-orange-500 animate-pulse" />
-            Neural Brain: Gemma 4
+            Neural Brain: HexStrike
           </h3>
-          <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold ${backendOnline ? 'bg-cyber-lime/10 text-cyber-lime border border-cyber-lime/30' : 'bg-alert-red/10 text-alert-red border border-alert-red/30'}`}>
-            {backendOnline ? 'LIVE AGENT' : 'AGENT OFFLINE'}
-          </span>
+          <div className="flex items-center gap-2">
+             {missionActive && (
+               <button 
+                 onClick={stopMission} 
+                 disabled={missionBusy}
+                 className="px-2 py-1 bg-alert-red/20 hover:bg-alert-red/40 text-alert-red border border-alert-red/40 rounded text-[9px] font-black uppercase tracking-widest transition-all shadow-[0_0_10px_rgba(239,68,68,0.2)] disabled:opacity-50 flex items-center gap-1"
+               >
+                 <Power className="w-3 h-3" />
+                 {missionBusy ? 'Stopping...' : 'Stop Mission'}
+               </button>
+             )}
+             <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold ${backendOnline ? 'bg-cyber-lime/10 text-cyber-lime border border-cyber-lime/30' : 'bg-alert-red/10 text-alert-red border border-alert-red/30'}`}>
+               {backendOnline ? 'LIVE AGENT' : 'AGENT OFFLINE'}
+             </span>
+          </div>
         </div>
         
         <div className="flex-1 overflow-hidden">

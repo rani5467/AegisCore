@@ -72,8 +72,8 @@ function Header({ model, setModel, team, setTeam, clock, openModal, user, backen
           </svg>
         </div>
         <div>
-          <div className="logo-text"><span className="r">CYBER</span><span className="b">AI</span></div>
-          <div className="logo-sub">RED TEAM ELITE v4.0</div>
+          <div className="logo-text"><span className="r">HEX</span><span className="b">STRIKE</span></div>
+          <div className="logo-sub">TACTICAL INTELLIGENCE</div>
         </div>
       </a>
 
@@ -221,7 +221,8 @@ function App() {
   }, [backendOnline]);
 
   const handleAsk = useCallback((msg) => {
-    // Picked up by AIChat inside CommandCenter panel
+    // Dispatch to AIChat via custom event
+    window.dispatchEvent(new CustomEvent('cyberai:ask', { detail: { message: msg } }));
   }, []);
 
   const renderTabContent = () => {
