@@ -132,21 +132,17 @@ if [ -f /usr/share/wordlists/rockyou.txt.gz ] && [ ! -f /usr/share/wordlists/roc
 fi
 
 # 5. Ollama & Gemma Pro Setup
-log_step "ÉTAPE 2/5: Configuration AI Locale (Pro Engine)"
+log_step "ÉTAPE 2/5: Configuration AI (Cloud-First & Local Engine)"
 if ! command -v ollama &>/dev/null; then
-    log_info "Installation d'Ollama (Moteur IA)..."
+    log_info "Installation d'Ollama (Moteur IA Local de secours)..."
     curl -fsSL https://ollama.com/install.sh | sh
     systemctl enable ollama || true
     systemctl start ollama || true
 fi
 
-log_info "Téléchargement du modèle $MODEL_NAME (Auto-Selected)..."
-ollama pull "$MODEL_NAME" -q && log_ok "Modèle $MODEL_NAME prêt."
-# If we need E2B and it's different
-if [ "$E2B_MODEL" != "$MODEL_NAME" ]; then
-    log_info "Téléchargement du modèle auxiliaire $E2B_MODEL..."
-    ollama pull "$E2B_MODEL" -q
-fi
+log_info "Cloud AI est le mode principal par défaut (API Keys)."
+log_info "Pour utiliser l'IA Locale en mode hors-ligne, exécutez plus tard:"
+log_info "-> ollama pull $MODEL_NAME"
 
 # Update cyberai.env with detected models
 log_info "Génération de la configuration dynamique..."
