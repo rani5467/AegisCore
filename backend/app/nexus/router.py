@@ -1,8 +1,42 @@
 from enum import Enum
 import requests
-from typing import Dict, Any
+import time
+from typing import Dict, Any, Optional
 from app.core import config
 from app.nexus.models import ModelDecision
+from app.nexus.tracing import tracer
+from app.nexus.guardrails import SecurityGuardrail
+import logging
+
+logger = logging.getLogger(__name__)
+
+class MissionPhase(Enum):
+    PLANNING = "planning"
+    RECON = "recon"
+    EXPLOIT = "exploit"
+    REPORT = "report"
+    COMPLETED = "completed"
+
+class MissionState:
+    """Tracks the state and evidence collected during an autonomous mission."""
+    def __init__(self, target: str):
+        self.target = target
+        self.current_phase = MissionPhase.PLANNING
+        self.evidence: Dict[str, Any] = {}
+        self.history: list = []
+
+class AgentCoordinator:
+    """Manages explicit handoffs between specialized AI Agents (Phase 2)."""
+    @staticmethod
+    def handoff(state: MissionState, next_phase: MissionPhase, new_evidence: dict) -> MissionState:
+        logger.info(f"🔄 AGENT HANDOFF: {state.current_phase.name} -> {next_phase.name}")
+        state.history.append({
+            "phase": state.current_phase.name,
+            "evidence_collected": new_evidence
+        })
+        state.evidence.update(new_evidence)
+        state.current_phase = next_phase
+        return state
 
 class TaskComplexity(Enum):
     REFLEXIVE = "e2b"
@@ -11,24 +45,45 @@ class TaskComplexity(Enum):
 async def generate_ai_response(model: str, prompt: str, system: str = "", format_type: str = "") -> str:
     """
     Unified AI generation entry point for NEXUS.
-    Routes to HexStrike AI Core (Cloud primary, Local fallback).
+    Routes to HexStrike AI Core with Guardrails and Observability.
     """
+    start_time = time.time()
+    
+    # [PHASE 3] Guardrails Execution
+    is_flagged, clean_prompt = SecurityGuardrail.sanitize_input(prompt)
+    if is_flagged:
+        # Trace the rejection
+        tracer.log_trace(agent_name="Guardrail", model=model, system_prompt=system, user_prompt=prompt, response=clean_prompt, latency_ms=0, guardrail_flagged=True)
+        return clean_prompt
+        
     from app.services.local_gemma_agent import call_local_gemma
     
-    # We pass 'format_type' to support JSON mode if requested
-    result = await call_local_gemma(message=prompt, system_prompt=system, format_type=format_type)
-    
-    # Extract the main response text
-    # Note: call_local_gemma returns a dict with 'response', 'thought', etc.
-    # For NEXUS loop, we primarily need the 'response' (or 'command' if applicable)
-    
-    response_text = result.get("response", "")
-    
-    # If the model is supposed to return JSON, we should ensure we return clean JSON
-    # The 'response' from call_local_gemma might contain markdown or status messages
-    # but for Planner/Observer we need the raw content.
-    
-    return response_text
+    try:
+        result = await call_local_gemma(message=clean_prompt, system_prompt=system, format_type=format_type)
+        response_text = result.get("response", "")
+        
+        # Estimate tokens (naive split for tracking)
+        prompt_tokens = len(clean_prompt.split()) + len(system.split())
+        completion_tokens = len(response_text.split())
+        latency_ms = (time.time() - start_time) * 1000
+        
+        # [PHASE 1] Tracing Execution
+        tracer.log_trace(
+            agent_name="NexusRouter",
+            model=model,
+            system_prompt=system,
+            user_prompt=clean_prompt,
+            response=response_text,
+            latency_ms=latency_ms,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            guardrail_flagged=False
+        )
+        
+        return response_text
+    except Exception as e:
+        logger.error(f"AI Generation Failed: {e}")
+        return f'{{"error": "AI Engine Failure: {str(e)}"}}'
 
 def score_complexity(task: str) -> int:
     """Heuristic scoring: keyword weights + structural analysis"""

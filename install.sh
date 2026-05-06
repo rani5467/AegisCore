@@ -35,22 +35,22 @@ detect_hardware() {
         log_info "Aucun GPU NVIDIA détecté, utilisation du CPU/RAM."
     fi
 
-    # Model Selection Logic (Standard Ollama Models Only)
+    # Hardware-Aware AI Model Selection
     if [ "$VRAM_GB" -ge 8 ] || [ "$RAM_GB" -ge 16 ]; then
-        MODEL_NAME="gemma2:9b"
+        MODEL_NAME="qwen2.5:7b"
         E2B_MODEL="gemma2:2b"
-        E4B_MODEL="gemma2:9b"
-        log_ok "Hardware High-End détecté. Sélection de Gemma 2 9B."
+        E4B_MODEL="qwen2.5:7b"
+        log_ok "Hardware High-End détecté. Sélection de Qwen 2.5 (7B) pour l'Offensif."
     elif [ "$RAM_GB" -ge 7 ]; then
+        MODEL_NAME="deepseek-r1:8b"
+        E2B_MODEL="gemma2:2b"
+        E4B_MODEL="deepseek-r1:8b"
+        log_ok "Hardware Mid-Range détecté. Sélection de DeepSeek R1 (8B) pour le Raisonnement."
+    else
         MODEL_NAME="gemma2:2b"
         E2B_MODEL="gemma2:2b"
         E4B_MODEL="gemma2:2b"
-        log_ok "Hardware Mid-Range détecté. Sélection de Gemma 2 2B."
-    else
-        MODEL_NAME="qwen2.5:0.5b"
-        E2B_MODEL="qwen2.5:0.5b"
-        E4B_MODEL="qwen2.5:0.5b"
-        log_warn "Hardware Low-End (${RAM_GB}GB RAM). Sélection de Qwen 2.5 0.5B pour la stabilité."
+        log_warn "Hardware Low-End (${RAM_GB}GB RAM). Sélection de Gemma 2 (2B) pour la stabilité."
     fi
 }
 
@@ -144,9 +144,28 @@ if ! command -v ollama &>/dev/null; then
     systemctl start ollama || true
 fi
 
-log_info "Cloud AI est le mode principal par défaut (API Keys)."
-log_info "Pour utiliser l'IA Locale en mode hors-ligne, exécutez plus tard:"
-log_info "-> ollama pull $MODEL_NAME"
+echo -e "\n${CYAN}══════════════════════════════════════════════════════════════${NC}"
+echo -e "${YELLOW}  🧠 INSTALLATION DU MOTEUR IA LOCAL (Optionnel)${NC}"
+echo -e "${CYAN}══════════════════════════════════════════════════════════════${NC}"
+echo -e "Le scan matériel a déterminé que le meilleur modèle pour votre machine est:"
+echo -e "👉 ${BOLD}${GREEN}${MODEL_NAME}${NC}"
+echo -e ""
+echo -e "Voulez-vous télécharger ce modèle maintenant pour une utilisation hors-ligne ?"
+echo -e "⚠️  Attention: Le téléchargement nécessite entre 2Go et 5Go d'espace."
+echo -e "Si vous répondez 'N', le système utilisera le Cloud (API) par défaut."
+echo ""
+read -p "Télécharger l'IA Locale maintenant ? (y/N) " -n 1 -r < /dev/tty || true
+echo ""
+
+if [[ $REPLY =~ ^[Yy]$ ]]; then
+    log_info "Téléchargement de $MODEL_NAME en cours (patientez svp)..."
+    ollama pull "$MODEL_NAME"
+    AI_MODE="local"
+    log_ok "Modèle Local installé et activé avec succès !"
+else
+    log_info "Téléchargement ignoré. Mode Cloud activé par défaut."
+    AI_MODE="cloud"
+fi
 
 # Update cyberai.env with detected models
 log_info "Génération de la configuration dynamique..."
@@ -155,6 +174,7 @@ cat > cyberai.env << EOF
 SECRET_KEY=$(head /dev/urandom | tr -dc A-Za-z0-9 | head -c 32)
 GEMINI_API_KEY=""
 GEMINI_MODEL_NAME="gemini-1.5-flash"
+HEXSTRIKE_AI_MODE="${AI_MODE}"
 
 # NEXUS AI Engine (Hardware Aware)
 NEXUS_E2B_MODEL="$E2B_MODEL"

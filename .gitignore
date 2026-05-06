@@ -29,3 +29,8 @@ Thumbs.db
 # Project specific
 cyberai.db
 evidence_log.md
+*.sqlite3
+nexus_memory/
+__pycache__/
+logs/
+

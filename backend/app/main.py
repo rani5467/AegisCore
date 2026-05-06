@@ -41,6 +41,9 @@ app.include_router(config_router.router)
 app.include_router(nexus_ws.router)
 app.include_router(enterprise.router, prefix="/api/enterprise", tags=["Enterprise"])
 
+from app.nexus.tools.mcp_server import mcp_router
+app.include_router(mcp_router)
+
 # Mount MCP Bridge
 mcp_bridge.mount_mcp(app)
 

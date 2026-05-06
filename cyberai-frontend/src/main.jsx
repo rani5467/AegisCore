@@ -3,8 +3,49 @@ import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
 
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null, errorInfo: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error("React Error Boundary Caught:", error, errorInfo);
+    this.setState({ error, errorInfo });
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: '20px', color: 'red', background: '#1a1a1a', minHeight: '100vh', fontFamily: 'monospace' }}>
+          <h2>⚠️ CyberAI Platform Exception</h2>
+          <p>A module has crashed. This is usually caused by unexpected data from the backend.</p>
+          <details style={{ whiteSpace: 'pre-wrap', marginTop: '10px' }}>
+            {this.state.error && this.state.error.toString()}
+            <br />
+            {this.state.errorInfo && this.state.errorInfo.componentStack}
+          </details>
+          <button 
+            style={{ marginTop: '20px', padding: '10px', background: 'var(--red)', color: 'white', border: 'none', cursor: 'pointer' }}
+            onClick={() => window.location.reload()}
+          >
+            REBOOT DASHBOARD
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>,
 )
