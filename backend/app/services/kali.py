@@ -6,7 +6,7 @@ import json
 from datetime import datetime
 from typing import List, Dict, Optional
 
-async def run_kali_tool(command: List[str], timeout: int = 120) -> Dict:
+async def run_kali_tool(command: List[str], timeout: int = 600, stdin_input: Optional[str] = None) -> Dict:
     """Execute a Kali Linux tool and return structured output"""
     tool_name = command[0]
     start_time = time.time()
@@ -22,6 +22,7 @@ async def run_kali_tool(command: List[str], timeout: int = 120) -> Dict:
     try:
         process = await asyncio.create_subprocess_exec(
             *command,
+            stdin=asyncio.subprocess.PIPE if stdin_input else None,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=env
@@ -29,7 +30,7 @@ async def run_kali_tool(command: List[str], timeout: int = 120) -> Dict:
         
         try:
             stdout, stderr = await asyncio.wait_for(
-                process.communicate(),
+                process.communicate(input=stdin_input.encode() if stdin_input else None),
                 timeout=timeout
             )
         except asyncio.TimeoutError:

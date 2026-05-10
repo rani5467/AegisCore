@@ -256,10 +256,10 @@ export async function addSOCRule(condition, action, priority = 'medium') {
 // ──────────────────────────────────────────────
 // REPORT
 // ──────────────────────────────────────────────
-export async function generateReport(type = 'pentest', target = '192.168.1.0/24', findings = []) {
+export async function generateReport(type = 'pentest', target = '192.168.1.0/24', findings = [], chat_history = []) {
   return authFetch('/api/report/generate', {
     method: 'POST',
-    body: JSON.stringify({ type, target, findings }),
+    body: JSON.stringify({ type, target, findings, chat_history }),
   });
 }
 
@@ -275,6 +275,7 @@ export async function updateBackendConfig(payload) {
       geminiKey: payload.geminiKey,
       geminiModel: payload.geminiModel,
       virustotalKey: payload.virustotalKey,
+      deepseekKey: payload.deepseekKey,
       redisHost: payload.redisHost,
       redisPort: payload.redisPort,
       model: payload.model,

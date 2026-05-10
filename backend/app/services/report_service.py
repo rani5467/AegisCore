@@ -1,8 +1,8 @@
 import os
 import time
+import re
 from datetime import datetime
-from typing import List, Dict
-from fastapi.responses import FileResponse
+from typing import List, Dict, Optional
 from app.db import models
 
 try:
@@ -11,87 +11,416 @@ try:
 except ImportError:
     PDF_AVAILABLE = False
 
-def generate_pdf_report(report_type: str, target: str, findings: List[Dict], user: models.User):
-    """Generate professional PDF pentest/audit report"""
-    if not PDF_AVAILABLE:
-        return {"error": "fpdf2 not installed", "install": "pip3 install fpdf2"}
-    
-    filename = f"/tmp/cyberai_report_{report_type}_{int(time.time())}.pdf"
-    
+
+# ═══════════════════════════════════════════════════════
+# COLOR PALETTES PER REPORT TYPE
+# ═══════════════════════════════════════════════════════
+REPORT_THEMES = {
+    "pentest": {
+        "title": "PENETRATION TEST REPORT",
+        "accent": (239, 68, 68),       # Red
+        "accent_light": (254, 226, 226),
+        "header_bg": (127, 29, 29),
+        "subtitle": "Offensive Security Assessment",
+    },
+    "compliance": {
+        "title": "COMPLIANCE AUDIT REPORT",
+        "accent": (59, 130, 246),       # Blue
+        "accent_light": (219, 234, 254),
+        "header_bg": (30, 64, 175),
+        "subtitle": "Digital Sovereignty & Policy Alignment",
+    },
+    "incident": {
+        "title": "INCIDENT RESPONSE REPORT",
+        "accent": (249, 115, 22),       # Orange
+        "accent_light": (255, 237, 213),
+        "header_bg": (154, 52, 18),
+        "subtitle": "Incident Analysis & Containment Summary",
+    },
+}
+
+
+def _clean_text(text: str) -> str:
+    """Remove markdown, HTML, and special formatting from text for PDF output."""
+    if not text:
+        return ""
+    # Remove think blocks
+    text = re.sub(r'<\|think\|>[\s\S]*?</\|think\|>', '', text)
+    text = re.sub(r'<\|think\|>[\s\S]*$', '', text)
+    # Remove markdown formatting
+    text = re.sub(r'```\w*\n?', '', text)
+    text = re.sub(r'\*\*(.*?)\*\*', r'\1', text)
+    text = re.sub(r'`([^`]+)`', r'\1', text)
+    # Remove HTML tags
+    text = re.sub(r'<[^>]+>', '', text)
+    # Clean up excessive whitespace
+    text = re.sub(r'\n{3,}', '\n\n', text)
+    return text.strip()
+
+
+def _safe_text(text: str) -> str:
+    """Ensure text is safe for fpdf (Latin-1 compatible)."""
     try:
-        pdf = FPDF()
-        pdf.add_page()
-        pdf.set_auto_page_break(auto=True, margin=15)
-        
-        # Header
-        pdf.set_fill_color(7, 14, 28)
-        pdf.rect(0, 0, 210, 45, 'F')
-        pdf.set_text_color(0, 245, 212)
-        pdf.set_font("Helvetica", "B", 22)
-        pdf.set_xy(10, 10)
-        pdf.cell(190, 10, "CYBER AI AGENT", align="C")
-        pdf.set_font("Helvetica", "", 12)
-        pdf.set_xy(10, 22)
-        pdf.cell(190, 8, f"Rapport {report_type.upper()} - {datetime.now().strftime('%d/%m/%Y %H:%M')}", align="C")
-        pdf.set_text_color(180, 205, 224)
+        return text.encode('latin-1', errors='replace').decode('latin-1')
+    except Exception:
+        return text.encode('ascii', errors='replace').decode('ascii')
+
+
+def generate_pdf_report(
+    report_type: str, 
+    target: str, 
+    findings: List[Dict], 
+    user: models.User,
+    chat_history: Optional[List[Dict]] = None
+):
+    """Generate a professional HexStrike intelligence PDF report."""
+    if not PDF_AVAILABLE:
+        raise RuntimeError("fpdf2 not installed. Run: pip3 install fpdf2")
+    
+    theme = REPORT_THEMES.get(report_type, REPORT_THEMES["pentest"])
+    filename = f"/tmp/hexstrike_report_{report_type}_{int(time.time())}.pdf"
+    now = datetime.now()
+    
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=20)
+    
+    # ═══════════════════════════════════════════════════
+    # PAGE 1: COVER PAGE
+    # ═══════════════════════════════════════════════════
+    pdf.add_page()
+    
+    # Full-page dark header block
+    pdf.set_fill_color(7, 14, 28)
+    pdf.rect(0, 0, 210, 297, 'F')
+    
+    # Top accent bar
+    r, g, b = theme["accent"]
+    pdf.set_fill_color(r, g, b)
+    pdf.rect(0, 0, 210, 4, 'F')
+    
+    # HexStrike Logo Area
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.set_xy(20, 30)
+    pdf.cell(0, 8, _safe_text("HEXSTRIKE"), ln=True)
+    
+    pdf.set_text_color(r, g, b)
+    pdf.set_font("Helvetica", "", 8)
+    pdf.set_xy(20, 38)
+    pdf.cell(0, 6, _safe_text("TACTICAL INTELLIGENCE PLATFORM"), ln=True)
+    
+    # Divider line
+    pdf.set_draw_color(r, g, b)
+    pdf.set_line_width(0.5)
+    pdf.line(20, 55, 190, 55)
+    
+    # Report Title
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 28)
+    pdf.set_xy(20, 70)
+    pdf.multi_cell(170, 14, _safe_text(theme["title"]))
+    
+    # Subtitle
+    pdf.set_text_color(r, g, b)
+    pdf.set_font("Helvetica", "", 14)
+    pdf.set_xy(20, pdf.get_y() + 5)
+    pdf.cell(170, 8, _safe_text(theme["subtitle"]))
+    
+    # Metadata block
+    pdf.set_text_color(120, 140, 160)
+    pdf.set_font("Helvetica", "", 10)
+    y_start = 160
+    
+    meta_items = [
+        ("TARGET", target),
+        ("ANALYST", user.username if user else "Unknown"),
+        ("DATE", now.strftime("%d %B %Y")),
+        ("TIME", now.strftime("%H:%M:%S")),
+        ("CLASSIFICATION", "CONFIDENTIAL"),
+        ("ENGINE", "NEXUS v4.0"),
+    ]
+    
+    for label, value in meta_items:
+        pdf.set_xy(20, y_start)
+        pdf.set_font("Helvetica", "B", 8)
+        pdf.set_text_color(80, 100, 120)
+        pdf.cell(40, 7, _safe_text(label))
         pdf.set_font("Helvetica", "", 10)
-        pdf.set_xy(10, 32)
-        pdf.cell(190, 8, f"Cible: {target} | Analyste: {user.username} | CONFIDENTIEL", align="C")
-        
-        pdf.set_text_color(0, 0, 0)
-        pdf.set_xy(10, 55)
-        
-        # Executive Summary
-        pdf.set_font("Helvetica", "B", 14)
-        pdf.set_text_color(255, 51, 102)
-        pdf.cell(0, 10, "1. RESUME EXECUTIF", ln=True)
-        pdf.set_text_color(0, 0, 0)
-        pdf.set_font("Helvetica", "", 11)
-        
-        summary_text = f"Ce rapport presente les resultats de l'evaluation de securite conduite par CyberAI Agent sur la cible {target}.\nL'evaluation a ete realisee avec les outils Kali Linux (Nmap, Metasploit, Nikto, SQLmap).\nGeneration automatique par AI - {datetime.now().strftime('%d/%m/%Y')}."
-        pdf.multi_cell(0, 7, summary_text)
+        pdf.set_text_color(200, 210, 220)
+        pdf.cell(0, 7, _safe_text(value))
+        y_start += 10
+    
+    # Bottom accent bar
+    pdf.set_fill_color(r, g, b)
+    pdf.rect(0, 293, 210, 4, 'F')
+    
+    # Footer
+    pdf.set_text_color(50, 60, 70)
+    pdf.set_font("Helvetica", "", 7)
+    pdf.set_xy(20, 275)
+    pdf.cell(170, 5, _safe_text(f"Generated by HexStrike Intelligence Engine | {now.strftime('%Y-%m-%d %H:%M')} | Page 1"), align="C")
+
+    # ═══════════════════════════════════════════════════
+    # PAGE 2: EXECUTIVE SUMMARY
+    # ═══════════════════════════════════════════════════
+    pdf.add_page()
+    _draw_page_header(pdf, theme, "1. EXECUTIVE SUMMARY")
+    
+    pdf.set_text_color(40, 40, 40)
+    pdf.set_font("Helvetica", "", 11)
+    
+    summary_texts = {
+        "pentest": f"This document presents the results of a penetration test conducted by the HexStrike Autonomous Agent on target {target}. The assessment was performed using industry-standard tools from the Kali Linux suite including Nmap, Metasploit, Nikto, and SQLmap. All findings are derived from active reconnaissance and exploitation attempts conducted within the authorized scope.",
+        "compliance": f"This compliance audit report evaluates the security posture of {target} against established digital sovereignty policies and industry security baselines. The assessment covers network exposure, service configurations, access controls, and data handling practices. Recommendations are aligned with regulatory requirements.",
+        "incident": f"This incident response report documents the timeline, analysis, and containment actions taken in response to a security incident involving {target}. The report includes indicators of compromise (IOCs), affected systems, root cause analysis, and recommended remediation steps.",
+    }
+    
+    pdf.multi_cell(0, 7, _safe_text(summary_texts.get(report_type, summary_texts["pentest"])))
+    pdf.ln(8)
+    
+    # Security Score Card
+    critical_count = sum(1 for f in findings if f.get("severity") == "critical")
+    high_count = sum(1 for f in findings if f.get("severity") == "high")
+    medium_count = sum(1 for f in findings if f.get("severity") == "medium")
+    low_count = sum(1 for f in findings if f.get("severity") == "low")
+    total = len(findings)
+    score = max(0, 100 - (critical_count * 25) - (high_count * 10) - (medium_count * 3))
+    
+    _draw_section_header(pdf, theme, "RISK ASSESSMENT")
+    
+    # Score display
+    pdf.set_font("Helvetica", "B", 36)
+    if score < 40:
+        pdf.set_text_color(220, 38, 38)
+    elif score < 70:
+        pdf.set_text_color(251, 146, 60)
+    else:
+        pdf.set_text_color(34, 197, 94)
+    pdf.cell(40, 18, _safe_text(f"{score}/100"))
+    
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(100, 100, 100)
+    x_pos = pdf.get_x() + 5
+    y_pos = pdf.get_y()
+    pdf.set_xy(x_pos, y_pos)
+    pdf.cell(0, 6, _safe_text(f"Overall Security Score"), ln=True)
+    pdf.set_xy(x_pos, y_pos + 6)
+    pdf.set_font("Helvetica", "", 9)
+    pdf.cell(0, 5, _safe_text(f"Critical: {critical_count} | High: {high_count} | Medium: {medium_count} | Low: {low_count} | Total: {total}"), ln=True)
+    pdf.ln(10)
+    
+    # ═══════════════════════════════════════════════════
+    # SECTION: VULNERABILITIES / FINDINGS
+    # ═══════════════════════════════════════════════════
+    _draw_section_header(pdf, theme, "2. FINDINGS & VULNERABILITIES")
+    
+    if findings:
+        for i, finding in enumerate(findings[:25], 1):
+            sev = finding.get("severity", "medium").upper()
+            sev_colors = {
+                "CRITICAL": (220, 38, 38), 
+                "HIGH": (251, 146, 60), 
+                "MEDIUM": (250, 204, 21), 
+                "LOW": (34, 197, 94),
+                "INFO": (100, 100, 100),
+            }
+            
+            # Check if we need a new page
+            if pdf.get_y() > 250:
+                pdf.add_page()
+                _draw_page_header(pdf, theme, "2. FINDINGS (continued)")
+            
+            r_s, g_s, b_s = sev_colors.get(sev, (100, 100, 100))
+            
+            # Severity badge
+            pdf.set_font("Helvetica", "B", 9)
+            pdf.set_text_color(r_s, g_s, b_s)
+            pdf.cell(0, 7, _safe_text(f"[{sev}] {finding.get('cve', f'FINDING-{i:03d}')}"), ln=True)
+            
+            # Description
+            pdf.set_text_color(60, 60, 60)
+            pdf.set_font("Helvetica", "", 10)
+            desc = finding.get("description", "Vulnerability detected during automated assessment.")
+            pdf.multi_cell(0, 6, _safe_text(desc))
+            pdf.ln(4)
+    else:
+        pdf.set_font("Helvetica", "I", 10)
+        pdf.set_text_color(120, 120, 120)
+        pdf.cell(0, 8, _safe_text("No specific vulnerabilities provided. Report based on reconnaissance data and neural history."), ln=True)
         pdf.ln(5)
+    
+    # ═══════════════════════════════════════════════════
+    # SECTION: NEURAL HISTORY (AI Chat Context)
+    # ═══════════════════════════════════════════════════
+    if chat_history and len(chat_history) > 0:
+        pdf.add_page()
+        _draw_page_header(pdf, theme, "3. AGENT NEURAL HISTORY")
         
-        # Score
-        critical_count = sum(1 for f in findings if f.get("severity") == "critical")
-        high_count = sum( high_count := 1 for f in findings if f.get("severity") == "high")
-        score = max(0, 100 - (critical_count * 25) - (len([f for f in findings if f.get("severity") == "high"]) * 10))
+        pdf.set_font("Helvetica", "I", 9)
+        pdf.set_text_color(100, 100, 100)
+        pdf.multi_cell(0, 6, _safe_text(
+            f"The following section contains {len(chat_history)} entries from the HexStrike AI agent's recent conversation log. "
+            f"This context provides transparency into the reasoning chain and tactical decisions made during the assessment."
+        ))
+        pdf.ln(6)
         
-        pdf.set_font("Helvetica", "B", 14)
-        pdf.set_text_color(255, 51, 102)
-        pdf.cell(0, 10, "2. SCORE DE SÉCURITÉ", ln=True)
-        pdf.set_text_color(0, 0, 0)
-        pdf.set_font("Helvetica", "B", 32)
-        color = (220, 38, 38) if score < 40 else (251, 146, 60) if score < 70 else (34, 197, 94)
-        pdf.set_text_color(*color)
-        pdf.cell(0, 15, f"{score}/100", ln=True)
-        pdf.set_text_color(0, 0, 0)
-        pdf.set_font("Helvetica", "", 11)
-        pdf.cell(0, 8, f"Vulnérabilités critiques: {critical_count} | Hautes: {len([f for f in findings if f.get('severity') == 'high'])}", ln=True)
-        pdf.ln(5)
-        
-        # Findings
-        pdf.set_font("Helvetica", "B", 14)
-        pdf.set_text_color(255, 51, 102)
-        pdf.cell(0, 10, "3. VULNÉRABILITÉS DÉCOUVERTES", ln=True)
-        pdf.set_text_color(0, 0, 0)
-        if findings:
-            for i, finding in enumerate(findings[:20], 1):
-                sev = finding.get("severity", "medium").upper()
-                sev_colors = {"CRITICAL": (220,38,38), "HIGH": (251,146,60), "MEDIUM": (250,204,21), "LOW": (34,197,94)}
-                pdf.set_font("Helvetica", "B", 11)
-                r, g, b = sev_colors.get(sev, (100,100,100))
-                pdf.set_text_color(r, g, b)
-                pdf.cell(0, 8, f"[{sev}] {finding.get('cve', 'FINDING-'+str(i))}", ln=True)
-                pdf.set_text_color(0, 0, 0)
-                pdf.set_font("Helvetica", "", 10)
-                pdf.multi_cell(0, 6, finding.get("description", "Vulnérabilité détectée"))
-                pdf.ln(2)
-        else:
-            pdf.set_font("Helvetica", "", 11)
-            pdf.cell(0, 8, "Aucune vulnérabilité critique détectée.", ln=True)
-        
-        pdf.output(filename)
-        return filename
-    except Exception as e:
-        raise e
+        for idx, msg in enumerate(chat_history, 1):
+            # Check page space
+            if pdf.get_y() > 250:
+                pdf.add_page()
+                _draw_page_header(pdf, theme, "3. AGENT NEURAL HISTORY (continued)")
+            
+            role = msg.get("role", "unknown").upper()
+            text = _clean_text(msg.get("text", ""))
+            
+            if not text:
+                continue
+            
+            # Truncate very long messages
+            if len(text) > 400:
+                text = text[:400] + "... [truncated]"
+            
+            # Role label with colored indicator
+            if role == "USER":
+                pdf.set_fill_color(59, 130, 246)   # Blue
+                label_color = (59, 130, 246)
+                label = "OPERATOR"
+            else:
+                pdf.set_fill_color(139, 92, 246)    # Purple
+                label_color = (139, 92, 246)
+                label = "HEXSTRIKE AI"
+            
+            # Draw role indicator dot
+            y_before = pdf.get_y()
+            pdf.set_draw_color(*label_color)
+            pdf.set_fill_color(*label_color)
+            pdf.circle(22, y_before + 3, 1.5, 'F')
+            
+            # Role label
+            pdf.set_xy(27, y_before)
+            pdf.set_font("Helvetica", "B", 8)
+            pdf.set_text_color(*label_color)
+            pdf.cell(30, 6, _safe_text(label))
+            
+            # Entry number
+            pdf.set_font("Helvetica", "", 7)
+            pdf.set_text_color(150, 150, 150)
+            pdf.cell(0, 6, _safe_text(f"Entry #{idx}"), ln=True)
+            
+            # Message body
+            pdf.set_x(27)
+            pdf.set_font("Helvetica", "", 9)
+            pdf.set_text_color(60, 60, 60)
+            pdf.multi_cell(160, 5, _safe_text(text))
+            pdf.ln(4)
+            
+            # Separator line
+            pdf.set_draw_color(220, 220, 220)
+            pdf.set_line_width(0.1)
+            pdf.line(27, pdf.get_y(), 190, pdf.get_y())
+            pdf.ln(4)
+    
+    # ═══════════════════════════════════════════════════
+    # FINAL PAGE: RECOMMENDATIONS & FOOTER
+    # ═══════════════════════════════════════════════════
+    if pdf.get_y() > 220:
+        pdf.add_page()
+    
+    section_num = "4" if chat_history else "3"
+    _draw_section_header(pdf, theme, f"{section_num}. RECOMMENDATIONS")
+    
+    recommendations = {
+        "pentest": [
+            "Patch all systems running outdated software versions identified during reconnaissance.",
+            "Implement network segmentation to limit lateral movement potential.",
+            "Deploy Web Application Firewall (WAF) rules for identified web vulnerabilities.",
+            "Conduct periodic re-testing to validate remediation effectiveness.",
+            "Review and harden authentication mechanisms on exposed services.",
+        ],
+        "compliance": [
+            "Align firewall policies with the organization's digital sovereignty framework.",
+            "Implement data residency controls for sensitive assets.",
+            "Enable comprehensive audit logging on all critical systems.",
+            "Review third-party access and ensure compliance with data handling policies.",
+            "Schedule quarterly compliance re-assessments.",
+        ],
+        "incident": [
+            "Isolate affected systems and revoke compromised credentials immediately.",
+            "Collect and preserve forensic evidence before system restoration.",
+            "Deploy enhanced monitoring rules for identified indicators of compromise.",
+            "Conduct a lessons-learned session and update the incident response playbook.",
+            "Notify relevant stakeholders per regulatory reporting requirements.",
+        ],
+    }
+    
+    for i, rec in enumerate(recommendations.get(report_type, recommendations["pentest"]), 1):
+        if pdf.get_y() > 270:
+            pdf.add_page()
+        pdf.set_font("Helvetica", "B", 9)
+        pdf.set_text_color(*theme["accent"])
+        pdf.cell(8, 7, _safe_text(f"{i}."))
+        pdf.set_font("Helvetica", "", 10)
+        pdf.set_text_color(60, 60, 60)
+        pdf.multi_cell(0, 6, _safe_text(rec))
+        pdf.ln(3)
+    
+    # ─── Document Footer ───
+    pdf.ln(15)
+    pdf.set_draw_color(*theme["accent"])
+    pdf.set_line_width(0.3)
+    pdf.line(20, pdf.get_y(), 190, pdf.get_y())
+    pdf.ln(5)
+    pdf.set_font("Helvetica", "I", 8)
+    pdf.set_text_color(120, 120, 120)
+    pdf.multi_cell(0, 5, _safe_text(
+        f"This report was automatically generated by the HexStrike Tactical Intelligence Platform (NEXUS Engine v4.0). "
+        f"All findings are based on automated assessment and should be validated by a qualified security professional. "
+        f"Distribution: CONFIDENTIAL - {user.username if user else 'Unknown'} - {now.strftime('%Y-%m-%d %H:%M')}"
+    ))
+    
+    pdf.output(filename)
+    return filename
+
+
+# ═══════════════════════════════════════════════════════
+# HELPER FUNCTIONS
+# ═══════════════════════════════════════════════════════
+
+def _draw_page_header(pdf: 'FPDF', theme: dict, title: str):
+    """Draw a consistent page header with accent bar."""
+    r, g, b = theme["accent"]
+    
+    # Top accent bar
+    pdf.set_fill_color(r, g, b)
+    pdf.rect(0, 0, 210, 3, 'F')
+    
+    # Title
+    pdf.set_xy(20, 12)
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_text_color(r, g, b)
+    pdf.cell(0, 10, _safe_text(title), ln=True)
+    
+    # Thin divider
+    pdf.set_draw_color(r, g, b)
+    pdf.set_line_width(0.3)
+    pdf.line(20, pdf.get_y() + 2, 190, pdf.get_y() + 2)
+    pdf.ln(8)
+
+
+def _draw_section_header(pdf: 'FPDF', theme: dict, title: str):
+    """Draw a section header within a page."""
+    r, g, b = theme["accent"]
+    
+    if pdf.get_y() > 250:
+        pdf.add_page()
+        _draw_page_header(pdf, theme, title)
+        return
+    
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.set_text_color(r, g, b)
+    pdf.cell(0, 10, _safe_text(title), ln=True)
+    
+    pdf.set_draw_color(220, 220, 220)
+    pdf.set_line_width(0.1)
+    pdf.line(20, pdf.get_y(), 190, pdf.get_y())
+    pdf.ln(5)

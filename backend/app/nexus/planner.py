@@ -35,14 +35,21 @@ class Planner:
         
     async def create_initial_plan(self, goal: str, target: str) -> MissionState:
         state = MissionState(goal=goal, target=target, status="planning")
-        await self.callback("status", {"status": "planning"})
+        from app.nexus.router import generate_ai_response, route_task, get_model_name, get_tactical_recommendations
+        recommendations = get_tactical_recommendations(goal)
+        rec_text = f"\nTactical Recommendations (Use these if applicable): {', '.join(recommendations['tools'])}\nStrategy: {recommendations['strategy']}"
         
-        prompt = f"Goal: {goal}\nTarget: {target}\nGenerate a plan with the tools available."
+        prompt = f"Goal: {goal}\nTarget: {target}{rec_text}\nGenerate a plan with the tools available."
         response = await generate_ai_response(HEXSTRIKE_LOCAL_MODEL, prompt, system=E4B_PLANNER_PROMPT, format_type="json")
         try:
             clean_res = extract_json(response)
             data = json.loads(clean_res)
             steps = data.get("steps", [])
+            
+            if not steps:
+                import logging
+                logging.getLogger("nexus").warning(f"AI generated an empty plan for goal: {goal}. Raw response: {response}")
+                await self.callback("status", {"status": "warning", "message": "AI generated an empty plan. Retrying or finishing."})
             
             # Enterprise Sovereignty Integration: Adaptive Asset Visibility
             from app.nexus.memory import is_asset_authorized
@@ -67,6 +74,8 @@ class Planner:
                 s["id"] = i + 1
                 state.steps.append(MissionStep(**s))
         except Exception as e:
+            import logging
+            logging.getLogger("nexus").error(f"Plan generation failed: {e}. Raw response snippet: {response[:200]}")
             await self.callback("error", {"error": f"Plan generation failed: {e}", "raw": response})
             state.status = "failed"
             
@@ -78,9 +87,35 @@ class Planner:
         await self.callback("step_start", {"step_id": step.id, "command": step.command, "tool": step.tool})
         
         if step.command:
+            # ── HARD BLOCK: Loop Prevention ──
+            # Normalize the command for comparison (strip extra whitespace)
+            normalized_cmd = " ".join(step.command.split())
+            normalized_failed = [" ".join(fc.split()) for fc in state.failed_commands]
+            
+            if normalized_cmd in normalized_failed:
+                import logging
+                logging.getLogger("nexus").warning(f"HARD BLOCK: Command already failed before: {step.command}")
+                step.status = "failed"
+                step.output = (
+                    f"[HARD BLOCK] This exact command already failed in a previous step. "
+                    f"You MUST use a DIFFERENT tool or strategy. "
+                    f"Previously failed commands: {state.failed_commands[-3:]}"
+                )
+                await self.callback("step_end", {"step_id": step.id, "status": step.status, "output": step.output})
+                return
+            
             result = await shell_exec(step.command)
             step.status = "done" if result.return_code == 0 else "failed"
             step.output = result.stdout if result.return_code == 0 else (result.stderr or result.stdout)
+            
+            # Failure Memory: Store failed commands for loop detection
+            if step.status == "failed":
+                state.failed_commands.append(step.command)
+            
+            # Global Command Tracking (Loop Prevention)
+            from app.core import config
+            if hasattr(config, 'MISSION_HISTORY'):
+                config.MISSION_HISTORY.append(step.command)
         else:
             step.status = "failed"
             step.output = "No command provided for step."
@@ -114,9 +149,27 @@ class Planner:
         
         output_snippet = (last_step.output[:1000] + "...") if last_step.output and len(last_step.output) > 1000 else (last_step.output or "None")
         
+        # Loop Detection: Check if we are retrying a failed strategy
+        is_looping = False
+        failed_history = ""
+        if state.failed_commands:
+            failed_history = "\nFAILED COMMAND HISTORY:\n" + "\n".join(state.failed_commands[-5:])
+            if last_step.command in state.failed_commands:
+                is_looping = True
+        
+        # Global Loop Detection (Success but redundant)
+        from app.core import config
+        history = config.MISSION_HISTORY if hasattr(config, 'MISSION_HISTORY') else []
+        
+        loop_warning = ""
+        if is_looping:
+            loop_warning = "\n[!] HARD BLOCK: You are retrying a command that FAILED. Change strategy."
+        elif last_step.command in history[:-1]:
+            loop_warning = f"\n[!] REDUNDANCY DETECTED: Command '{last_step.command}' was already run. Do not repeat successful commands."
+
         prompt = REFLECTION_PROMPT.format(
             goal=state.goal, 
-            evidence=evidence_text, 
+            evidence=evidence_text + failed_history + loop_warning, 
             step_id=last_step.id, 
             output=output_snippet
         )
@@ -161,8 +214,22 @@ async def run_mission(goal: str, target: str = None, callback: Optional[Callable
     
     if state.status == "failed":
         return state.model_dump()
+
+    # ── HITL: Plan Approval ──
+    from app.nexus.enterprise.gate import approval_store
+    plan_summary = "\n".join([f"Step {s.id}: {s.description} ({s.command})" for s in state.steps])
+    await planner.callback("status", {"status": "awaiting_approval", "message": "Mission plan generated. Awaiting supervisor approval."})
+    
+    is_approved = await approval_store.request_approval(f"PROPOSED MISSION PLAN:\n{plan_summary}")
+    
+    if not is_approved:
+        state.status = "failed"
+        await planner.callback("error", {"error": "Mission Plan REJECTED by supervisor or timed out."})
+        return state.model_dump()
+    
+    await planner.callback("status", {"status": "executing", "message": "Mission plan approved. Starting execution."})
         
-    while state.iteration < NEXUS_MAX_ITERATIONS and state.current_step < len(state.steps):
+    while state.iteration < state.max_iterations and state.current_step < len(state.steps):
         state.iteration += 1
         
         step = state.steps[state.current_step]

@@ -18,7 +18,6 @@ if __name__ == "__main__":
     
     # Try multiple ways to clear the port
     os.system(f"fuser -k {PORT}/tcp > /dev/null 2>&1")
-    os.system(f"kill -9 $(lsof -t -i:{PORT}) > /dev/null 2>&1")
     
     # Wait for the OS to release the socket
     time.sleep(1.5)

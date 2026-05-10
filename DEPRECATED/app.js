@@ -163,8 +163,8 @@ function handleApprovalRequest(data) {
   const content = document.getElementById('approvalContent');
   if(content) {
     content.innerHTML = `
-      <div style="margin-bottom:10px"><strong>COMMAND:</strong></div>
-      <div style="color:var(--cyan);font-weight:bold">${data.command}</div>
+      <div style="margin-bottom:10px"><strong>COMMAND / PLAN:</strong></div>
+      <div style="color:var(--cyan);font-weight:bold;white-space:pre-wrap">${data.command}</div>
       <div style="margin-top:10px;font-size:10px;color:var(--dim)">Request ID: ${data.id}</div>
     `;
   }
@@ -214,9 +214,34 @@ function handleNexusUpdate(msg) {
   const event = msg.event;
   const data = msg.data;
   if(event === 'status') {
-    addSiemLog(`[NEXUS] Engine status: ${data.status}`);
+    addSiemLog(`[NEXUS] Engine status: ${data.status.toUpperCase()}`);
+    if(data.status === 'planning') addMsg("🔄 System Status: PLANNING", 'ai');
+    if(data.status === 'observing') addMsg("🔄 System Status: OBSERVING", 'ai');
+    if(data.status === 'reflecting') addMsg("🔄 System Status: REFLECTING", 'ai');
   } else if(event === 'step_start') {
     addSiemLog(`[NEXUS] Executing: ${data.command}`, false);
+    addMsg(`⚙️ Executing Task #${data.step_id}<br><code style="color:var(--primary)">${data.command}</code>`, 'ai');
+  } else if(event === 'step_end') {
+    addSiemLog(`[NEXUS] Task Complete: ${data.status.toUpperCase()}`);
+    if(data.output) {
+       addMsg(`✅ Task #${data.step_id} Complete (${data.status})<br><pre style="font-size:10px;background:#000;padding:5px">${data.output.substring(0, 500)}...</pre>`, 'ai');
+    }
+  } else if(event === 'findings') {
+    if(data.findings && data.findings.length > 0) {
+       let fmsg = "💡 **New Intelligence Discovered:**<br><ul>";
+       data.findings.forEach(f => {
+         addSiemLog(`[INTEL] ${f}`, false);
+         fmsg += `<li>${f}</li>`;
+       });
+       fmsg += "</ul>";
+       addMsg(fmsg, 'ai');
+    }
+  } else if(event === 'mission_complete') {
+    const s = data.state;
+    addSiemLog(`[NEXUS] MISSION ACCOMPLISHED: ${s.status.toUpperCase()}`, s.status === 'failed');
+    addMsg(`🏁 **MISSION ACCOMPLISHED**<br>Status: ${s.status.toUpperCase()}<br>Evidence Found: ${s.evidence?.length || 0}`, 'ai');
+  } else if(event === 'error') {
+    addMsg(`⚠️ **Mission Error:** ${data.error}`, 'ai');
   }
 }
 

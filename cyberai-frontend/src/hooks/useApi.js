@@ -9,11 +9,13 @@ import {
 } from '../services/api';
 
 const DEFAULT_CFG = {
-  apiUrl: 'http://localhost:8000',
+  apiUrl: 'http://localhost:8005',
+  deepseekKey: '',
   virustotalKey: '',
   redisHost: 'localhost',
   redisPort: 6379,
   model: 'local_gemma',
+  geminiModel: 'gemini-3.1-pro-preview',
   team: 'red',
   hexstrikeMode: 'cloud',
   hexstrikeApiKey: '',
@@ -33,6 +35,9 @@ export function useApi() {
         // Migration: If they have the old default 'gemini-1.5-pro', force it to 'gemini-1.5-flash'
         if (parsed.geminiModel === 'gemini-1.5-pro') {
           parsed.geminiModel = 'gemini-1.5-flash';
+        }
+        if (parsed.apiUrl === 'http://localhost:8000') {
+          parsed.apiUrl = 'http://localhost:8005';
         }
         return { ...DEFAULT_CFG, ...parsed };
       }

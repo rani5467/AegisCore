@@ -6,7 +6,9 @@ from app.core import config
 from app.nexus.models import ModelDecision
 from app.nexus.tracing import tracer
 from app.nexus.guardrails import SecurityGuardrail
+from app.core.patterns import TargetType, TOOL_EFFECTIVENESS, ATTACK_PATTERNS
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -90,21 +92,60 @@ def score_complexity(task: str) -> int:
     score = 0
     task_lower = task.lower()
     
-    e4b_keywords = ["exploit", "pivot", "chain", "reverse", "crypto", "script", "plan", "complex", "strategy"]
+    e4b_keywords = [
+        "exploit", "pivot", "chain", "reverse", "crypto", "script", "plan", 
+        "complex", "strategy", "wifi", "wireless", "password", "crack", 
+        "handshake", "ctf", "challenge", "target", "machine", "box", 
+        "room", "ip", "url", "capture", "flag", "ingredient", "secret"
+    ]
     if any(kw in task_lower for kw in e4b_keywords):
+        score += 50
+        
+    generation_keywords = [
+        "write", "generate", "craft", "create payload", "bruteforce", 
+        "dictionary", "scan", "enumerate", "recon", "discovery", "audit"
+    ]
+    if any(kw in task_lower for kw in generation_keywords):
         score += 40
         
-    generation_keywords = ["write", "generate", "craft", "create payload"]
-    if any(kw in task_lower for kw in generation_keywords):
-        score += 30
-        
+    # Check for IP addresses or URLs
+    if re.search(r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}', task_lower) or "http" in task_lower:
+        score += 40
+
     if task_lower.count("then") > 1 or task_lower.count("and") > 2:
         score += 20
         
     if len(task_lower.split()) > 30:
-        score += 10
+        score += 15
         
     return min(score, 100)
+
+def get_tactical_recommendations(goal: str) -> Dict[str, Any]:
+    """Provides tool and strategy recommendations based on the mission goal."""
+    goal_lower = goal.lower()
+    recommendations = {
+        "tools": [],
+        "strategy": "standard",
+        "priority_targets": []
+    }
+    
+    # Match against attack patterns
+    for pattern_name, steps in ATTACK_PATTERNS.items():
+        if any(word in goal_lower for word in pattern_name.split("_")):
+            recommendations["tools"].extend([s["tool"] for s in steps])
+            recommendations["strategy"] = pattern_name
+            
+    # Add effectiveness-based tools
+    if "web" in goal_lower:
+        web_tools = sorted(TOOL_EFFECTIVENESS[TargetType.WEB_APPLICATION.value].items(), key=lambda x: x[1], reverse=True)
+        recommendations["tools"].extend([t[0] for t in web_tools[:3]])
+    elif "network" in goal_lower or "ip" in goal_lower:
+        net_tools = sorted(TOOL_EFFECTIVENESS[TargetType.NETWORK_HOST.value].items(), key=lambda x: x[1], reverse=True)
+        recommendations["tools"].extend([t[0] for t in net_tools[:3]])
+        
+    # De-duplicate
+    recommendations["tools"] = list(dict.fromkeys(recommendations["tools"]))
+    return recommendations
 
 def route_task(task_description: str) -> ModelDecision:
     """Decides whether to use E2B or E4B based on complexity."""

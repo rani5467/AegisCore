@@ -1,13 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Activity, ShieldAlert, Zap, Globe, FileText, Database, Power, Cpu, Clock, Terminal, Sword, Target, Flag, Shield, Search, BookOpen, AlertCircle, Settings } from 'lucide-react';
+import { Activity, ShieldAlert, Zap, Globe, FileText, Database, Power, Cpu, Clock, Terminal, Sword, Target, Flag, Shield, Search, BookOpen, AlertCircle, Settings, Lock } from 'lucide-react';
 import SecurityOverviewCard from './SecurityOverviewCard';
 import AIChat from './AIChat';
+import ApprovalModal from './ApprovalModal';
+import SudoPasswordModal from './SudoPasswordModal';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell
 } from 'recharts';
 
 export default function CommandCenter({ 
-  stats, alerts, backendOnline, clock, user, activeTab, setTab, onReport, openModal, call, config, children 
+  stats, alerts, backendOnline, clock, user, activeTab, setTab, onReport, openModal, call, config,
+  approvalRequest, onApprove, onReject,
+  sudoRequest, onSudoSubmit, onSudoCancel,
+  children 
 }) {
   const [wsConnected, setWsConnected] = useState(false);
   const [missionActive, setMissionActive] = useState(false);
@@ -230,7 +235,23 @@ export default function CommandCenter({
             <ShieldAlert className="text-cyber-lime w-6 h-6" />
             HEX<span className="text-nexus-blue">STRIKE</span>
           </h1>
-          <p className="text-[10px] text-text-dim mt-1 uppercase tracking-[0.3em] font-bold">Tactical Intelligence</p>
+          <div className="mt-3 flex flex-col gap-1">
+             <div className="flex items-center gap-2">
+                <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                   config.hexstrikeMode === 'gemini' ? 'bg-nexus-blue' : 
+                   config.hexstrikeMode === 'deepseek' ? 'bg-cyber-lime' : 
+                   'bg-purple-400'
+                }`}></div>
+                <span className="text-[8px] font-black text-white uppercase tracking-widest">Neural Link: Active</span>
+             </div>
+             <div className={`text-[7px] uppercase font-bold tracking-widest px-2 py-0.5 bg-ink/50 border rounded truncate ${
+                config.hexstrikeMode === 'gemini' ? 'text-nexus-blue border-nexus-blue/30' : 
+                config.hexstrikeMode === 'deepseek' ? 'text-cyber-lime border-cyber-lime/30' : 
+                'text-purple-400 border-purple-400/30'
+             }`}>
+                {config.geminiModel || (config.hexstrikeMode === 'deepseek' ? 'deepseek/deepseek-chat' : 'Auto-Negotiating...')}
+             </div>
+          </div>
         </div>
         
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto custom-scrollbar">
@@ -285,10 +306,52 @@ export default function CommandCenter({
         {/* TOP HUD BAR */}
         <div className="h-14 border-b border-slate-800/50 bg-deep/80 backdrop-blur-md flex items-center justify-between px-8 z-30 shrink-0">
           <div className="flex items-center gap-6">
+            {/* Quick Model Switcher */}
+            <div className="flex items-center bg-ink/80 border border-slate-700/50 rounded-lg p-0.5 shadow-inner">
+               {[
+                 { id: 'gemini', icon: <Cpu className="w-3 h-3" />, label: 'GEM' },
+                 { id: 'deepseek', icon: <Zap className="w-3 h-3" />, label: 'DSK' },
+                 { id: 'cloud', icon: <Globe className="w-3 h-3" />, label: 'OR' },
+                 { id: 'local', icon: <Shield className="w-3 h-3" />, label: 'LOC' }
+               ].map(m => (
+                 <button
+                   key={m.id}
+                   onClick={async () => {
+                      const newCfg = { ...config, hexstrikeMode: m.id };
+                      if (m.id === 'gemini') newCfg.geminiModel = 'gemini-3.1-pro-preview';
+                      if (m.id === 'deepseek') newCfg.geminiModel = 'deepseek/deepseek-chat';
+                      if (m.id === 'cloud') newCfg.geminiModel = 'openrouter/auto';
+                      if (m.id === 'local') newCfg.geminiModel = 'ollama/gemma:2b';
+                      
+                      await call('/api/config/update', 'POST', newCfg);
+                      localStorage.setItem('cyberai_cfg', JSON.stringify(newCfg));
+                      window.location.reload(); 
+                   }}
+                   className={`flex items-center gap-1 px-2.5 py-1.5 rounded transition-all text-[9px] font-black tracking-tighter ${config.hexstrikeMode === m.id ? 'bg-purple-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-300'}`}
+                   title={`Quick Switch to ${m.id.toUpperCase()}`}
+                 >
+                   {m.icon}
+                   {m.label}
+                 </button>
+               ))}
+            </div>
+
             <div className="flex items-center gap-2">
               <div className={`w-2 h-2 rounded-full animate-pulse ${backendOnline ? 'bg-cyber-lime shadow-[0_0_8px_#84cc16]' : 'bg-alert-red'}`}></div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest">{backendOnline ? 'SYSTEM ONLINE' : 'SYSTEM OFFLINE'}</span>
+               <span className="text-[10px] font-mono font-bold uppercase tracking-widest">{backendOnline ? 'SYSTEM ONLINE' : 'SYSTEM OFFLINE'}</span>
             </div>
+            {approvalRequest && (
+              <div className="flex items-center gap-2 text-alert-red animate-pulse">
+                <ShieldAlert className="w-4 h-4" />
+                <span className="text-[10px] font-mono font-black uppercase tracking-widest">HITL PENDING</span>
+              </div>
+            )}
+            {sudoRequest && (
+              <div className="flex items-center gap-2 text-nexus-blue animate-pulse">
+                <Lock className="w-4 h-4" />
+                <span className="text-[10px] font-mono font-black uppercase tracking-widest">ROOT AUTH</span>
+              </div>
+            )}
             <div className="h-4 w-[1px] bg-slate-800"></div>
             <div className="flex items-center gap-2 text-nexus-blue">
                <Cpu className="w-3 h-3" />
@@ -359,6 +422,20 @@ export default function CommandCenter({
            <AIChat call={call} model={config?.model} config={config} backendOnline={backendOnline} />
         </div>
       </div>
+
+      <ApprovalModal 
+        open={!!approvalRequest}
+        request={approvalRequest}
+        onApprove={onApprove}
+        onReject={onReject}
+      />
+
+      <SudoPasswordModal
+        open={!!sudoRequest}
+        request={sudoRequest}
+        onSubmit={onSudoSubmit}
+        onCancel={onSudoCancel}
+      />
 
     </div>
   );

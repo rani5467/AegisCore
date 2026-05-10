@@ -34,7 +34,7 @@ async def observe(step_id: int, tool: str, command: str, output: str) -> list[st
     # 1. Store raw output
     store_tool_output(step_id, tool, command, output)
     
-    # 2. Extract intelligence
+    # 2. Extract intelligence via AI
     prompt = OBSERVER_PROMPT.format(tool=tool, output=output[-4000:] if len(output) > 4000 else output)
     response = await generate_ai_response(HEXSTRIKE_LOCAL_MODEL, prompt, format_type="json")
     
@@ -48,7 +48,21 @@ async def observe(step_id: int, tool: str, command: str, output: str) -> list[st
     except json.JSONDecodeError:
         print(f"Failed to decode JSON from observer output: {response}")
     
-    # 3. Store findings in Vector DB
-    store_evidence(step_id, findings)
+    # 3. Deterministic Fallback (Regex) for critical network info
+    import re
+    if "ip" in command or "route" in command or "ifconfig" in command:
+        # Extract Gateway
+        gw_match = re.search(r'default via ([\d.]+)', output)
+        if gw_match:
+            findings.append(f"Gateway IP discovered: {gw_match.group(1)}")
+        
+        # Extract Local IP (common patterns)
+        ip_matches = re.findall(r'inet ([\d.]+)/(\d+)', output)
+        for ip, mask in ip_matches:
+            if ip != "127.0.0.1":
+                findings.append(f"Local IP discovered: {ip} (Subnet: /{mask})")
+
+    # 4. Store findings in Vector DB
+    store_evidence(step_id, list(set(findings))) # Deduplicate
     
     return findings

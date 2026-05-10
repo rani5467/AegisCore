@@ -16,9 +16,10 @@ class MissionState(BaseModel):
     steps: List[MissionStep] = Field(default_factory=list)
     current_step: int = 0
     iteration: int = 0
-    max_iterations: int = 10
+    max_iterations: int = 25
     status: Literal["planning", "executing", "observing", "reflecting", "complete", "failed"] = "planning"
     evidence: List[str] = Field(default_factory=list)
+    failed_commands: List[str] = Field(default_factory=list)
     flags_captured: List[str] = Field(default_factory=list)
 
 class ModelDecision(BaseModel):

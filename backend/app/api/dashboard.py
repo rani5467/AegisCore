@@ -57,10 +57,11 @@ async def generate_report(request: dict, user: models.User = Depends(get_current
     report_type = request.get("type", "pentest")
     target = request.get("target", "192.168.1.0/24")
     findings = request.get("findings", [])
+    chat_history = request.get("chat_history", [])
     
     try:
-        filepath = report_service.generate_pdf_report(report_type, target, findings, user)
+        filepath = report_service.generate_pdf_report(report_type, target, findings, user, chat_history=chat_history)
         from fastapi.responses import FileResponse
-        return FileResponse(path=filepath, filename=f"cyberai_report_{datetime.now().strftime('%Y%m%d%H%M')}.pdf", media_type="application/pdf")
+        return FileResponse(path=filepath, filename=f"hexstrike_report_{report_type}_{datetime.now().strftime('%Y%m%d%H%M')}.pdf", media_type="application/pdf")
     except Exception as e:
         return {"error": str(e)}

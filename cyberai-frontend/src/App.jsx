@@ -18,8 +18,11 @@ import CTFHub from './components/CTFHub';
 import DefenseActive from './components/DefenseActive';
 import Forensic from './components/Forensic';
 import IncidentResponse from './components/IncidentResponse';
-import Dashboard from './components/Dashboard';
 import CommandCenter from './components/CommandCenter';
+import Dashboard from './components/Dashboard';
+import ApprovalModal from './components/ApprovalModal';
+import SudoPasswordModal from './components/SudoPasswordModal';
+import ReportModal from './components/ReportModal';
 import { getDashboardStats, getAlerts, generateReport } from './services/api';
 
 /* ═══════════════════════════════════════════════════════
@@ -163,6 +166,8 @@ function App() {
   const [activeTab, setTab] = useState('soc');
   const [clock, setClock] = useState('--:--:--');
   const [modalOpen, setModalOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState([]);
   const [stats, setStats] = useState({
     threats_active: 0, hosts_monitored: 0, attacks_blocked: 0,
     cve_analyzed: 0, scan_count: 0, alerts_count: 0,
@@ -170,6 +175,8 @@ function App() {
     ai_models: {}, kali_tools: {}, redis_available: false,
   });
   const [alerts, setAlerts] = useState([]);
+  const [approvalRequest, setApprovalRequest] = useState(null);
+  const [sudoRequest, setSudoRequest] = useState(null);
 
   useEffect(() => {
     const t = setInterval(() => setClock(new Date().toLocaleTimeString('fr-FR', { hour12: false })), 1000);
@@ -203,22 +210,58 @@ function App() {
       if (ev.type === 'scan_complete') {
         setStats(prev => ({ ...prev, scan_count: (prev.scan_count || 0) + 1 }));
       }
+      if (ev.type === 'approval_required') {
+        console.log("[HITL] Approval required:", ev.data);
+        setApprovalRequest(ev.data);
+      }
+      if (ev.type === 'sudo_password_required') {
+        console.log("[SUDO] Password required:", ev.data);
+        setSudoRequest(ev.data);
+      }
     };
     window.addEventListener('cyberai:ws', handler);
+    // Fallback: Check for global approval triggers
+    window._cyberai_set_approval = (data) => setApprovalRequest(data);
+    
     return () => window.removeEventListener('cyberai:ws', handler);
   }, []);
 
-  const doGenerateReport = useCallback(async () => {
-    if (!backendOnline) return;
-    try {
-      const blob = await generateReport('pentest', '192.168.1.0/24', []);
-      if (blob instanceof Blob) {
-        window.open(URL.createObjectURL(blob));
+  // Listen for chat message updates from AIChat so we can pass them to ReportModal
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.detail?.messages) {
+        setChatMessages(e.detail.messages);
       }
-    } catch (e) {
-      console.error('Report error:', e);
-    }
+    };
+    window.addEventListener('cyberai:chat_update', handler);
+    return () => window.removeEventListener('cyberai:chat_update', handler);
+  }, []);
+
+  const doGenerateReport = useCallback(() => {
+    if (!backendOnline) return;
+    setReportModalOpen(true);
   }, [backendOnline]);
+
+  const handleGenerateReport = useCallback(async (reportConfig) => {
+    try {
+      const blob = await generateReport(
+        reportConfig.type, 
+        reportConfig.target, 
+        [],
+        reportConfig.chat_history
+      );
+      if (blob instanceof Blob) {
+        const url = URL.createObjectURL(blob);
+        window.open(url);
+        // Auto-revoke after a delay
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+      setReportModalOpen(false);
+    } catch (e) {
+      console.error('Report generation error:', e);
+      alert('Report generation failed: ' + e.message);
+    }
+  }, []);
 
   const handleAsk = useCallback((msg) => {
     // Dispatch to AIChat via custom event
@@ -262,6 +305,27 @@ function App() {
         openModal={() => setModalOpen(true)}
         call={call}
         config={config}
+        approvalRequest={approvalRequest}
+        onApprove={async (id) => {
+          try {
+            await call('/api/enterprise/approve', 'POST', { request_id: id });
+            setApprovalRequest(null);
+          } catch (e) { alert("Approval failed"); }
+        }}
+        onReject={async (id) => {
+          try {
+            await call('/api/enterprise/reject', 'POST', { request_id: id });
+            setApprovalRequest(null);
+          } catch (e) { alert("Rejection failed"); }
+        }}
+        sudoRequest={sudoRequest}
+        onSudoSubmit={async (id, password) => {
+          try {
+            await call('/api/enterprise/sudo_password', 'POST', { request_id: id, password });
+            setSudoRequest(null);
+          } catch (e) { alert("Submission failed"); }
+        }}
+        onSudoCancel={() => setSudoRequest(null)}
       >
         {renderTabContent()}
       </CommandCenter>
@@ -274,6 +338,15 @@ function App() {
         tryConnect={tryConnect}
         backendOnline={backendOnline}
       />
+
+      <ReportModal
+        open={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        onGenerate={handleGenerateReport}
+        chatMessages={chatMessages}
+      />
+
+      {/* Approval Modal removed from here, now inside CommandCenter for better layering */}
     </>
   );
 }

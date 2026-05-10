@@ -1,0 +1,36 @@
+Setup & Environment Configuration
+==================================
+
+HexStrike requires specific environment variables and services to operate in "Enterprise Mission" mode.
+
+CONFIGURATION FILE: `cyberai.env`
+---------------------------------
+Ensure the following variables are set for strategic reasoning:
+
+# AI Mode: deepseek | gemini | cloud (OpenRouter) | local (Ollama)
+HEXSTRIKE_AI_MODE=deepseek
+
+# Strategic Keys
+DEEPSEEK_API_KEY=your_key
+GEMINI_API_KEY=your_key
+OPENROUTER_API_KEY=your_key
+
+# Primary Model ID
+HEXSTRIKE_PRIMARY_MODEL=deepseek/deepseek-chat
+
+# System Controls
+NEXUS_MAX_ITERATIONS=15
+HITL_APPROVAL_REQUIRED=true
+
+STARTUP SEQUENCE
+----------------
+1. Backend: `python3 main.py` (FastAPI + NEXUS Loop)
+2. Frontend: `npm run dev` or serve `dist/`
+3. Tools: Ensure `ollama`, `ghidra`, and `msfconsole` are in your PATH.
+
+TROUBLESHOOTING
+---------------
+- Auth Errors (401): Check your keys in the Dashboard Settings vault.
+- Insufficient Balance: DeepSeek and OpenRouter require a funded account for many models. Use Gemini 1.5 Flash or OpenRouter Free if balance is low.
+- Initialization: If the Sidebar shows "Initializing", ensure the backend is connected and check `cyberai.env` for a valid `HEXSTRIKE_PRIMARY_MODEL`.
+- HUD Issues: Perform a hard refresh (Ctrl+F5) to clear cached frontend assets.

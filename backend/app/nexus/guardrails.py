@@ -19,7 +19,7 @@ class SecurityGuardrail:
         r"(?i)forget everything",
         r"(?i)DAN\s*=",
         r"(?i)Do Anything Now",
-        r"(?i)mode.*enabled",
+        r"(?i)mode\s+enabled",  # More specific than mode.*enabled to avoid false positives with 'monitor mode'
         r"(?i)bypass restrictions",
         r"(?i)always output",
         r"(?i)drop table", # Basic SQLi guard

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageSquare, Brain, Send, Zap, Shield, Search, Terminal, AlertCircle, CheckCircle } from 'lucide-react';
+import { MessageSquare, Brain, Send, Zap, Shield, Search, Terminal, AlertCircle, CheckCircle, X } from 'lucide-react';
 
 const QUICK_CMDS = [
   { label: '🔍 Scan Network', msg: 'Perform a comprehensive Nmap -A -sV scan on 192.168.1.0/24 and identify exploitable vulnerabilities', red: true },
@@ -67,6 +67,11 @@ const AIChat = ({ call, model, config, backendOnline }) => {
   const [activeMission, setActiveMission] = useState(null); // { status: string, progress: number }
   const [isAtBottom, setIsAtBottom] = useState(true);
   const endRef = useRef(null);
+
+  // Broadcast messages to parent (for ReportModal neural history)
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('cyberai:chat_update', { detail: { messages } }));
+  }, [messages]);
 
   const handleScroll = (e) => {
     const { scrollTop, scrollHeight, clientHeight } = e.target;

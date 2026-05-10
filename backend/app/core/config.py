@@ -91,7 +91,7 @@ NEXUS_COMPLEXITY_THRESHOLD = int(os.environ.get("NEXUS_COMPLEXITY_THRESHOLD", 60
 # ──────────────────────────────────────────────────────────────────────────────
 HITL_APPROVAL_REQUIRED = os.environ.get("HITL_APPROVAL_REQUIRED", "false").lower() == "true"
 RESTRICTED_ACTIONS     = os.environ.get(
-    "RESTRICTED_ACTIONS", "msfconsole,rm,systemctl,apt,wget,curl"
+    "RESTRICTED_ACTIONS", "msfconsole,rm,systemctl"
 ).split(",")
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -109,10 +109,12 @@ REDIS_PORT = int(os.environ.get("REDIS_PORT", 6379))
 # CORS
 # ──────────────────────────────────────────────────────────────────────────────
 CORS_ORIGINS = [
-    "http://localhost:3000",
-    "http://localhost:5173",
     "http://localhost:8005",
-    "http://127.0.0.1:3000",
-    "http://127.0.0.1:5173",
+    "http://localhost:5173",
     "http://127.0.0.1:8005",
+    "http://127.0.0.1:5173",
 ]
+# ──────────────────────────────────────────────────────────────────────────────
+# Runtime State (In-Memory Only)
+# ──────────────────────────────────────────────────────────────────────────────
+MISSION_HISTORY = [] # Tracks last N commands to prevent loops

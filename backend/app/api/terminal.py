@@ -11,12 +11,16 @@ ALLOWED_COMMANDS = {
     "curl", "wget", "nc", "netcat", "tcpdump", "masscan",
     "wpscan", "dirb", "dirbuster", "ffuf", "wfuzz",
     "hashcat", "john", "crunch", "medusa",
-    "aircrack-ng", "reaver", "wash",
+    "aircrack-ng", "reaver", "wash", "airmon-ng", "airodump-ng", "iw", "ip", "nmcli", "iwconfig",
     "msfvenom", "msfconsole",
-    "openssl", "ssh", "sshpass",
+    "openssl", "ssh", "sshpass", "sudo",
     "ping", "traceroute", "arp-scan", "netdiscover",
     "host", "nslookup", "theHarvester", "recon-ng",
-    "python3", "python", "bash", "sh", "ls", "cat", "grep", "awk", "sed"
+    "nuclei", "dalfox",
+    "python3", "python", "bash", "sh", "ls", "cat", "grep", "awk", "sed", "echo", "whoami", "id", "env", "dmesg",
+    "tshark", "tcpdump", "capinfos", "ghidra", "ghidraHeadless", "ghidraheadless", "analyzeHeadless", "analyzeheadless", "r2", "radare2", "objdump", "nm", "readelf", "strings", "file", "binwalk", "gdb",
+    "find", "locate", "which", "whereis", "head", "tail", "sort", "uniq", "wc", "cut", "tr", "base64", "openssl", "md5sum", "sha1sum", "sha256sum",
+    "nc", "netcat", "curl", "wget", "pip", "pip3", "apt", "apt-get", "strace", "ltrace", "gdbserver", "xargs", "printf", "bc", "expr"
 }
 
 @router.post("/exec")

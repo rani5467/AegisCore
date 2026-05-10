@@ -1,8 +1,10 @@
+import os
+import re
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
-from app.core import config
 from app.api.auth import get_current_user
+from app.core import config
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
@@ -25,21 +27,24 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
     """
     Update API keys in memory for the current session and persist HexStrike config.
     """
+    env_updated_flag = False
+    
     if req.claudeKey is not None:
         config.CLAUDE_API_KEY = req.claudeKey
     if req.deepseekKey is not None:
         config.DEEPSEEK_API_KEY = req.deepseekKey
+        env_updated_flag = True
     if req.geminiKey is not None:
         config.GEMINI_API_KEY = req.geminiKey
         os.environ["GEMINI_API_KEY"] = req.geminiKey
-        env_updated = True
+        env_updated_flag = True
     if req.geminiModel is not None:
         config.GEMINI_MODEL_NAME = req.geminiModel
         os.environ["GEMINI_MODEL_NAME"] = req.geminiModel
         # Also update the fallback model if it's currently a gemini one
         if config.HEXSTRIKE_FALLBACK_MODEL.startswith("gemini/"):
             config.HEXSTRIKE_FALLBACK_MODEL = f"gemini/{req.geminiModel}"
-        env_updated = True
+        env_updated_flag = True
     if req.virustotalKey is not None:
         config.VIRUSTOTAL_API_KEY = req.virustotalKey
     if req.redisHost is not None:
@@ -50,10 +55,10 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
         config.MODEL_NAME = req.model
     if req.ollamaCloudKey is not None:
         config.OLLAMA_CLOUD_API_KEY = req.ollamaCloudKey
+        env_updated_flag = True
     if req.ollamaModel is not None:
         config.HEXSTRIKE_LOCAL_MODEL = req.ollamaModel
-        
-    env_updated_flag = env_updated # local tracker for persistence
+        env_updated_flag = True
     
     if req.hexstrikeMode is not None:
         config.HEXSTRIKE_AI_MODE = req.hexstrikeMode
@@ -61,7 +66,6 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
         
         # Local "Sleep" Mode: Unload local models to free up 8GB RAM when switching to cloud
         if req.hexstrikeMode == "cloud":
-            import os
             try:
                 os.system(f"ollama stop {config.HEXSTRIKE_LOCAL_MODEL} &")
             except Exception as e:
@@ -91,13 +95,30 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
 
             if req.geminiKey is not None:
                 env_content = set_env_var(env_content, 'GEMINI_API_KEY', req.geminiKey)
+            if req.deepseekKey is not None:
+                env_content = set_env_var(env_content, 'DEEPSEEK_API_KEY', req.deepseekKey)
             if req.geminiModel is not None:
                 env_content = set_env_var(env_content, 'GEMINI_MODEL_NAME', req.geminiModel)
-                env_content = set_env_var(env_content, 'HEXSTRIKE_FALLBACK_MODEL', f"gemini/{req.geminiModel}")
+                
+                # Determine the primary model string based on the selected mode
+                mode = req.hexstrikeMode or config.HEXSTRIKE_AI_MODE
+                primary_model = req.geminiModel
+                
+                if mode == 'gemini':
+                    primary_model = f"gemini/{req.geminiModel}"
+                elif mode == 'deepseek':
+                    primary_model = "deepseek/deepseek-chat"
+                elif mode == 'local' and not req.geminiModel.startswith('ollama/'):
+                    primary_model = f"ollama/{req.geminiModel}"
+                
+                env_content = set_env_var(env_content, 'HEXSTRIKE_PRIMARY_MODEL', primary_model)
+                config.HEXSTRIKE_PRIMARY_MODEL = primary_model
+
             if req.hexstrikeMode is not None:
                 env_content = set_env_var(env_content, 'HEXSTRIKE_AI_MODE', req.hexstrikeMode)
             if req.hexstrikeApiKey is not None:
                 env_content = set_env_var(env_content, 'HEXSTRIKE_CLOUD_API_KEY', req.hexstrikeApiKey)
+                env_content = set_env_var(env_content, 'OPENROUTER_API_KEY', req.hexstrikeApiKey)
             if req.ollamaCloudKey is not None:
                 env_content = set_env_var(env_content, 'OLLAMA_CLOUD_API_KEY', req.ollamaCloudKey)
             if req.ollamaModel is not None:

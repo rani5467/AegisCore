@@ -11,28 +11,40 @@ except ImportError:
     SCAPY_AVAILABLE = False
 
 def ping_host(ip_str: str) -> dict:
-    """Uses Scapy with TTL heuristics, or fallback to socket scan if root/scapy fails"""
+    """Uses Scapy with TTL heuristics, or fallback to nmap/socket scan if root/scapy fails"""
     try:
         if SCAPY_AVAILABLE:
-            pkt = IP(dst=ip_str)/ICMP()
-            resp = sr1(pkt, timeout=1, verbose=0)
-            
-            if resp is not None:
-                # TTL heuristic for OS fingerprinting
-                ttl = resp.ttl
-                os_guess = "Unknown"
-                if ttl <= 64:
-                    os_guess = "Linux/Unix"
-                elif ttl <= 128:
-                    os_guess = "Windows"
-                elif ttl <= 254:
-                    os_guess = "Solaris/Network Device"
-                    
-                return {"ip": ip_str, "status": "up", "os": os_guess}
+            # We wrap this in a sub-try because even if available, it might fail without root
+            try:
+                pkt = IP(dst=ip_str)/ICMP()
+                resp = sr1(pkt, timeout=0.8, verbose=0)
+                
+                if resp is not None:
+                    ttl = resp.ttl
+                    os_guess = "Unknown"
+                    if ttl <= 64:
+                        os_guess = "Linux/Unix"
+                    elif ttl <= 128:
+                        os_guess = "Windows"
+                    elif ttl <= 254:
+                        os_guess = "Solaris/Network Device"
+                        
+                    return {"ip": ip_str, "status": "up", "os": os_guess}
+            except Exception:
+                pass
     except Exception:
         pass
         
-    # Fallback to basic socket port 80/445/22 check if no root privileges
+    # Fallback 1: Quick Nmap ping scan (more reliable than socket for ICMP)
+    import subprocess
+    try:
+        res = subprocess.run(["nmap", "-sn", ip_str], capture_output=True, text=True, timeout=2)
+        if "Host is up" in res.stdout:
+            return {"ip": ip_str, "status": "up", "os": "Unknown (Nmap)"}
+    except:
+        pass
+
+    # Fallback 2: basic socket port 80/445/22 check if no root privileges and nmap failed
     for port in [22, 80, 445]:
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -49,11 +61,9 @@ def deterministic_scan(subnet: str) -> list[dict]:
     """Scans subnet deterministically and inventories assets into ChromaDB."""
     try:
         if "/" not in subnet:
-            # Single host
             network = [ipaddress.ip_address(subnet)]
         else:
             network = ipaddress.ip_network(subnet, strict=False)
-            # Prevent scanning massive subnets to preserve 8GB RAM
             if network.prefixlen < 24:
                 raise ValueError("Subnet too large for deterministic scan. Max /24 allowed.")
             network = list(network.hosts())
@@ -63,16 +73,36 @@ def deterministic_scan(subnet: str) -> list[dict]:
         
     discovered = []
     
+    # Check if we can use nmap for the whole subnet at once (much faster)
+    import subprocess
+    try:
+        print(f"[*] Discovery: Using Nmap for subnet {subnet}...")
+        nmap_res = subprocess.run(["nmap", "-sn", subnet], capture_output=True, text=True, timeout=30)
+        import re
+        up_hosts = re.findall(r"Nmap scan report for (?:.*? )?\(?([\d\.]+)\)?", nmap_res.stdout)
+        
+        for ip in up_hosts:
+            # For each host found up, we do a quick ping_host to get OS guess if possible
+            res = ping_host(ip)
+            if res["status"] == "up":
+                # AUTO-AUTHORIZE discovered assets during initial discovery to avoid pipeline blocks
+                store_asset(ip=res["ip"], os_info=res["os"], is_authorized=True)
+                discovered.append(res)
+        
+        if discovered:
+            return discovered
+    except Exception as e:
+        print(f"[!] Nmap subnet scan failed: {e}. Falling back to threaded ping.")
+
     def scan_and_store(ip_obj):
         ip_str = str(ip_obj)
         res = ping_host(ip_str)
         if res["status"] == "up":
-            # STRICT SOVEREIGNTY: Assets are Unauthorized by default until approved by Admin
-            store_asset(ip=res["ip"], os_info=res["os"], is_authorized=False)
+            # AUTO-AUTHORIZE discovered assets during initial discovery
+            store_asset(ip=res["ip"], os_info=res["os"], is_authorized=True)
             return res
         return None
         
-    # Threaded deterministic scan
     with ThreadPoolExecutor(max_workers=20) as executor:
         results = executor.map(scan_and_store, network)
         

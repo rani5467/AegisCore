@@ -1,0 +1,32 @@
+System Architecture: The Multi-Provider NEXUS Switchboard
+========================================================
+
+HexStrike utilizes a "Multi-Provider" architecture that separates strategic intelligence from tactical tool execution.
+
+1. UNIVERSAL AI SWITCHBOARD (LiteLLM)
+-------------------------------------
+- Primary Intelligence: Dynamic routing to Gemini 3.1, DeepSeek V3, OpenRouter, or Local Ollama.
+- Mission Safety Net: Automated failover that cycles through providers if a primary key fails (e.g., DeepSeek -> Gemini -> OpenRouter Free).
+- Real-Time HUD: Instant engine switching via the "GEM | DSK | OR | LOC" dashboard toggles.
+
+2. LOCAL EXECUTION BRIDGES
+--------------------------
+- HexStrike-Kali Bridge: A Model Context Protocol (MCP) server that provides 100+ Kali Linux tools to the AI agent.
+- Ghidra Bridge: A dedicated Python bridge connecting the agent to Ghidra's reverse engineering suite.
+
+THE AGENTIC LOOP (NEXUS 4-PHASE)
+--------------------------------
+The "NEXUS" protocol follows a high-resilience loop:
+
+1. TRACING: All reasoning steps are logged for observability.
+2. HANDOFFS: specialized agents pass evidence between Planning and Recon phases.
+3. GUARDRAILS: Real-time command sanitization and prompt injection protection.
+4. MCP PROTOCOL: Standardized tool execution via the Kali Bridge.
+
+HARDWARE OPTIMIZATION
+---------------------
+- Engine Modes:
+  - CLOUD: Offloads reasoning to preserve local RAM for tools (Metasploit/Ghidra).
+  - DEEPSEEK: High-performance reasoning via V3 Elite.
+  - LOCAL: Full privacy via local quantized models (Gemma/Llama).
+- Neural Link: Real-time sidebar telemetry showing the active reasoning model and engine status.

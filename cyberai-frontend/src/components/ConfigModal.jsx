@@ -135,113 +135,125 @@ export default function ConfigModal({ open, onClose, config, setConfig, tryConne
                  <Shield className="w-3 h-3 text-orange-400" />
                  <span><b>Memory Guard:</b> Local fallback is restricted to Quantized 4-bit models for 8GB RAM stability.</span>
               </div>
-              
-              <div className="mt-4 pt-4 border-t border-purple-500/20 space-y-4">
-                 <div>
-                    <label className="text-[9px] font-bold text-purple-400 uppercase tracking-widest block mb-2 px-1">AI Mode Selection</label>
-                    <div className="flex bg-ink/60 p-1 rounded-xl border border-purple-500/30">
-                       <button
-                          className={`flex-1 py-2 rounded-lg text-xs font-black tracking-widest uppercase transition-all ${local.hexstrikeMode === 'cloud' ? 'bg-purple-600 text-white shadow-lg' : 'text-slate-500 hover:text-purple-300'}`}
-                          onClick={() => setLocal({ ...local, hexstrikeMode: 'cloud' })}
-                       >Cloud (OpenRouter)</button>
-                        <button
-                           className={`flex-1 py-2 rounded-lg text-xs font-black tracking-widest uppercase transition-all ${local.hexstrikeMode === 'local' ? 'bg-purple-600 text-white shadow-lg' : 'text-slate-500 hover:text-purple-300'}`}
-                           onClick={() => setLocal({ ...local, hexstrikeMode: 'local' })}
-                        >Local (Ollama)</button>
+                  <div className="mt-4 pt-4 border-t border-purple-500/20 space-y-6">
+                  <div>
+                     <label className="text-[10px] font-black text-purple-400 uppercase tracking-widest block mb-3 px-1">Primary Intelligence Engine</label>
+                     <div className="grid grid-cols-2 gap-2 bg-ink/60 p-1.5 rounded-xl border border-purple-500/30">
+                        {[
+                          { id: 'gemini', label: 'Google Gemini', icon: <Cpu className="w-3 h-3" /> },
+                          { id: 'deepseek', label: 'DeepSeek V3', icon: <Zap className="w-3 h-3" /> },
+                          { id: 'cloud', label: 'OpenRouter', icon: <Globe className="w-3 h-3" /> },
+                          { id: 'local', label: 'Local Ollama', icon: <Shield className="w-3 h-3" /> }
+                        ].map(mode => (
+                          <button
+                             key={mode.id}
+                             className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-[10px] font-black tracking-widest uppercase transition-all ${local.hexstrikeMode === mode.id ? 'bg-purple-600 text-white shadow-lg' : 'text-slate-500 hover:text-purple-300 hover:bg-white/5'}`}
+                             onClick={() => setLocal({ ...local, hexstrikeMode: mode.id })}
+                          >
+                            {mode.icon}
+                            {mode.label}
+                          </button>
+                        ))}
                      </div>
                   </div>
 
-                  {/* Section: Gemini Direct Link */}
-                  <div className="pt-4 border-t border-purple-500/20 space-y-4 animate-in fade-in duration-300">
-                     <div className="flex items-center gap-2 mb-1">
-                        <Cpu className="w-3.5 h-3.5 text-nexus-blue" />
-                        <h3 className="text-[10px] font-black text-slate-300 uppercase tracking-widest">Frontier Intelligence (Gemini Direct)</h3>
-                     </div>
-                     <div>
-                        <label className="text-[9px] font-bold text-text-dim uppercase tracking-widest block mb-2 px-1">Google Gemini API Key</label>
-                        <input 
-                           type="password"
-                           className="w-full bg-ink/60 border border-slate-800 text-white p-3 rounded-xl focus:border-nexus-blue outline-none transition-all font-mono text-xs placeholder:text-slate-700 shadow-inner"
-                           value={local.geminiKey || ''} 
-                           onChange={e => setLocal({ ...local, geminiKey: e.target.value })} 
-                           placeholder="AIzaSy..." 
-                        />
-                     </div>
-                     <div>
-                        <label className="text-[9px] font-bold text-text-dim uppercase tracking-widest block mb-2 px-1">Primary Reasoning Model</label>
-                        <select 
-                           className="w-full bg-ink/60 border border-slate-800 text-white p-3 rounded-xl focus:border-nexus-blue outline-none transition-all font-mono text-xs shadow-inner cursor-pointer"
-                           value={local.geminiModel || 'gemini-3.1-pro-preview'} 
-                           onChange={e => setLocal({ ...local, geminiModel: e.target.value })}
-                        >
-                           <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Verified Flagship)</option>
-                           <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite (Verified Fast)</option>
-                           <option value="gemini-3-pro-preview">Gemini 3 Pro (Stable)</option>
-                           <option value="gemini-3-flash-preview">Gemini 3 Flash (Fast)</option>
-                           <option value="gemini-1.5-pro">Gemini 1.5 Pro (Legacy)</option>
-                        </select>
-                        <p className="text-[8px] text-text-dim mt-2 px-1">Using <b>Gemini 3.1</b> ensures maximum reasoning depth for autonomous security planning.</p>
-                     </div>
+                  {/* Contextual Model Selection based on Mode */}
+                  <div>
+                      <label className="text-[9px] font-bold text-text-dim uppercase tracking-widest block mb-2 px-1">Active Reasoning Model</label>
+                      <select 
+                         className="w-full bg-ink/60 border border-slate-800 text-white p-3 rounded-xl focus:border-nexus-blue outline-none transition-all font-mono text-xs shadow-inner cursor-pointer"
+                         value={local.geminiModel} 
+                         onChange={e => setLocal({ ...local, geminiModel: e.target.value })}
+                      >
+                         {local.hexstrikeMode === 'gemini' && (
+                           <>
+                             <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Flagship)</option>
+                             <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite (Fastest)</option>
+                             <option value="gemini-3-pro-preview">Gemini 3.0 Pro (Stable)</option>
+                             <option value="gemini-1.5-flash-latest">Gemini 1.5 Flash (Compatibility)</option>
+                           </>
+                         )}
+                         {local.hexstrikeMode === 'deepseek' && (
+                           <option value="deepseek/deepseek-chat">DeepSeek V3 (Elite Reasoning)</option>
+                         )}
+                         {local.hexstrikeMode === 'cloud' && (
+                           <>
+                             <option value="openrouter/auto">Smart Free Router (Auto-select)</option>
+                             <option value="openrouter/google/gemini-2.0-pro-exp-02-05:free">Gemini 2.0 Pro (Free)</option>
+                             <option value="openrouter/google/gemini-2.0-flash-exp:free">Gemini 2.0 Flash (Free)</option>
+                             <option value="openrouter/google/gemini-2.0-flash-lite-preview-02-05:free">Gemini 2.0 Flash Lite (Free)</option>
+                             <option value="openrouter/deepseek/deepseek-r1:free">DeepSeek R1 (Free)</option>
+                             <option value="openrouter/meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B (Free)</option>
+                             <option value="openrouter/meta-llama/llama-3.1-405b-instruct:free">Llama 3.1 405B (Free)</option>
+                             <option value="openrouter/meta-llama/llama-3.1-70b-instruct:free">Llama 3.1 70B (Free)</option>
+                             <option value="openrouter/meta-llama/llama-3.2-3b-instruct:free">Llama 3.2 3B (Free)</option>
+                             <option value="openrouter/qwen/qwen-2.5-72b-instruct:free">Qwen 2.5 72B (Free)</option>
+                             <option value="openrouter/nvidia/llama-3.1-nemotron-70b-instruct:free">Nemotron 70B (Free)</option>
+                             <option value="openrouter/mistralai/mistral-7b-instruct:free">Mistral 7B (Free)</option>
+                             <option value="openrouter/microsoft/phi-3-mini-128k-instruct:free">Phi-3 Mini (Free)</option>
+                             <option value="openrouter/cognitivecomputations/dolphin-mistral-24b-venice-edition:free">Dolphin 24B (Free)</option>
+                             <option value="custom">-- Custom OpenRouter Model --</option>
+                           </>
+                         )}
+                         {local.hexstrikeMode === 'local' && (
+                           <>
+                             <option value="ollama/gemma:2b">Gemma 2:2B (Balanced)</option>
+                             <option value="ollama/llama3.1:8b">Llama 3.1:8B (Heavy)</option>
+                             <option value="ollama/phi3:latest">Phi-3 Mini (Fast)</option>
+                           </>
+                         )}
+                      </select>
+                      
+                      {local.hexstrikeMode === 'cloud' && (local.geminiModel === 'custom' || !local.geminiModel?.startsWith('openrouter/')) && (
+                        <div className="mt-3 animate-in slide-in-from-top-2 duration-200">
+                           <label className="text-[9px] font-bold text-nexus-blue uppercase tracking-widest block mb-2 px-1">Custom OpenRouter ID</label>
+                           <input 
+                              className="w-full bg-ink/60 border border-nexus-blue/50 text-white p-3 rounded-xl focus:border-nexus-blue outline-none transition-all font-mono text-xs shadow-inner"
+                              value={local.geminiModel === 'custom' ? '' : (local.geminiModel || '')} 
+                              onChange={e => setLocal({ ...local, geminiModel: e.target.value })} 
+                              placeholder="e.g. meta-llama/llama-3.1-405b:free" 
+                           />
+                        </div>
+                      )}
+                      <p className="text-[8px] text-text-dim mt-2 px-1">HexStrike will prioritize <b>{local.hexstrikeMode.toUpperCase()}</b> for autonomous mission planning.</p>
                   </div>
 
-                  {local.hexstrikeMode === 'local' && (
-                  <div className="animate-in fade-in zoom-in-95 duration-200 space-y-4">
-                     <div>
-                        <label className="text-[9px] font-bold text-purple-400 uppercase tracking-widest block mb-2 px-1">Ollama Cloud API Key (Optional)</label>
-                        <input 
-                           type="password"
-                           className="w-full bg-ink/60 border border-purple-500/30 text-white p-3 rounded-xl focus:border-purple-400 outline-none transition-all font-mono text-xs placeholder:text-slate-600 shadow-inner"
-                           value={local.ollamaCloudKey || ''} 
-                           onChange={e => setLocal({ ...local, ollamaCloudKey: e.target.value })} 
-                           placeholder="ollama_cloud_key_..." 
-                        />
-                     </div>
-                     <div>
-                        <label className="text-[9px] font-bold text-purple-400 uppercase tracking-widest block mb-2 px-1">Ollama Model Selection</label>
-                        <select 
-                           className="w-full bg-ink/60 border border-purple-500/30 text-white p-3 rounded-xl focus:border-purple-400 outline-none transition-all font-mono text-xs shadow-inner cursor-pointer"
-                           value={['gemma:2b', 'glm-4.7:cloud', 'glm-5.1:cloud'].includes(local.ollamaModel) ? local.ollamaModel : 'custom'} 
-                           onChange={e => {
-                              if (e.target.value !== 'custom') {
-                                 setLocal({ ...local, ollamaModel: e.target.value });
-                              }
-                           }}
-                        >
-                           <option value="gemma:2b">Gemma 2:2B (Local Default)</option>
-                           <option value="glm-4.7:cloud">GLM-4.7 Cloud (Free)</option>
-                           <option value="glm-5.1:cloud">GLM-5.1 Cloud (Pro)</option>
-                           <option value="custom">-- Custom Model --</option>
-                        </select>
-                     </div>
-
-                     {(!['gemma:2b', 'glm-4.7:cloud', 'glm-5.1:cloud'].includes(local.ollamaModel) || local.ollamaModel === 'custom') && (
-                     <div className="animate-in slide-in-from-top-2 duration-200">
-                        <label className="text-[9px] font-bold text-text-dim uppercase tracking-widest block mb-2 px-1">Custom Model Name</label>
-                        <input 
-                           className="w-full bg-ink/60 border border-slate-800 text-white p-3 rounded-xl focus:border-nexus-blue outline-none transition-all font-mono text-xs shadow-inner"
-                           value={local.ollamaModel === 'custom' ? '' : local.ollamaModel} 
-                           onChange={e => setLocal({ ...local, ollamaModel: e.target.value })} 
-                           placeholder="Enter custom model string..." 
-                        />
-                     </div>
-                     )}
-                     <p className="text-[8px] text-text-dim mt-1 px-1">Select <b>GLM-5.1:cloud</b> for elite reasoning or <b>Gemma 2</b> for fast local tasks.</p>
+                  {/* API Key Vault (All keys kept persistent) */}
+                  <div className="space-y-4 pt-4 border-t border-purple-500/10">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                           <label className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block mb-2 px-1">Gemini API Key</label>
+                           <input 
+                              type="password"
+                              className={`w-full bg-ink/40 border ${local.hexstrikeMode === 'gemini' ? 'border-nexus-blue' : 'border-slate-800'} text-white p-3 rounded-xl outline-none transition-all font-mono text-xs placeholder:text-slate-800`}
+                              value={local.geminiKey || ''} 
+                              onChange={e => setLocal({ ...local, geminiKey: e.target.value })} 
+                              placeholder="AIzaSy..." 
+                           />
+                        </div>
+                        <div>
+                           <label className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block mb-2 px-1">DeepSeek API Key</label>
+                           <input 
+                              type="password"
+                              className={`w-full bg-ink/40 border ${local.hexstrikeMode === 'deepseek' ? 'border-cyber-lime' : 'border-slate-800'} text-white p-3 rounded-xl outline-none transition-all font-mono text-xs placeholder:text-slate-800`}
+                              value={local.deepseekKey || ''} 
+                              onChange={e => setLocal({ ...local, deepseekKey: e.target.value })} 
+                              placeholder="sk-..." 
+                           />
+                        </div>
+                    </div>
+                    <div>
+                       <label className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block mb-2 px-1">OpenRouter Key (Gemini Free Tier)</label>
+                       <input 
+                          type="password"
+                          className={`w-full bg-ink/40 border ${local.hexstrikeMode === 'cloud' ? 'border-purple-400' : 'border-slate-800'} text-white p-3 rounded-xl outline-none transition-all font-mono text-xs placeholder:text-slate-800`}
+                          value={local.hexstrikeApiKey || ''} 
+                          onChange={e => setLocal({ ...local, hexstrikeApiKey: e.target.value })} 
+                          placeholder="sk-or-v1-..." 
+                       />
+                    </div>
                   </div>
-                  )}
-
-                 {local.hexstrikeMode === 'cloud' && (
-                 <div className="animate-in fade-in zoom-in-95 duration-200">
-                    <label className="text-[9px] font-bold text-purple-400 uppercase tracking-widest block mb-2 px-1">OpenRouter API Key (Gemini Free Tier)</label>
-                    <input 
-                       type="password"
-                       className="w-full bg-ink/60 border border-purple-500/30 text-white p-3 rounded-xl focus:border-purple-400 outline-none transition-all font-mono text-xs placeholder:text-slate-600 shadow-inner"
-                       value={local.hexstrikeApiKey || ''} 
-                       onChange={e => setLocal({ ...local, hexstrikeApiKey: e.target.value })} 
-                       placeholder="sk-or-v1-..." 
-                    />
-                 </div>
-                 )}
-              </div>
+               </div>
           </section>
 
           {status && (
