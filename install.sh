@@ -63,6 +63,51 @@ if [ "$EUID" -ne 0 ]; then
     log_err "This script must be run as root (sudo)."
 fi
 
+# --- Pre-flight Checks ---
+analyze_system() {
+    log_step "PRE-FLIGHT: System Analysis"
+    
+    # 1. Check Python Version
+    PYTHON_MIN_MAJOR=3
+    PYTHON_MIN_MINOR=10
+    PYTHON_VER=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
+    IS_COMPATIBLE=$(python3 -c "import sys; print('true' if sys.version_info >= ($PYTHON_MIN_MAJOR, $PYTHON_MIN_MINOR) else 'false')")
+    
+    if [ "$IS_COMPATIBLE" != "true" ]; then
+        log_err "Python version $PYTHON_VER detected. HexStrike requires Python $PYTHON_MIN_MAJOR.$PYTHON_MIN_MINOR or higher."
+    else
+        log_ok "Python $PYTHON_VER detected."
+    fi
+
+    # 2. Check Pip & Dependencies (Dry Run)
+    if ! command -v pip3 &>/dev/null; then
+        log_warn "pip3 not found. It will be installed in STEP 1."
+    else
+        log_info "Analyzing Python library requirements..."
+        # Use pip's dry-run report to identify missing/outdated packages
+        DEPENDENCY_REPORT=$(pip3 install --dry-run --report - --break-system-packages -r requirements.txt 2>/dev/null || echo "FAILED")
+        
+        if [ "$DEPENDENCY_REPORT" == "FAILED" ]; then
+            log_warn "Could not perform deep dependency analysis. Will attempt standard install."
+        else
+            MISSING_COUNT=$(echo "$DEPENDENCY_REPORT" | grep -c '"requested": true' || true)
+            if [ "$MISSING_COUNT" -gt 0 ]; then
+                log_warn "$MISSING_COUNT packages need to be installed or updated."
+            else
+                log_ok "All Python dependencies are already satisfied."
+            fi
+        fi
+    fi
+
+    # 3. Check Disk Space (Example additional check)
+    FREE_SPACE=$(df -m / | awk 'NR==2 {print $4}')
+    if [ "$FREE_SPACE" -lt 2000 ]; then
+        log_warn "Low disk space detected (${FREE_SPACE}MB). 2GB+ recommended for models."
+    fi
+}
+
+analyze_system
+
 # 1. Environment & Tools
 log_step "STEP 1/5: Kali Linux Tools & Dependencies"
 apt update -qq
