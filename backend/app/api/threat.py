@@ -1,16 +1,19 @@
 import aiohttp
-from datetime import datetime, timedelta
+import logging
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends
 from app.core import config
 from app.api.auth import get_current_user
 
-router = APIRouter(prefix="/api/threat", tags=["threat"])
+_logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/threat", tags=["threat"])
 
 @router.get("/cve-feed")
 async def get_cve_feed(limit: int = 20):
     """Get latest CVEs from NVD API with fallback to mock data if unavailable"""
     try:
-        end_date = datetime.utcnow()
+        end_date = datetime.now(timezone.utc)
         start_date = end_date - timedelta(days=60) # Reduced window to speed up
         params = {
             "resultsPerPage": limit,
@@ -36,8 +39,8 @@ async def get_cve_feed(limit: int = 20):
                     cves.sort(key=lambda c: c.get("cvss", 0), reverse=True)
                     if cves:
                         return {"cves": cves, "source": "NVD NIST Live", "total": len(cves)}
-    except: 
-        pass
+    except Exception as _e:
+        _logger.warning("NVD CVE feed unavailable: %s", _e)
     
     # Fallback removed - no fake data on UI
     return {"cves": [], "source": "API Unavailable", "total": 0}
@@ -66,7 +69,9 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
                                 }
                             }
                         return {"error": f"CVE {indicator} non trouvé dans la base CIRCL."}
-        except: return {"error": "CIRCL CVE API inaccessible."}
+        except Exception as _e:
+            _logger.warning("CIRCL CVE search failed for %s: %s", indicator, _e)
+            return {"error": "CIRCL CVE API inaccessible."}
 
     # 2. Hash Check (CIRCL Hashlookup)
     if re.match(r"^[a-fA-F0-9]{32}$|^[a-fA-F0-9]{40}$|^[a-fA-F0-9]{64}$", indicator):
@@ -87,7 +92,9 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
                         }
                     elif resp.status == 404:
                         return {"error": "Hash inconnu. Non présent dans la base NSRL/CIRCL."}
-        except: return {"error": "CIRCL Hash API inaccessible."}
+        except Exception as _e:
+            _logger.warning("CIRCL hash lookup failed for %s: %s", indicator, _e)
+            return {"error": "CIRCL Hash API inaccessible."}
 
     # 3. Email Check (EmailRep.io)
     if re.match(r"^[\w\.-]+@[\w\.-]+\.\w+$", indicator):
@@ -105,7 +112,9 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
                                 "blacklisted": data.get("details", {}).get("blacklisted")
                             }
                         }
-        except: return {"error": "EmailRep API inaccessible."}
+        except Exception as _e:
+            _logger.warning("EmailRep check failed for %s: %s", indicator, _e)
+            return {"error": "EmailRep API inaccessible."}
 
     # 4. IP / Domain Fallback (VirusTotal - Requires API Key)
     vt_key = config.VIRUSTOTAL_API_KEY
@@ -126,6 +135,7 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
                                 "harmless": stats.get("harmless", 0)
                             }
                         }
-        except: pass
+        except Exception as _e:
+            _logger.warning("VT check failed for %s: %s", indicator, _e)
     
     return {"error": "Les IPs et Domaines requièrent une clé VirusTotal. Les APIs gratuites supportent: Hashes (MD5/SHA1/SHA256), CVEs (CVE-XXXX-XXXX), et Emails."}

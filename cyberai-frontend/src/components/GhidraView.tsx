@@ -1,0 +1,750 @@
+import React, { useState, useCallback } from 'react';
+import { FileCode, List, Search, Crosshair, Edit3, MessageSquare, Cpu, Shield, Upload, Copy, Terminal as TermIcon, ChevronRight, ChevronDown, Cpu as CpuIcon, Database } from 'lucide-react';
+import {
+  ghidraAnalyze, ghidraListFunctions, ghidraListStrings, ghidraListSegments,
+  ghidraListImports, ghidraListExports, ghidraDecompile, ghidraXrefs,
+  ghidraRenameFunction, ghidraSetComment, ghidraRenameVariable,
+  ghidraSetVariableType, ghidraSetPrototype, ghidraSearchFunctions,
+  ghidraDisassemble, ghidraListClasses, ghidraListDataItems,
+  ghidraRenameData, ghidraDecompileByAddress, ghidraFunctionByAddress,
+  ghidraListStringsFiltered,
+} from '../services/api';
+
+type TabId = 'browser' | 'decompile' | 'xrefs' | 'strings' | 'segments' | 'imports' | 'tools' | 'disassembly' | 'classes-data';
+
+export default function GhidraView({ backendOnline }: { backendOnline: boolean }) {
+  const [binaryPath, setBinaryPath] = useState('');
+  const [activeTab, setActiveTab] = useState<TabId>('browser');
+  const [functions, setFunctions] = useState<any[]>([]);
+  const [strings, setStrings] = useState<any[]>([]);
+  const [segments, setSegments] = useState<any[]>([]);
+  const [imports, setImports] = useState<any[]>([]);
+  const [exports, setExports] = useState<any[]>([]);
+  const [decompiled, setDecompiled] = useState('');
+  const [xrefData, setXrefData] = useState<any>(null);
+  const [disassembly, setDisassembly] = useState<any[]>([]);
+  const [classes, setClasses] = useState<any[]>([]);
+  const [dataItems, setDataItems] = useState<any[]>([]);
+  const [output, setOutput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [expandedFunc, setExpandedFunc] = useState<string | null>(null);
+  const [searchPattern, setSearchPattern] = useState('');
+  const [stringFilter, setStringFilter] = useState('');
+  const [expandedClass, setExpandedClass] = useState<string | null>(null);
+
+  const [toolMode, setToolMode] = useState<'rename-func' | 'set-comment' | 'rename-var' | 'set-var-type' | 'set-proto' | 'decompile-addr' | 'func-by-addr' | 'rename-data'>('rename-func');
+  const [toolForm, setToolForm] = useState({
+    oldName: '', newName: '', address: '', comment: '', commentType: 'plate',
+    functionName: '', varName: '', typeStr: '', returnType: '', paramsJson: '[]',
+  });
+
+  const loadFunctions = useCallback(async () => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraListFunctions(binaryPath);
+      setFunctions(res || []);
+      setOutput(`[+] Loaded ${(res || []).length} functions`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const loadStrings = useCallback(async () => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = stringFilter ? await ghidraListStringsFiltered(binaryPath, stringFilter) : await ghidraListStrings(binaryPath);
+      setStrings(res || []);
+      setOutput(`[+] Loaded ${(res || []).length} strings${stringFilter ? ` (filter: "${stringFilter}")` : ''}`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, stringFilter]);
+
+  const loadSegments = useCallback(async () => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraListSegments(binaryPath);
+      setSegments(res || []);
+      setOutput(`[+] Loaded ${(res || []).length} segments`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const loadImports = useCallback(async () => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraListImports(binaryPath);
+      setImports(res || []);
+      setOutput(`[+] Loaded ${(res || []).length} imports`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const loadExports = useCallback(async () => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraListExports(binaryPath);
+      setExports(res || []);
+      setOutput(`[+] Loaded ${(res || []).length} exports`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const doAnalyze = useCallback(async () => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraAnalyze(binaryPath);
+      setOutput(JSON.stringify(res, null, 2));
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const doDecompile = useCallback(async (funcName: string) => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraDecompile(binaryPath, funcName);
+      setActiveTab('decompile');
+      setDecompiled(typeof res === 'string' ? res : (res.error || JSON.stringify(res, null, 2)));
+      setOutput(`[+] Decompiled: ${funcName}`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const doXrefs = useCallback(async (address: string) => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraXrefs(binaryPath, address);
+      setActiveTab('xrefs');
+      setXrefData(res);
+      setOutput(`[+] Xrefs for ${address}`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const doSearch = useCallback(async () => {
+    if (!binaryPath || !searchPattern) return;
+    setBusy(true);
+    try {
+      const res = await ghidraSearchFunctions(binaryPath, searchPattern);
+      setFunctions(res || []);
+      setActiveTab('browser');
+      setOutput(`[+] Found ${(res || []).length} functions matching "${searchPattern}"`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, searchPattern]);
+
+  const loadDisassembly = useCallback(async (funcName?: string) => {
+    if (!binaryPath) return;
+    const name = funcName || toolForm.functionName;
+    if (!name) { setOutput('[!] Provide a function name'); return; }
+    setBusy(true);
+    try {
+      const res = await ghidraDisassemble(binaryPath, name);
+      setDisassembly(res || []);
+      setActiveTab('disassembly');
+      setOutput(`[+] Disassembled: ${name} (${(res || []).length} instructions)`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm.functionName]);
+
+  const loadClasses = useCallback(async () => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraListClasses(binaryPath);
+      setClasses(res || []);
+      setActiveTab('classes-data');
+      setOutput(`[+] Loaded ${(res || []).length} classes/namespaces`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const loadDataItems = useCallback(async () => {
+    if (!binaryPath) return;
+    setBusy(true);
+    try {
+      const res = await ghidraListDataItems(binaryPath);
+      setDataItems(res || []);
+      setActiveTab('classes-data');
+      setOutput(`[+] Loaded ${(res || []).length} data items`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath]);
+
+  const doDecompileByAddress = useCallback(async () => {
+    if (!binaryPath || !toolForm.address) return;
+    setBusy(true);
+    try {
+      const res = await ghidraDecompileByAddress(binaryPath, toolForm.address);
+      setActiveTab('decompile');
+      setDecompiled(typeof res === 'string' ? res : (res.decompiled || res.error || JSON.stringify(res, null, 2)));
+      setOutput(`[+] Decompiled by address: ${toolForm.address}`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm.address]);
+
+  const doFunctionByAddress = useCallback(async () => {
+    if (!binaryPath || !toolForm.address) return;
+    setBusy(true);
+    try {
+      const res = await ghidraFunctionByAddress(binaryPath, toolForm.address);
+      setOutput(JSON.stringify(res, null, 2));
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm.address]);
+
+  const doRenameData = useCallback(async () => {
+    if (!binaryPath || !toolForm.address || !toolForm.newName) return;
+    setBusy(true);
+    try {
+      const res = await ghidraRenameData(binaryPath, toolForm.address, toolForm.newName);
+      setOutput(JSON.stringify(res, null, 2));
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm]);
+
+  const doRenameFunction = useCallback(async () => {
+    if (!binaryPath || !toolForm.oldName || !toolForm.newName) return;
+    setBusy(true);
+    try {
+      const res = await ghidraRenameFunction(binaryPath, toolForm.oldName, toolForm.newName);
+      setOutput(JSON.stringify(res, null, 2));
+      await loadFunctions();
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm, loadFunctions]);
+
+  const doSetComment = useCallback(async () => {
+    if (!binaryPath || !toolForm.address) return;
+    setBusy(true);
+    try {
+      const res = await ghidraSetComment(binaryPath, toolForm.address, toolForm.comment, toolForm.commentType);
+      setOutput(JSON.stringify(res, null, 2));
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm]);
+
+  const doRenameVariable = useCallback(async () => {
+    if (!binaryPath || !toolForm.functionName || !toolForm.oldName || !toolForm.newName) return;
+    setBusy(true);
+    try {
+      const res = await ghidraRenameVariable(binaryPath, toolForm.functionName, toolForm.oldName, toolForm.newName);
+      setOutput(JSON.stringify(res, null, 2));
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm]);
+
+  const doSetVariableType = useCallback(async () => {
+    if (!binaryPath || !toolForm.functionName || !toolForm.varName || !toolForm.typeStr) return;
+    setBusy(true);
+    try {
+      const res = await ghidraSetVariableType(binaryPath, toolForm.functionName, toolForm.varName, toolForm.typeStr);
+      setOutput(JSON.stringify(res, null, 2));
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm]);
+
+  const doSetPrototype = useCallback(async () => {
+    if (!binaryPath || !toolForm.functionName || !toolForm.returnType) return;
+    setBusy(true);
+    try {
+      const res = await ghidraSetPrototype(binaryPath, toolForm.functionName, toolForm.returnType, toolForm.paramsJson);
+      setOutput(JSON.stringify(res, null, 2));
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [binaryPath, toolForm]);
+
+  const navTabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
+    { id: 'browser', label: 'Function Browser', icon: <List className="w-3 h-3" /> },
+    { id: 'disassembly', label: 'Disassembly', icon: <CpuIcon className="w-3 h-3" /> },
+    { id: 'decompile', label: 'Decompile', icon: <FileCode className="w-3 h-3" /> },
+    { id: 'xrefs', label: 'Xrefs', icon: <Crosshair className="w-3 h-3" /> },
+    { id: 'strings', label: 'Strings', icon: <MessageSquare className="w-3 h-3" /> },
+    { id: 'segments', label: 'Segments', icon: <Shield className="w-3 h-3" /> },
+    { id: 'imports', label: 'Imports/Exports', icon: <Upload className="w-3 h-3" /> },
+    { id: 'classes-data', label: 'Classes/Data', icon: <Database className="w-3 h-3" /> },
+    { id: 'tools', label: 'RE Tools', icon: <Edit3 className="w-3 h-3" /> },
+  ];
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div className="flex justify-between items-center mb-6">
+        <div>
+          <h2 className="text-3xl font-bold text-white mb-1 uppercase tracking-tight italic">Ghidra RE Lab</h2>
+          <div className="flex items-center gap-2 text-xs text-text-dim">
+            <Cpu className="w-3 h-3 text-nexus-blue" />
+            Headless Decompiler Engine
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="xl:col-span-3 space-y-4">
+          <div className="bg-panel/30 backdrop-blur-md border border-slate-800/50 p-5 rounded-2xl shadow-xl">
+            <h4 className="text-[10px] font-black text-white uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+              <Upload className="w-3.5 h-3.5 text-nexus-blue" /> Binary Target
+            </h4>
+            <div className="space-y-3">
+              <div>
+                <label className="text-[10px] font-bold text-text-dim uppercase tracking-widest block mb-2">Binary Path</label>
+                <input
+                  className="w-full bg-ink/50 border border-slate-800 text-white p-3 rounded-xl focus:border-nexus-blue outline-none transition-all font-mono text-xs"
+                  value={binaryPath}
+                  onChange={e => setBinaryPath(e.target.value)}
+                  placeholder="/path/to/binary"
+                />
+              </div>
+              <button
+                onClick={doAnalyze}
+                disabled={busy || !backendOnline || !binaryPath}
+                className="w-full py-3 bg-nexus-blue/20 hover:bg-nexus-blue/30 text-white font-black rounded-xl text-xs uppercase tracking-[0.2em] transition-all border border-nexus-blue/30"
+              >
+                {busy ? 'ANALYZING...' : 'Full Analysis'}
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 p-4 rounded-2xl">
+            <h4 className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-3 flex items-center gap-2">
+              <Search className="w-3 h-3" /> Quick Actions
+            </h4>
+            <div className="space-y-2">
+              <button onClick={loadFunctions} disabled={busy || !binaryPath} className="w-full text-left text-[10px] font-bold text-slate-400 hover:text-white px-3 py-2 rounded-lg bg-ink/40 hover:bg-ink/60 transition-all">📋 List Functions</button>
+              <button onClick={loadClasses} disabled={busy || !binaryPath} className="w-full text-left text-[10px] font-bold text-slate-400 hover:text-white px-3 py-2 rounded-lg bg-ink/40 hover:bg-ink/60 transition-all">🏛️ List Classes</button>
+              <button onClick={loadDataItems} disabled={busy || !binaryPath} className="w-full text-left text-[10px] font-bold text-slate-400 hover:text-white px-3 py-2 rounded-lg bg-ink/40 hover:bg-ink/60 transition-all">📊 List Data Items</button>
+              <button onClick={loadStrings} disabled={busy || !binaryPath} className="w-full text-left text-[10px] font-bold text-slate-400 hover:text-white px-3 py-2 rounded-lg bg-ink/40 hover:bg-ink/60 transition-all">🔤 List Strings</button>
+              <button onClick={loadSegments} disabled={busy || !binaryPath} className="w-full text-left text-[10px] font-bold text-slate-400 hover:text-white px-3 py-2 rounded-lg bg-ink/40 hover:bg-ink/60 transition-all">🧩 List Segments</button>
+              <button onClick={loadImports} disabled={busy || !binaryPath} className="w-full text-left text-[10px] font-bold text-slate-400 hover:text-white px-3 py-2 rounded-lg bg-ink/40 hover:bg-ink/60 transition-all">📦 List Imports</button>
+              <button onClick={loadExports} disabled={busy || !binaryPath} className="w-full text-left text-[10px] font-bold text-slate-400 hover:text-white px-3 py-2 rounded-lg bg-ink/40 hover:bg-ink/60 transition-all">📤 List Exports</button>
+            </div>
+          </div>
+
+          <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 p-4 rounded-2xl">
+            <h4 className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-3 flex items-center gap-2">
+              <Search className="w-3 h-3" /> Search Functions
+            </h4>
+            <div className="flex gap-2">
+              <input
+                className="flex-1 bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl focus:border-nexus-blue outline-none transition-all font-mono text-xs"
+                value={searchPattern}
+                onChange={e => setSearchPattern(e.target.value)}
+                placeholder="pattern..."
+                onKeyDown={e => e.key === 'Enter' && doSearch()}
+              />
+              <button onClick={doSearch} disabled={busy || !binaryPath} className="px-3 py-2 bg-cyber-lime/20 text-cyber-lime rounded-xl border border-cyber-lime/30 text-xs font-bold hover:bg-cyber-lime/30 transition-all">
+                Go
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="xl:col-span-9 flex flex-col space-y-4">
+          <div className="flex gap-1 flex-wrap">
+            {navTabs.map(t => (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5 ${
+                  activeTab === t.id
+                    ? 'bg-nexus-blue/20 text-white border border-nexus-blue/40'
+                    : 'bg-slate-900 text-slate-500 border border-slate-800 hover:text-white'
+                }`}
+              >
+                {t.icon} {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-black/60 border border-slate-800/80 rounded-2xl flex-1 flex flex-col shadow-2xl overflow-hidden min-h-[400px]">
+            <div className="p-4 border-b border-slate-800/50 bg-slate-900/40 flex justify-between items-center">
+              <span className="text-[10px] font-black text-white uppercase tracking-widest flex items-center gap-2">
+                {navTabs.find(t => t.id === activeTab)?.icon}
+                {navTabs.find(t => t.id === activeTab)?.label}
+              </span>
+              {output && (
+                <div className="flex gap-3">
+                  <button onClick={() => setOutput('')} className="text-[10px] font-bold text-slate-600 hover:text-white transition-all">CLEAR</button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex-1 p-4 font-mono text-[11px] leading-relaxed text-slate-300 overflow-y-auto custom-scrollbar">
+              {activeTab === 'browser' && (
+                <div className="space-y-1">
+                  {functions.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
+                      <List className="w-12 h-12" />
+                      <p className="tracking-[0.2em] uppercase font-black text-xs">Load functions to begin</p>
+                    </div>
+                  ) : (
+                    functions.map((f, i) => (
+                      <div key={i}>
+                        <div
+                          onClick={() => setExpandedFunc(expandedFunc === f.name ? null : f.name)}
+                          className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800/50 cursor-pointer transition-all"
+                        >
+                          {expandedFunc === f.name ? <ChevronDown className="w-3 h-3 text-nexus-blue" /> : <ChevronRight className="w-3 h-3 text-slate-600" />}
+                          <span className="text-nexus-blue font-bold">{f.name}</span>
+                          <span className="text-slate-600 text-[10px]">{f.address}</span>
+                        </div>
+                        {expandedFunc === f.name && (
+                          <div className="ml-6 mb-2 space-y-1">
+                            <button onClick={() => doDecompile(f.name)} className="block text-[10px] text-cyber-lime hover:underline">Decompile</button>
+                            <button onClick={() => doXrefs(f.address)} className="block text-[10px] text-purple-400 hover:underline">Xrefs</button>
+                            <button onClick={() => loadDisassembly(f.name)} className="block text-[10px] text-amber-400 hover:underline">Disassembly</button>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'disassembly' && (
+                disassembly.length > 0 ? (
+                  <div className="space-y-0">
+                    {disassembly.map((instr, i) => (
+                      <div key={i} className="flex gap-3 px-2 py-0.5 hover:bg-slate-800/30 rounded text-[11px] font-mono">
+                        <span className="text-slate-600 w-28 shrink-0">{instr.address}</span>
+                        <span className="text-nexus-blue w-24 shrink-0">{instr.mnemonic}</span>
+                        <span className="text-emerald-300 flex-1">{instr.operands}</span>
+                        {instr.bytes && <span className="text-slate-600 w-32 text-right text-[9px]">{instr.bytes}</span>}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
+                    <CpuIcon className="w-12 h-12" />
+                    <p className="tracking-[0.2em] uppercase font-black text-xs">Load a function to disassemble</p>
+                  </div>
+                )
+              )}
+
+              {activeTab === 'decompile' && (
+                decompiled ? (
+                  <pre className="whitespace-pre-wrap text-[11px] text-emerald-300"><code>{decompiled}</code></pre>
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
+                    <FileCode className="w-12 h-12" />
+                    <p className="tracking-[0.2em] uppercase font-black text-xs">Click a function to decompile</p>
+                  </div>
+                )
+              )}
+
+              {activeTab === 'xrefs' && (
+                xrefData ? (
+                  <div className="space-y-4">
+                    <div>
+                      <h5 className="text-[10px] font-bold text-cyber-lime uppercase tracking-widest mb-2">References To ({xrefData.references_to?.length || 0})</h5>
+                      {(xrefData.references_to || []).map((r: any, i: number) => (
+                        <div key={i} className="flex gap-4 px-2 py-1 hover:bg-slate-800/40 rounded">
+                          <span className="text-nexus-blue">{r.from_address}</span>
+                          <span className="text-slate-500">{r.reference_type}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div>
+                      <h5 className="text-[10px] font-bold text-purple-400 uppercase tracking-widest mb-2">References From ({xrefData.references_from?.length || 0})</h5>
+                      {(xrefData.references_from || []).map((r: any, i: number) => (
+                        <div key={i} className="flex gap-4 px-2 py-1 hover:bg-slate-800/40 rounded">
+                          <span className="text-nexus-blue">{r.to_address}</span>
+                          <span className="text-slate-500">{r.reference_type}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
+                    <Crosshair className="w-12 h-12" />
+                    <p className="tracking-[0.2em] uppercase font-black text-xs">Click a function address to view xrefs</p>
+                  </div>
+                )
+              )}
+
+              {activeTab === 'strings' && (
+                <div className="space-y-3">
+                  <div className="flex gap-2 items-center">
+                    <input
+                      className="flex-1 bg-ink/50 border border-slate-800 text-white p-2 rounded-lg focus:border-nexus-blue outline-none transition-all font-mono text-xs"
+                      value={stringFilter}
+                      onChange={e => setStringFilter(e.target.value)}
+                      placeholder="Filter strings..."
+                      onKeyDown={e => e.key === 'Enter' && loadStrings()}
+                    />
+                    <button onClick={loadStrings} disabled={busy || !binaryPath} className="px-3 py-2 bg-nexus-blue/20 text-nexus-blue rounded-lg border border-nexus-blue/30 text-xs font-bold hover:bg-nexus-blue/30 transition-all">Filter</button>
+                  </div>
+                  {strings.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
+                      <MessageSquare className="w-12 h-12" />
+                      <p className="tracking-[0.2em] uppercase font-black text-xs">Load strings to begin</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      {strings.map((s, i) => (
+                        <div key={i} className="flex gap-4 px-2 py-0.5 hover:bg-slate-800/30 rounded text-[10px]">
+                          <span className="text-slate-600 w-24 shrink-0">{s.address}</span>
+                          <span className="text-emerald-300 truncate">{s.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {activeTab === 'segments' && (
+                segments.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
+                    <Shield className="w-12 h-12" />
+                    <p className="tracking-[0.2em] uppercase font-black text-xs">Load segments to begin</p>
+                  </div>
+                ) : (
+                  <table className="w-full text-[11px]">
+                    <thead>
+                      <tr className="text-slate-500 text-[9px] uppercase tracking-widest">
+                        <th className="text-left px-2 py-1">Name</th>
+                        <th className="text-left px-2 py-1">Start</th>
+                        <th className="text-left px-2 py-1">End</th>
+                        <th className="text-left px-2 py-1">Size</th>
+                        <th className="text-left px-2 py-1">Perms</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {segments.map((s, i) => (
+                        <tr key={i} className="hover:bg-slate-800/30">
+                          <td className="px-2 py-1 text-nexus-blue font-bold">{s.name}</td>
+                          <td className="px-2 py-1 text-slate-400">{s.start}</td>
+                          <td className="px-2 py-1 text-slate-400">{s.end}</td>
+                          <td className="px-2 py-1 text-slate-400">{s.size}</td>
+                          <td className="px-2 py-1 text-cyber-lime">{s.permissions}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
+              )}
+
+              {activeTab === 'imports' && (
+                <div className="space-y-4">
+                  <div>
+                    <h5 className="text-[10px] font-bold text-cyber-lime uppercase tracking-widest mb-2">Imports ({imports.length})</h5>
+                    {imports.slice(0, 100).map((imp, i) => (
+                      <div key={i} className="flex gap-4 px-2 py-0.5 hover:bg-slate-800/30 rounded text-[10px]">
+                        <span className="text-slate-600 w-24 shrink-0">{imp.address}</span>
+                        <span className="text-nexus-blue">{imp.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div>
+                    <h5 className="text-[10px] font-bold text-purple-400 uppercase tracking-widest mb-2">Exports ({exports.length})</h5>
+                    {exports.slice(0, 100).map((exp, i) => (
+                      <div key={i} className="flex gap-4 px-2 py-0.5 hover:bg-slate-800/30 rounded text-[10px]">
+                        <span className="text-slate-600 w-24 shrink-0">{exp.address}</span>
+                        <span className="text-purple-300">{exp.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'classes-data' && (
+                <div className="space-y-6">
+                  <div>
+                    <h5 className="text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-3">Classes / Namespaces ({classes.length})</h5>
+                    {classes.length === 0 ? (
+                      <div className="text-slate-500 text-[10px] italic">No classes found. Load with Quick Actions.</div>
+                    ) : (
+                      <div className="space-y-1">
+                        {classes.map((c, i) => (
+                          <div key={i}>
+                            <div
+                              onClick={() => setExpandedClass(expandedClass === c.name ? null : c.name)}
+                              className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800/50 cursor-pointer transition-all"
+                            >
+                              {expandedClass === c.name ? <ChevronDown className="w-3 h-3 text-amber-400" /> : <ChevronRight className="w-3 h-3 text-slate-600" />}
+                              <span className="text-amber-400 font-bold">{c.name}</span>
+                              <span className="text-slate-600 text-[10px]">({c.symbol_count} symbols)</span>
+                            </div>
+                            {expandedClass === c.name && c.methods?.length > 0 && (
+                              <div className="ml-6 mb-1 space-y-0.5">
+                                {c.methods.map((m: string, j: number) => (
+                                  <div key={j} className="text-[10px] text-slate-400 px-2 py-0.5">▸ {m}</div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <h5 className="text-[10px] font-bold text-cyan-400 uppercase tracking-widest mb-3">Data Items ({dataItems.length})</h5>
+                    {dataItems.length === 0 ? (
+                      <div className="text-slate-500 text-[10px] italic">No data items loaded. Use Quick Actions.</div>
+                    ) : (
+                      <div className="space-y-1">
+                        {dataItems.map((d, i) => (
+                          <div key={i} className="flex gap-3 px-2 py-0.5 hover:bg-slate-800/30 rounded text-[10px]">
+                            <span className="text-slate-600 w-24 shrink-0">{d.address}</span>
+                            <span className="text-cyan-300 w-28 shrink-0">{d.name || '(unnamed)'}</span>
+                            <span className="text-slate-400 w-16 shrink-0">{d.type}</span>
+                            <span className="text-emerald-300 truncate">{d.value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'tools' && (
+                <div className="space-y-6 p-2">
+                  <div className="flex flex-wrap gap-2">
+                    {(['rename-func', 'set-comment', 'rename-var', 'set-var-type', 'set-proto', 'decompile-addr', 'func-by-addr', 'rename-data'] as const).map(m => (
+                      <button
+                        key={m}
+                        onClick={() => setToolMode(m)}
+                        className={`px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${
+                          toolMode === m ? 'bg-nexus-blue/20 text-white border border-nexus-blue/40' : 'bg-slate-900 text-slate-500 border border-slate-800'
+                        }`}
+                      >
+                        {m.replace(/-/g, ' ')}
+                      </button>
+                    ))}
+                  </div>
+
+                  {toolMode === 'rename-func' && (
+                    <div className="grid grid-cols-2 gap-3 max-w-lg">
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Old name" value={toolForm.oldName} onChange={e => setToolForm(p => ({ ...p, oldName: e.target.value }))} />
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="New name" value={toolForm.newName} onChange={e => setToolForm(p => ({ ...p, newName: e.target.value }))} />
+                      <button onClick={doRenameFunction} className="col-span-2 py-2 bg-nexus-blue/20 border border-nexus-blue/30 rounded-xl text-xs font-bold text-white hover:bg-nexus-blue/30">Rename Function</button>
+                    </div>
+                  )}
+
+                  {toolMode === 'set-comment' && (
+                    <div className="grid grid-cols-2 gap-3 max-w-lg">
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Address" value={toolForm.address} onChange={e => setToolForm(p => ({ ...p, address: e.target.value }))} />
+                      <select className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs" value={toolForm.commentType} onChange={e => setToolForm(p => ({ ...p, commentType: e.target.value }))}>
+                        <option value="plate">Plate</option>
+                        <option value="pre">Pre</option>
+                        <option value="post">Post</option>
+                        <option value="eol">EOL</option>
+                        <option value="repeatable">Repeatable</option>
+                      </select>
+                      <textarea className="col-span-2 bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono h-20" placeholder="Comment text" value={toolForm.comment} onChange={e => setToolForm(p => ({ ...p, comment: e.target.value }))} />
+                      <button onClick={doSetComment} className="col-span-2 py-2 bg-nexus-blue/20 border border-nexus-blue/30 rounded-xl text-xs font-bold text-white hover:bg-nexus-blue/30">Set Comment</button>
+                    </div>
+                  )}
+
+                  {toolMode === 'rename-var' && (
+                    <div className="grid grid-cols-2 gap-3 max-w-lg">
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Function name" value={toolForm.functionName} onChange={e => setToolForm(p => ({ ...p, functionName: e.target.value }))} />
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Old var name" value={toolForm.oldName} onChange={e => setToolForm(p => ({ ...p, oldName: e.target.value }))} />
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="New var name" value={toolForm.newName} onChange={e => setToolForm(p => ({ ...p, newName: e.target.value }))} />
+                      <button onClick={doRenameVariable} className="col-span-2 py-2 bg-nexus-blue/20 border border-nexus-blue/30 rounded-xl text-xs font-bold text-white hover:bg-nexus-blue/30">Rename Variable</button>
+                    </div>
+                  )}
+
+                  {toolMode === 'set-var-type' && (
+                    <div className="grid grid-cols-2 gap-3 max-w-lg">
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Function name" value={toolForm.functionName} onChange={e => setToolForm(p => ({ ...p, functionName: e.target.value }))} />
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Var name" value={toolForm.varName} onChange={e => setToolForm(p => ({ ...p, varName: e.target.value }))} />
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Type (e.g. int, char*)" value={toolForm.typeStr} onChange={e => setToolForm(p => ({ ...p, typeStr: e.target.value }))} />
+                      <button onClick={doSetVariableType} className="col-span-2 py-2 bg-nexus-blue/20 border border-nexus-blue/30 rounded-xl text-xs font-bold text-white hover:bg-nexus-blue/30">Set Variable Type</button>
+                    </div>
+                  )}
+
+                  {toolMode === 'set-proto' && (
+                    <div className="grid grid-cols-2 gap-3 max-w-lg">
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Function name" value={toolForm.functionName} onChange={e => setToolForm(p => ({ ...p, functionName: e.target.value }))} />
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Return type" value={toolForm.returnType} onChange={e => setToolForm(p => ({ ...p, returnType: e.target.value }))} />
+                      <textarea className="col-span-2 bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono h-16" placeholder='Params JSON: [{"name":"a","type":"int"}]' value={toolForm.paramsJson} onChange={e => setToolForm(p => ({ ...p, paramsJson: e.target.value }))} />
+                      <button onClick={doSetPrototype} className="col-span-2 py-2 bg-nexus-blue/20 border border-nexus-blue/30 rounded-xl text-xs font-bold text-white hover:bg-nexus-blue/30">Set Prototype</button>
+                    </div>
+                  )}
+
+                  {toolMode === 'decompile-addr' && (
+                    <div className="grid grid-cols-2 gap-3 max-w-lg">
+                      <input className="col-span-2 bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Address" value={toolForm.address} onChange={e => setToolForm(p => ({ ...p, address: e.target.value }))} />
+                      <button onClick={doDecompileByAddress} className="col-span-2 py-2 bg-cyber-lime/20 border border-cyber-lime/30 rounded-xl text-xs font-bold text-white hover:bg-cyber-lime/30">Decompile by Address</button>
+                    </div>
+                  )}
+
+                  {toolMode === 'func-by-addr' && (
+                    <div className="grid grid-cols-2 gap-3 max-w-lg">
+                      <input className="col-span-2 bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Address" value={toolForm.address} onChange={e => setToolForm(p => ({ ...p, address: e.target.value }))} />
+                      <button onClick={doFunctionByAddress} className="col-span-2 py-2 bg-purple-600/20 border border-purple-600/30 rounded-xl text-xs font-bold text-white hover:bg-purple-600/30">Get Function by Address</button>
+                    </div>
+                  )}
+
+                  {toolMode === 'rename-data' && (
+                    <div className="grid grid-cols-2 gap-3 max-w-lg">
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="Address" value={toolForm.address} onChange={e => setToolForm(p => ({ ...p, address: e.target.value }))} />
+                      <input className="bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono" placeholder="New name" value={toolForm.newName} onChange={e => setToolForm(p => ({ ...p, newName: e.target.value }))} />
+                      <button onClick={doRenameData} className="col-span-2 py-2 bg-amber-600/20 border border-amber-600/30 rounded-xl text-xs font-bold text-white hover:bg-amber-600/30">Rename Data</button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {output && activeTab !== 'browser' && activeTab !== 'disassembly' && activeTab !== 'decompile' && activeTab !== 'xrefs' && activeTab !== 'strings' && activeTab !== 'segments' && activeTab !== 'imports' && activeTab !== 'classes-data' && activeTab !== 'tools' && (
+                <pre className="text-[10px]"><code>{output}</code></pre>
+              )}
+            </div>
+          </div>
+
+          {output && (
+            <div className="bg-black/40 border border-slate-800/50 p-3 rounded-xl max-h-32 overflow-y-auto">
+              <pre className="text-[10px] text-slate-400"><code>{output}</code></pre>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

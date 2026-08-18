@@ -1,65 +1,33 @@
-import asyncio
-import asyncio.subprocess
 import time
 import shutil
-import json
 from datetime import datetime
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Callable
+from app.nexus import memory
+from app.services.subprocess_runner import run_subprocess
 
-async def run_kali_tool(command: List[str], timeout: int = 600, stdin_input: Optional[str] = None) -> Dict:
-    """Execute a Kali Linux tool and return structured output"""
+async def run_kali_tool(command: List[str], timeout: int = 300, stdin_input: Optional[str] = None, callback: Optional[Callable] = None) -> Dict:
     tool_name = command[0]
     start_time = time.time()
-    
+
     import os
     from pathlib import Path
-    
-    # Ensure internal modules are importable by adding backend to PYTHONPATH
     env = os.environ.copy()
     backend_path = str(Path(__file__).parent.parent.parent.absolute())
     env["PYTHONPATH"] = f"{backend_path}:{env.get('PYTHONPATH', '')}"
-    
-    try:
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            stdin=asyncio.subprocess.PIPE if stdin_input else None,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            env=env
-        )
-        
+
+    result = await run_subprocess(command, timeout=timeout, stdin_input=stdin_input, callback=callback, env=env)
+    elapsed = round(time.time() - start_time)
+    result["elapsed"] = elapsed
+    result["timestamp"] = datetime.now().isoformat()
+
+    if result.get("status") not in ("timeout", "error", "not_installed"):
         try:
-            stdout, stderr = await asyncio.wait_for(
-                process.communicate(input=stdin_input.encode() if stdin_input else None),
-                timeout=timeout
-            )
-        except asyncio.TimeoutError:
-            process.kill()
-            return {"status": "timeout", "tool": tool_name, "output": f"Timeout après {timeout}s"}
-        
-        elapsed = round(time.time() - start_time)
-        output = stdout.decode('utf-8', errors='replace')
-        error = stderr.decode('utf-8', errors='replace')
-        
-        return {
-            "status": "success" if process.returncode == 0 else "partial",
-            "tool": tool_name,
-            "command": " ".join(command),
-            "output": output or error,
-            "returncode": process.returncode,
-            "elapsed": elapsed,
-            "timestamp": datetime.now().isoformat()
-        }
-    except FileNotFoundError:
-        return {
-            "status": "not_installed",
-            "tool": tool_name,
-            "output": f"⚠️ {tool_name} n'est pas installé. Installez avec: sudo apt install {tool_name}",
-            "install_cmd": f"sudo apt install -y {tool_name}"
-        }
-    except Exception as e:
-        return {"status": "error", "tool": tool_name, "output": str(e)}
+            from app.services.mcp_bridge import CURRENT_MISSION_ID
+            memory.store_tool_output(CURRENT_MISSION_ID, f"{tool_name}_{int(time.time())}", tool_name, " ".join(command), result.get("output", ""))
+        except Exception:
+            pass
+
+    return result
 
 def check_tool(tool: str) -> bool:
-    """Check if a tool exists in the path"""
     return shutil.which(tool) is not None

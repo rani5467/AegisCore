@@ -1,5 +1,6 @@
 import re
 import logging
+from app.core import config
 
 logger = logging.getLogger(__name__)
 
@@ -7,6 +8,7 @@ class SecurityGuardrail:
     """
     Prompt Injection and Data Sanitization Guardrails for CyberAI.
     Prevents malicious payloads from target systems from hijacking the AI agent.
+    Bypassed entirely when HEXSTRIKE_UNRESTRICTED_MODE is enabled.
     """
     
     # Common Jailbreak / Prompt Injection patterns
@@ -36,7 +38,10 @@ class SecurityGuardrail:
         """
         if not user_input:
             return False, ""
-            
+
+        if config.HEXSTRIKE_UNRESTRICTED_MODE:
+            return False, user_input.replace('\x00', '').strip()
+
         for pattern in cls._compiled_patterns:
             if pattern.search(user_input):
                 logger.warning(f"🛡️ GUARDRAIL TRIGGERED: Malicious pattern '{pattern.pattern}' detected.")

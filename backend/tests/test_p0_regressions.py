@@ -1,0 +1,159 @@
+"""Regression tests for the P0 security patches.
+
+Covers: register role hardening, exec gate policy (argv schemas, HITL path,
+interpreters/metachar bans, audit marker), and the removal of RCE surfaces.
+All execution paths are mocked — nothing is actually run.
+"""
+import asyncio
+import sys
+from unittest.mock import AsyncMock, patch
+
+sys.path.insert(0, "../backend")
+
+import pytest
+
+from app.core.deps import require_role, require_user
+from app.core.exec_gate import (
+    ExecRequest,
+    GateDenied,
+    RiskClass,
+    exec_gate,
+    validate_exec_request,
+)
+
+
+# ── P0-1: register role hardening ─────────────────────────────────────────────
+
+def test_register_forces_analyst_role():
+    from app.api import auth as auth_api
+    import inspect
+    src = inspect.getsource(auth_api)
+    assert 'role="analyst"' in src, "register must force analyst role"
+    assert 'role=req.role' not in src, "client-supplied role must be dropped"
+
+
+def test_seed_admin_requires_password():
+    import subprocess
+    proc = subprocess.run([sys.executable, "../seed_admin.py"], capture_output=True, text=True)
+    assert proc.returncode == 1, "seed_admin without a password must exit(1)"
+    assert "password" in (proc.stderr or "").lower()
+
+
+def test_ci_uses_secrets():
+    workflow = open("../.github/workflows/ci.yml").read()
+    assert "admin123" not in workflow, "CI must not hardcode credentials"
+    assert "secrets.CI_ADMIN_PASSWORD" in workflow
+
+
+def test_env_permissions():
+    import os
+    mode = os.stat("../.env").st_mode & 0o777
+    assert mode == 0o600, f".env must be 600, got {oct(mode)}"
+
+
+# ── P0-2: auth wiring on formerly-bare routers ────────────────────────────────
+
+@pytest.mark.parametrize("router_name", [
+    "ad_security_api", "api_security_api", "automation_api", "bug_bounty_api",
+    "cloud_security_api", "collaboration_api", "container_security_api",
+    "ctf_workflow_api", "decision_api", "file_upload_api", "linux_pe_api",
+    "notes", "orchestrator_api", "osint_api", "payload_extras_api",
+    "pivoting_api", "process_api", "report_gen_api", "strix_api",
+    "vuln_aggregator_api", "windows_pe_api", "wireless_iot_api",
+])
+def test_router_has_auth_dependency(router_name):
+    import importlib
+    mod = importlib.import_module(f"app.api.{router_name}")
+    assert mod.router.dependencies, f"{router_name} router must require auth"
+
+
+def test_mcp_mount_requires_token():
+    from app.main import app
+    src = open("app/main.py").read()
+    assert "validate_token(token)" in src, "MCP mount must validate a JWT"
+    assert "MCP requires authentication" in src
+
+
+# ── P0-3: RCE surfaces removed ────────────────────────────────────────────────
+
+def test_strix_python_exec_routes_removed():
+    src = open("app/api/strix_api.py").read()
+    assert "python_execute_code" not in src, "strix python exec must be removed"
+    assert "proxy_send_request" not in src, "strix SSRF send must be removed"
+    assert "proxy_repeat_request" not in src, "strix SSRF repeat must be removed"
+
+
+def test_process_execute_async_removed():
+    src = open("app/api/process_api.py").read()
+    assert "execute_command_async" not in src, "process execute-async must be removed"
+
+
+def test_mcp_run_command_removed():
+    src = open("app/services/mcp_bridge.py").read()
+    for tool in ("async def run_command(", "async def execute_command_async(",
+                 "async def run_strix_python_execute(", "async def run_strix_proxy_send_request("):
+        assert tool not in src, f"MCP tool {tool!r} must be removed"
+
+
+# ── P0-4: exec gate policy ────────────────────────────────────────────────────
+
+def _run_gate(command_or_req, **kw):
+    req = command_or_req if isinstance(command_or_req, ExecRequest) else ExecRequest.from_string(command_or_req)
+    return asyncio.run(exec_gate(req, audit=False, **kw))
+
+
+def test_gate_bans_interpreters():
+    with pytest.raises(GateDenied):
+        _run_gate("python3 -c 'print(1)'")
+
+
+def test_gate_bans_metacharacters():
+    with pytest.raises(GateDenied) as exc:
+        _run_gate("nmap -sV x; rm -rf /")
+    assert "not" in str(exc.value) or "positional" in str(exc.value)
+
+
+def test_gate_schema_flag_rejection():
+    with pytest.raises(GateDenied) as exc:
+        _run_gate("nmap --evil-flag host")
+    assert "Flag not allowed" in str(exc.value)
+
+
+def test_gate_requires_hitl_for_ai_and_network():
+    req = ExecRequest.from_string("nmap -sV target", require_hitl=True)
+    with patch("app.nexus.enterprise.gate.approval_store.request_approval", new=AsyncMock(return_value=False)):
+        with pytest.raises(GateDenied) as exc:
+            _run_gate(req)
+    assert "approval" in str(exc.value)
+
+
+def test_gate_audits_and_marks_gated():
+    req = ExecRequest.from_string("ls -la /tmp")
+    with patch("app.services.kali.run_kali_tool", new=AsyncMock(return_value={"output": "x", "stderr": "", "returncode": 0})), \
+         patch("app.nexus.enterprise.gate.approval_store.request_approval", new=AsyncMock(return_value=True)), \
+         patch("app.services.audit.audit_event") as mock_audit:
+        result = asyncio.run(exec_gate(req, audit=True))
+    assert result["gated"] is True
+    assert result["source"] == "unknown"
+    assert mock_audit.call_count >= 1, "exec gate must emit audit events"
+
+
+def test_risk_classifier_levels():
+    # P1 rewrite: risk derives from typed argv schemas (RiskClass)
+    assert RiskClass.SAFE_READ.value == "SAFE_READ"
+    assert RiskClass.NETWORK.value == "NETWORK"
+    assert RiskClass.DESTRUCTIVE.value == "DESTRUCTIVE"
+    assert RiskClass.CODE_EXECUTION.value == "CODE_EXECUTION"
+
+
+def test_interpreter_and_socket_tools_not_in_allowed_set():
+    from app.core.exec_gate import TOOL_SPECS
+    for banned in ("python3", "perl", "ruby", "bash", "sh"):
+        with pytest.raises(GateDenied):
+            validate_exec_request(ExecRequest(argv=[banned, "-c", "print(1)"], source="test"))
+    for banned in ("ncat", "socat", "nc"):
+        # exec primitives must be rejected through the gate
+        with pytest.raises(GateDenied):
+            validate_exec_request(ExecRequest(argv=[banned, "localhost", "4444", "-e", "/bin/sh"], source="test"))
+        with pytest.raises(GateDenied):
+            validate_exec_request(ExecRequest(argv=[banned, "EXEC:/bin/sh", "localhost", "4444"], source="test"))

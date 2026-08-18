@@ -34,3 +34,15 @@ nexus_memory/
 __pycache__/
 logs/
 
+*.pyc
+migrations/__pycache__/
+.env.sqlite.backup
+*.kismet
+bluelog-*.log
+server.log
+hexstrike.db
+.opencode/
+.freebuff/
+project_architecture.txt
+tmp_audit/
+*.bin

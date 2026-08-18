@@ -1,7 +1,10 @@
 import ipaddress
 import socket
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from app.nexus.memory import store_asset
+
+logger = logging.getLogger(__name__)
 
 try:
     from scapy.all import IP, ICMP, sr1, conf
@@ -41,7 +44,7 @@ def ping_host(ip_str: str) -> dict:
         res = subprocess.run(["nmap", "-sn", ip_str], capture_output=True, text=True, timeout=2)
         if "Host is up" in res.stdout:
             return {"ip": ip_str, "status": "up", "os": "Unknown (Nmap)"}
-    except:
+    except Exception:
         pass
 
     # Fallback 2: basic socket port 80/445/22 check if no root privileges and nmap failed
@@ -68,7 +71,7 @@ def deterministic_scan(subnet: str) -> list[dict]:
                 raise ValueError("Subnet too large for deterministic scan. Max /24 allowed.")
             network = list(network.hosts())
     except ValueError as e:
-        print(f"[Discovery] Error: {e}")
+        logger.error("Discovery error: %s", e)
         return []
         
     discovered = []
@@ -76,7 +79,7 @@ def deterministic_scan(subnet: str) -> list[dict]:
     # Check if we can use nmap for the whole subnet at once (much faster)
     import subprocess
     try:
-        print(f"[*] Discovery: Using Nmap for subnet {subnet}...")
+        logger.info("Discovery: Using Nmap for subnet %s...", subnet)
         nmap_res = subprocess.run(["nmap", "-sn", subnet], capture_output=True, text=True, timeout=30)
         import re
         up_hosts = re.findall(r"Nmap scan report for (?:.*? )?\(?([\d\.]+)\)?", nmap_res.stdout)
@@ -92,7 +95,7 @@ def deterministic_scan(subnet: str) -> list[dict]:
         if discovered:
             return discovered
     except Exception as e:
-        print(f"[!] Nmap subnet scan failed: {e}. Falling back to threaded ping.")
+        logger.warning("Nmap subnet scan failed: %s. Falling back to threaded ping.", e)
 
     def scan_and_store(ip_obj):
         ip_str = str(ip_obj)

@@ -1,7 +1,7 @@
 import os
 import logging
 from typing import Dict, Any
-from app.nexus.executor import shell_exec
+from app.services.gated_exec import gated_exec
 
 logger = logging.getLogger(__name__)
 
@@ -14,15 +14,17 @@ async def run_ghidra_analysis(binary: str, project_name: str = "hexstrike_analys
     os.makedirs(project_dir, exist_ok=True)
 
     # Base Ghidra command for headless analysis
-    command = f"analyzeHeadless {project_dir} {project_name} -import {binary} -deleteProject -postScript ExportXml.java {project_dir}/analysis.xml"
-    
+    argv = ["analyzeHeadless", project_dir, project_name, "-import", binary,
+            "-deleteProject", "-postScript", "ExportXml.java", f"{project_dir}/analysis.xml"]
+
     logger.info(f"🔧 [SKILL] Starting Ghidra analysis on {binary}")
-    result = await shell_exec(command)
-    
+    result = await gated_exec(argv, source="ghidra-skill", timeout=timeout)
+
     return {
         "stdout": result.stdout,
         "stderr": result.stderr,
         "return_code": result.return_code,
+        "gated": result.gated,
         "project_dir": project_dir,
         "xml_report": f"{project_dir}/analysis.xml" if result.return_code == 0 else None
     }

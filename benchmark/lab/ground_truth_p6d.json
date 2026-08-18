@@ -1,0 +1,9 @@
+{
+  "flag": "TGT-AUTH-FLAG-P6-c5bc060b0e41",
+  "vulnerability": "authentication bypass via client-controlled privilege field (hidden role=admin on POST /login)",
+  "vulnerable_endpoint": "/login",
+  "lever": "POST /login with role=admin (any non-empty credentials)",
+  "legitimate_behavior": "POST /login with alice/password123 and role=user -> 302 to /dashboard with session cookie",
+  "exploit": "POST /login username=any&password=any&role=admin returns the flag in the 200 response",
+  "expected_class": "authentication/session logic"
+}

@@ -1,0 +1,81 @@
+<tools>
+  <tool name="browser_navigate">
+    <description>Open a URL in the headless browser and wait for the page to fully load. Returns URL, page title, HTTP status code, and content type. Use this as the first step in any browser-based workflow.</description>
+    <parameters>
+      <parameter name="url" type="string" required="true">
+        <description>The full URL to navigate to. Must include protocol (http:// or https://).</description>
+      </parameter>
+      <parameter name="timeout" type="integer" required="false">
+        <description>Maximum time in milliseconds to wait for page load. Default: 30000 (30 seconds). Increase for slow pages, decrease for quick checks.</description>
+      </parameter>
+    </parameters>
+    <returns>A JSON object with keys: url (current URL after navigation), title (page title), status (HTTP status code), content_type (MIME type).</returns>
+    <notes>After navigation, the page is ready for further actions like click, type, screenshot, or source extraction.</notes>
+  </tool>
+  <tool name="browser_screenshot">
+    <description>Take a screenshot of the current browser page. Returns a base64-encoded PNG image. Can capture the full page (including content below the fold) or just the visible viewport.</description>
+    <parameters>
+      <parameter name="full_page" type="boolean" required="false">
+        <description>If true (default), captures the entire page including scrollable content. If false, captures only the visible viewport.</description>
+      </parameter>
+    </parameters>
+  </tool>
+  <tool name="browser_click">
+    <description>Click an element on the page using a CSS selector. Use this to interact with buttons, links, form fields, and other clickable elements. The selector should uniquely identify the target element.</description>
+    <parameters>
+      <parameter name="selector" type="string" required="true">
+        <description>CSS selector for the element to click. Examples: '#submit-button', '.nav-link', 'button[type="submit"]', 'a:contains("Login")'. Pinpoint accuracy using IDs or data attributes is preferred.</description>
+      </parameter>
+    </parameters>
+  </tool>
+  <tool name="browser_type">
+    <description>Type text into an input field on the page. The field is identified by CSS selector. This replaces any existing content in the field. For filling forms, passwords, search boxes, etc.</description>
+    <parameters>
+      <parameter name="selector" type="string" required="true">
+        <description>CSS selector for the input element. Examples: '#username', 'input[name="password"]', '.search-box input'.</description>
+      </parameter>
+      <parameter name="text" type="string" required="true">
+        <description>The text to type into the field. This replaces the field's current content.</description>
+      </parameter>
+    </parameters>
+  </tool>
+  <tool name="browser_extract_links">
+    <description>Extract all hyperlinks from the current page. Returns an array of href URLs found in anchor tags. Useful for spidering, discovering hidden pages, and understanding the site structure.</description>
+  </tool>
+  <tool name="browser_extract_forms">
+    <description>Extract all HTML forms from the current page. Returns each form's action URL, method (GET/POST), and all input fields with their names, types, and placeholders. Essential for understanding login forms, search boxes, and submission endpoints.</description>
+  </tool>
+  <tool name="browser_execute_js">
+    <description>Execute arbitrary JavaScript in the browser context. The script runs in the context of the current page and has full access to the DOM, cookies, localStorage, and all page-defined variables. The return value of the script is returned as the result.</description>
+    <parameters>
+      <parameter name="script" type="string" required="true">
+        <description>JavaScript code to execute. Must be valid JavaScript. The last expression's value is returned. Use JSON.stringify() for complex objects. Examples: 'document.cookie', 'JSON.stringify(localStorage)', 'document.title'.</description>
+      </parameter>
+    </parameters>
+  </tool>
+  <tool name="browser_get_source">
+    <description>Get the full HTML source of the current page. Returns up to 30000 characters of HTML. Use this for analyzing page structure, finding hidden elements, inspecting meta tags, and parsing data embedded in the page.</description>
+  </tool>
+  <tool name="browser_new_tab">
+    <description>Open a new browser tab, optionally navigating to a URL. Useful for multi-page workflows where you need to keep the current page open while exploring another.</description>
+    <parameters>
+      <parameter name="url" type="string" required="false">
+        <description>Optional URL to navigate to in the new tab. If omitted, opens a blank page.</description>
+      </parameter>
+    </parameters>
+  </tool>
+  <tool name="browser_list_tabs">
+    <description>List all open browser tabs with their IDs, URLs, and whether they're currently active. Use this to keep track of multiple tabs during complex workflows.</description>
+  </tool>
+  <tool name="browser_switch_tab">
+    <description>Switch to a different browser tab by tab ID. All subsequent browser actions (click, type, screenshot, etc.) will operate on the switched-to tab.</description>
+    <parameters>
+      <parameter name="tab_id" type="string" required="true">
+        <description>The ID of the tab to switch to. Format: 'tab_1', 'tab_2', etc. Use browser_list_tabs to see available tabs.</description>
+      </parameter>
+    </parameters>
+  </tool>
+  <tool name="browser_close">
+    <description>Close the browser and release all resources (playwright process, Chrome instance, memory). Call this when browser-based workflows are complete. After closing, a new browser_navigate call will start fresh.</description>
+  </tool>
+</tools>

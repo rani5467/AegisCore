@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""
+HexStrike CyberAI CLI — Control the platform from the terminal.
+Usage:  cyberai <command> [options]
+
+Commands:
+  scan <target>       Run nmap scan on target
+  nikto <target>      Run nikto web scan
+  sqlmap <target>     Run sqlmap on target URL
+  enum4linux <target> Run enum4linux on target
+  gobuster <target>   Run gobuster directory scan
+  whatweb <target>    Run whatweb fingerprinting
+  chat <message>      Send a message to the AI agent
+  status              Check backend health
+  help                Show this help
+"""
+import sys
+import json
+import urllib.request
+import urllib.parse
+
+API = "http://localhost:8005/api/v1"
+
+def api_call(method, path, data=None):
+    url = f"{API}{path}"
+    headers = {"Content-Type": "application/json"}
+    body = json.dumps(data).encode() if data else None
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode())
+    except urllib.error.HTTPError as e:
+        err = e.read().decode()
+        print(f"HTTP {e.code}: {err}", file=sys.stderr)
+        sys.exit(1)
+    except urllib.error.URLError as e:
+        print(f"Connection failed: {e.reason}", file=sys.stderr)
+        print(f"Is the backend running at {API}?", file=sys.stderr)
+        sys.exit(1)
+
+def cmd_scan(args):
+    target = args[0] if args else input("Target: ")
+    scan_type = "quick"
+    if len(args) > 1:
+        scan_type = args[1]
+    result = api_call("POST", "/red/nmap", {"target": target, "scan_type": scan_type})
+    print(f"\n=== Scan Results for {target} ===")
+    ports = result.get("ports", [])
+    if ports:
+        print(f"\nOpen ports ({len(ports)} found):")
+        for p in ports:
+            print(f"  {p['port']}/{p['protocol']}  {p['state']}  {p['service']}  {p.get('version','')}")
+    else:
+        print("  No open ports found.")
+    print(json.dumps(result.get("vulnerabilities", []), indent=2))
+
+def cmd_nikto(args):
+    target = args[0] if args else input("Target URL: ")
+    if not target.startswith("http"):
+        target = f"http://{target}"
+    result = api_call("POST", "/red/nikto", {"target": target})
+    print(result.get("output", "")[:2000])
+
+def cmd_sqlmap(args):
+    target = args[0] if args else input("Target URL: ")
+    result = api_call("POST", "/red/sqlmap", {"target": target})
+    print(result.get("output", "")[:2000])
+
+def cmd_gobuster(args):
+    target = args[0] if args else input("Target: ")
+    result = api_call("POST", "/red/gobuster", {"target": target})
+    print(result.get("output", "")[:2000])
+
+def cmd_whatweb(args):
+    target = args[0] if args else input("Target: ")
+    result = api_call("POST", "/red/whatweb", {"target": target})
+    print(result.get("output", "")[:2000])
+
+def cmd_chat(args):
+    message = " ".join(args) if args else input("Message: ")
+    result = api_call("POST", "/ai/chat", {"message": message, "context": "soc"})
+    print(f"\n[{result.get('status', 'response')}]")
+    print(result.get("response", "No response"))
+
+def cmd_status(args):
+    result = api_call("GET", "/health")
+    print(f"Status: {result.get('status')}")
+    print(f"Version: {result.get('version')}")
+    print(f"Engine: {result.get('engine')}")
+
+COMMANDS = {
+    "scan": cmd_scan,
+    "nikto": cmd_nikto,
+    "sqlmap": cmd_sqlmap,
+    "gobuster": cmd_gobuster,
+    "whatweb": cmd_whatweb,
+    "chat": cmd_chat,
+    "status": cmd_status,
+}
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("help", "--help", "-h"):
+        print(__doc__)
+        sys.exit(0)
+
+    cmd = sys.argv[1]
+    if cmd not in COMMANDS:
+        print(f"Unknown command: {cmd}", file=sys.stderr)
+        print(f"Available: {', '.join(COMMANDS.keys())}", file=sys.stderr)
+        sys.exit(1)
+
+    COMMANDS[cmd](sys.argv[2:])
+
+if __name__ == "__main__":
+    main()

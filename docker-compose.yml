@@ -1,0 +1,81 @@
+version: "3.9"
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8005:8005"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql://cyberai:${POSTGRES_PASSWORD:-cyberai}@db:5432/cyberai
+      - SECRET_KEY=${SECRET_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles:
+      - production
+
+  frontend:
+    build:
+      context: ./cyberai-frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    profiles:
+      - production
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cyberai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cyberai}
+      POSTGRES_DB: ${POSTGRES_DB:-cyberai}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cyberai"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - production
+
+  dev-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "8005:8005"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=sqlite:///./cyberai.db
+    volumes:
+      - ./backend:/app
+      - ./cyberai.db:/app/cyberai.db
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8005 --reload
+    profiles:
+      - dev
+
+  dev-frontend:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - ./cyberai-frontend:/app
+    ports:
+      - "3000:3000"
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    profiles:
+      - dev
+
+volumes:
+  pgdata:

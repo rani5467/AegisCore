@@ -1,5 +1,8 @@
 import json
-from app.core.config import HEXSTRIKE_LOCAL_MODEL
+from app.core.config import HEXSTRIKE_LOCAL_MODEL, HEXSTRIKE_PRIMARY_MODEL
+
+def _pick_model():
+    return HEXSTRIKE_PRIMARY_MODEL
 
 COMPLIANCE_REPORT_PROMPT = """You are the Lead Cybersecurity Compliance Officer for an Algerian Enterprise.
 Your task is to transform raw technical evidence into a "C-Level Executive Summary Report" aligned with National Digital Sovereignty regulations.
@@ -36,7 +39,7 @@ async def generate_compliance_report(evidence: list[str], blocked_actions: list[
     prompt = COMPLIANCE_REPORT_PROMPT.format(evidence_text=evidence_text)
     
     response = await generate_ai_response(
-        model=HEXSTRIKE_LOCAL_MODEL,
+        model=_pick_model(),
         prompt=prompt,
         format_type="json"
     )

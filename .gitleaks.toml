@@ -1,0 +1,20 @@
+# gitleaks configuration — HexStrike CyberAI
+# Usage: gitleaks detect --source . --config .gitleaks.toml
+title = "HexStrike CyberAI gitleaks config"
+
+[extend]
+useDefault = true
+
+# Only the default rules; the repo must not contain ANY live credentials.
+# Historical leaks (pre-P2) are tracked in docs/P2_REMEDIATION_REPORT.md and
+# handled by rotation + owner-approved history scrub — never re-introduce them.
+[allowlist]
+description = "Allow truncated/redacted secret references used in documentation"
+regexes = [
+    '''sk-33ef…REDACTED''',
+    '''AIzaSyCq43…REDACTED''',
+    '''sk-or-v1-1691…REDACTED''',
+    '''sk-or-v1-08eb…REDACTED''',
+    '''sk-33ef…''',
+    '''AIzaSyCq43…''',
+]

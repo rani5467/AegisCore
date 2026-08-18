@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Seed the database with an initial admin user.
+Usage: python3 seed_admin.py <strong-password>
+
+A password argument is REQUIRED — the weak default is no longer allowed.
+"""
+import sys
+import os
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "backend"))
+
+from app.db.session import SessionLocal, engine, Base
+from app.db import models
+from app.core import security
+
+def main():
+    if len(sys.argv) < 2:
+        print("ERROR: a strong password argument is required: python3 seed_admin.py <password>", file=sys.stderr)
+        sys.exit(1)
+    password = sys.argv[1]
+    if len(password) < 12 or not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
+        print("ERROR: password must be >= 12 chars and contain letters and digits", file=sys.stderr)
+        sys.exit(1)
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    existing = db.query(models.User).filter(models.User.username == "admin").first()
+    if existing:
+        print(f"Admin user already exists (role: {existing.role})")
+    else:
+        admin = models.User(
+            username="admin",
+            hashed_password=security.hash_password(password),
+            role="admin",
+            plan="enterprise",
+            email="admin@cyberai.local",
+        )
+        db.add(admin)
+        db.commit()
+        print(f"Admin user created with password: {password}")
+    db.close()
+
+if __name__ == "__main__":
+    main()

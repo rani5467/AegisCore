@@ -1,0 +1,11 @@
+<tools>
+  <tool name="analyze_binary_headless">
+    <description>Perform deep binary analysis using headless Ghidra reverse engineering framework. Opens the binary, runs Ghidra's auto-analysis, and returns a comprehensive report including: all functions with entry points and body ranges, all discovered strings with addresses, memory segments with permissions, and imported/exported symbols. Use this for CTF reverse engineering challenges, malware analysis, and vulnerability research.</description>
+    <parameters>
+      <parameter name="binary_path" type="string" required="true">
+        <description>Absolute path to the binary file to analyze. The binary must exist on the Kali filesystem.</description>
+      </parameter>
+    </parameters>
+    <returns>A JSON object with: binary (filename), functions (array of {name, address, body_start, body_end}), strings (array of {address, value}), segments (array of {name, start, end, size, permissions}), imports (array of {name, address}), exports (array of {name, address}).</returns>
+  </tool>
+</tools>

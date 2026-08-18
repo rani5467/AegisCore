@@ -1,0 +1,53 @@
+{
+  "report_date": "2026-05-15T20:38:02.524221",
+  "total_sessions": 1,
+  "active_sessions": 1,
+  "compliance_issues": [
+    {
+      "session": "b9ea515f863e25ec",
+      "issue": "Vendor session without co-attendance"
+    }
+  ],
+  "sessions": [
+    {
+      "session_id": "b9ea515f863e25ec",
+      "user_id": "vendor_01",
+      "role": "vendor",
+      "source_ip": "203.0.113.50",
+      "target": "DCS-EWS-01",
+      "target_ip": "10.30.1.20",
+      "protocol": "RDP",
+      "purpose": "DCS firmware update CR-2026-0045",
+      "state": "active",
+      "mfa_verified": true,
+      "created_at": "2026-05-15T20:38:02.524062",
+      "max_duration": 120,
+      "approved_by": "ot_manager_01",
+      "started_at": "2026-05-15T20:38:02.524132",
+      "recording_path": "/recordings/b9ea515f863e25ec_20260515.mp4"
+    }
+  ],
+  "audit_log": [
+    {
+      "timestamp": "2026-05-15T20:38:02.524098",
+      "event": "REQUESTED",
+      "user": "vendor_01",
+      "target": "DCS-EWS-01",
+      "detail": "DCS firmware update CR-2026-0045"
+    },
+    {
+      "timestamp": "2026-05-15T20:38:02.524113",
+      "event": "APPROVED",
+      "user": "ot_manager_01",
+      "target": "DCS-EWS-01",
+      "detail": "Session b9ea515f863e25ec"
+    },
+    {
+      "timestamp": "2026-05-15T20:38:02.524189",
+      "event": "ACTIVATED",
+      "user": "vendor_01",
+      "target": "DCS-EWS-01",
+      "detail": "MFA=OK"
+    }
+  ]
+}

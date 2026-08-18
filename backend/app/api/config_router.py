@@ -1,12 +1,17 @@
 import os
 import re
+import asyncio
+import logging
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from app.api.auth import get_current_user
 from app.core import config
+from app.core.deps import require_user, require_admin
 
-router = APIRouter(prefix="/api/config", tags=["config"])
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/config", tags=["config"], dependencies=[Depends(require_user)])
 
 class ConfigUpdate(BaseModel):
     claudeKey: Optional[str] = None
@@ -19,11 +24,50 @@ class ConfigUpdate(BaseModel):
     model: Optional[str] = None
     hexstrikeMode: Optional[str] = None
     hexstrikeApiKey: Optional[str] = None
+    hexstrikeUnrestricted: Optional[bool] = None
     ollamaCloudKey: Optional[str] = None
     ollamaModel: Optional[str] = None
+    grokKey: Optional[str] = None
+    grokModel: Optional[str] = None
+    mcpEnabled: Optional[bool] = None
+    hexstrikePrimaryModel: Optional[str] = None
+
+@router.get("/models")
+async def list_models():
+    """Fetch available models from OpenRouter."""
+    api_key = config.HEXSTRIKE_CLOUD_API_KEY or os.environ.get("HEXSTRIKE_CLOUD_API_KEY") or ""
+    if not api_key:
+        return {"models": [], "error": "OpenRouter API key not configured"}
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.get(
+                "https://openrouter.ai/api/v1/models",
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+            data = resp.json()
+            models = data.get("data", [])
+            # Sort: free models first, then by name
+            result = []
+            for m in models:
+                mid = m.get("id", "")
+                # Prepend openrouter/ for LiteLLM compatibility (unless already prefixed)
+                litellm_id = f"openrouter/{mid}" if not mid.startswith("openrouter/") else mid
+                result.append({
+                    "id": litellm_id,
+                    "original_id": mid,
+                    "name": m.get("name", mid),
+                    "free": mid.endswith(":free"),
+                    "pricing": m.get("pricing", {}),
+                    "context_length": m.get("context_length", 0),
+                })
+            result.sort(key=lambda x: (0 if x["free"] else 1, x["id"]))
+            return {"models": result}
+    except Exception as e:
+        return {"models": [], "error": str(e)}
 
 @router.post("/update")
-async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
+async def update_config(req: ConfigUpdate, user=Depends(require_admin)):
     """
     Update API keys in memory for the current session and persist HexStrike config.
     """
@@ -59,20 +103,72 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
     if req.ollamaModel is not None:
         config.HEXSTRIKE_LOCAL_MODEL = req.ollamaModel
         env_updated_flag = True
+    if req.grokKey is not None:
+        config.XAI_API_KEY = req.grokKey
+        os.environ["XAI_API_KEY"] = req.grokKey
+        env_updated_flag = True
+    if req.grokModel is not None:
+        os.environ["GROK_MODEL_NAME"] = req.grokModel
+        env_updated_flag = True
     
     if req.hexstrikeMode is not None:
         config.HEXSTRIKE_AI_MODE = req.hexstrikeMode
         env_updated_flag = True
+
+        # Auto-set primary model based on mode
+        mode = req.hexstrikeMode
+        if mode == 'gemini':
+            model_val = req.geminiModel or config.GEMINI_MODEL_NAME
+            config.HEXSTRIKE_PRIMARY_MODEL = f"gemini/{model_val}"
+        elif mode == 'deepseek':
+            config.HEXSTRIKE_PRIMARY_MODEL = "deepseek/deepseek-chat"
+        elif mode == 'claude':
+            model_val = req.geminiModel or config.HEXSTRIKE_PRIMARY_MODEL
+            if not model_val.startswith("anthropic/"):
+                config.HEXSTRIKE_PRIMARY_MODEL = f"anthropic/{model_val}"
+        elif mode == 'grok':
+            model_val = req.grokModel or config.HEXSTRIKE_PRIMARY_MODEL
+            if not model_val.startswith("xai/"):
+                config.HEXSTRIKE_PRIMARY_MODEL = f"xai/{model_val}"
+        elif mode == 'local':
+            model_val = req.geminiModel or config.HEXSTRIKE_LOCAL_MODEL
+            if not model_val.startswith("ollama/"):
+                config.HEXSTRIKE_PRIMARY_MODEL = f"ollama/{model_val}"
+        else:
+            config.HEXSTRIKE_PRIMARY_MODEL = req.geminiModel or config.HEXSTRIKE_PRIMARY_MODEL
+        logger.info("Mode set to '%s' — primary model: %s", mode, config.HEXSTRIKE_PRIMARY_MODEL)
         
         # Local "Sleep" Mode: Unload local models to free up 8GB RAM when switching to cloud
         if req.hexstrikeMode == "cloud":
             try:
-                os.system(f"ollama stop {config.HEXSTRIKE_LOCAL_MODEL} &")
+                model_name = config.HEXSTRIKE_LOCAL_MODEL
+                allowed_prefixes = ("ollama/", "gemini/", "openrouter/", "deepseek/", "anthropic/", "xai/")
+                if not model_name or not model_name.startswith(allowed_prefixes):
+                    logger.warning("Refusing to stop non-Ollama model: %s", model_name)
+                else:
+                    proc = await asyncio.create_subprocess_exec("ollama", "stop", model_name)
+                    await proc.wait()
             except Exception as e:
-                print(f"[!] Failed to stop local Ollama model: {e}")
+                logger.error("Failed to stop local Ollama model: %s", e)
+    
+    if req.hexstrikeUnrestricted is not None:
+        if user.role != "admin":
+            raise HTTPException(status_code=403, detail="Only admin users can toggle unrestricted mode")
+        config.HEXSTRIKE_UNRESTRICTED_MODE = req.hexstrikeUnrestricted
+        logger.warning("Unrestricted mode set to %s by %s", "ENABLED" if req.hexstrikeUnrestricted else "DISABLED", user.username)
+        
+    if req.mcpEnabled is not None:
+        config.MCP_BRIDGE_ENABLED = req.mcpEnabled
+        os.environ["MCP_BRIDGE_ENABLED"] = str(req.mcpEnabled).lower()
+        env_updated_flag = True
+        logger.info("MCP Bridge %s", "ENABLED" if req.mcpEnabled else "DISABLED")
         
     if req.hexstrikeApiKey is not None:
         config.HEXSTRIKE_CLOUD_API_KEY = req.hexstrikeApiKey
+        env_updated_flag = True
+    
+    if req.hexstrikePrimaryModel is not None:
+        config.HEXSTRIKE_PRIMARY_MODEL = req.hexstrikePrimaryModel
         env_updated_flag = True
     
     if req.ollamaCloudKey is not None:
@@ -99,20 +195,10 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
                 env_content = set_env_var(env_content, 'DEEPSEEK_API_KEY', req.deepseekKey)
             if req.geminiModel is not None:
                 env_content = set_env_var(env_content, 'GEMINI_MODEL_NAME', req.geminiModel)
-                
-                # Determine the primary model string based on the selected mode
-                mode = req.hexstrikeMode or config.HEXSTRIKE_AI_MODE
-                primary_model = req.geminiModel
-                
-                if mode == 'gemini':
-                    primary_model = f"gemini/{req.geminiModel}"
-                elif mode == 'deepseek':
-                    primary_model = "deepseek/deepseek-chat"
-                elif mode == 'local' and not req.geminiModel.startswith('ollama/'):
-                    primary_model = f"ollama/{req.geminiModel}"
-                
-                env_content = set_env_var(env_content, 'HEXSTRIKE_PRIMARY_MODEL', primary_model)
-                config.HEXSTRIKE_PRIMARY_MODEL = primary_model
+
+            # Persist primary model — already set by mode handler above
+            if req.hexstrikeMode is not None or req.geminiModel is not None or req.hexstrikePrimaryModel is not None:
+                env_content = set_env_var(env_content, 'HEXSTRIKE_PRIMARY_MODEL', config.HEXSTRIKE_PRIMARY_MODEL)
 
             if req.hexstrikeMode is not None:
                 env_content = set_env_var(env_content, 'HEXSTRIKE_AI_MODE', req.hexstrikeMode)
@@ -123,23 +209,20 @@ async def update_config(req: ConfigUpdate, user=Depends(get_current_user)):
                 env_content = set_env_var(env_content, 'OLLAMA_CLOUD_API_KEY', req.ollamaCloudKey)
             if req.ollamaModel is not None:
                 env_content = set_env_var(env_content, 'HEXSTRIKE_LOCAL_MODEL', req.ollamaModel)
+            if req.grokKey is not None:
+                env_content = set_env_var(env_content, 'XAI_API_KEY', req.grokKey)
+            if req.grokModel is not None:
+                env_content = set_env_var(env_content, 'GROK_MODEL_NAME', req.grokModel)
+            if req.mcpEnabled is not None:
+                env_content = set_env_var(env_content, 'MCP_BRIDGE_ENABLED', str(req.mcpEnabled).lower())
                 
             config.ENV_FILE.write_text(env_content)
         except Exception as e:
-            print(f"[!] Config persistence failure: {e}")
+            logger.error("Config persistence failure: %s", e)
         
     return {
         "status": "success", 
         "message": "Configuration updated in backend memory",
-        "keys_configured": {
-            "claude": bool(config.CLAUDE_API_KEY),
-            "deepseek": bool(config.DEEPSEEK_API_KEY),
-            "gemini": bool(config.GEMINI_API_KEY),
-            "virustotal": bool(config.VIRUSTOTAL_API_KEY)
-        },
         "gemini_model": config.GEMINI_MODEL_NAME,
-        "redis_config": {
-            "host": config.REDIS_HOST,
-            "port": config.REDIS_PORT
-        }
+        "mcp_enabled": config.MCP_BRIDGE_ENABLED
     }

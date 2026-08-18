@@ -34,7 +34,11 @@ TOOL_EFFECTIVENESS = {
     },
     TargetType.NETWORK_HOST.value: {
         "nmap": 0.95, "masscan": 0.92, "rustscan": 0.9, "autorecon": 0.95,
-        "enum4linux-ng": 0.88, "smbmap": 0.85, "responder": 0.88, "hydra": 0.8
+        "enum4linux-ng": 0.88, "smbmap": 0.85, "responder": 0.88, "hydra": 0.8,
+        "backend/app/skills/router-vulnerability-auditing/scripts/router_recon.py": 0.95, 
+        "backend/app/skills/router-vulnerability-auditing/scripts/web_audit.py": 0.9, 
+        "backend/app/skills/router-vulnerability-auditing/scripts/exploit_matcher.py": 0.92, 
+        "backend/app/skills/router-vulnerability-auditing/scripts/protocol_fuzzer.py": 0.85
     },
     TargetType.API_ENDPOINT.value: {
         "nuclei": 0.9, "ffuf": 0.85, "arjun": 0.95, "paramspider": 0.88, "httpx": 0.9, "x8": 0.92
@@ -61,6 +65,12 @@ ATTACK_PATTERNS = {
         {"tool": "nuclei", "priority": 1, "params": {"severity": "critical,high,medium", "update": True}},
         {"tool": "nikto", "priority": 2, "params": {"comprehensive": True}},
         {"tool": "sqlmap", "priority": 3, "params": {"crawl": 2, "batch": True}}
+    ],
+    "router_audit": [
+        {"tool": "backend/app/skills/router-vulnerability-auditing/scripts/router_recon.py", "priority": 1, "params": {}},
+        {"tool": "backend/app/skills/router-vulnerability-auditing/scripts/web_audit.py", "priority": 2, "params": {}},
+        {"tool": "backend/app/skills/router-vulnerability-auditing/scripts/exploit_matcher.py", "priority": 3, "params": {}},
+        {"tool": "backend/app/skills/router-vulnerability-auditing/scripts/protocol_fuzzer.py", "priority": 4, "params": {}}
     ]
 }
 
@@ -76,3 +86,90 @@ TECHNOLOGY_SIGNATURES = {
         TechnologyStack.REACT.value: ["React", "react", "__REACT_DEVTOOLS"]
     }
 }
+
+_STRATEGY_MAP: dict[str, str] = {
+    "web_application": "Recon → Tech detection → Directory enum → Vuln scan → Exploit",
+    "network_host": "Port scan → Service enum → OS detect → Credential attack → Privesc",
+    "api_endpoint": "Discovery → Schema analysis → Auth testing → Fuzzing → Exploit",
+    "binary_file": "Identify → Extract strings → Decompile → Analyze → Exploit",
+    "cloud_service": "Provider detect → Service enum → IAM analysis → Storage audit → Privesc",
+    "mobile_app": "Static analysis → Dynamic analysis → API intercept → Storage inspection",
+    "unknown": "Recon → Enumeration → Discovery → Exploitation → Reporting",
+}
+
+_ATTACK_CHAINS: dict[str, list[dict]] = {
+    "web_application": [
+        {"phase": "Reconnaissance", "tools": ["nmap", "whatweb", "curl"], "description": "Identify open ports, web server tech, and response headers"},
+        {"phase": "Content Discovery", "tools": ["gobuster", "ffuf"], "description": "Directory and file brute-forcing to find hidden endpoints"},
+        {"phase": "Vulnerability Scanning", "tools": ["nuclei", "nikto"], "description": "Automated vulnerability detection for known CVEs"},
+        {"phase": "Deep Exploitation", "tools": ["sqlmap", "metasploit", "python3"], "description": "Targeted exploitation of identified vulnerabilities"},
+        {"phase": "Post-Exploitation", "tools": ["python3", "curl"], "description": "Data extraction, persistence, and lateral movement"},
+    ],
+    "network_host": [
+        {"phase": "Reconnaissance", "tools": ["nmap"], "description": "Port scan, OS detection, service version enumeration"},
+        {"phase": "Credential Attack", "tools": ["hydra", "sshpass"], "description": "Brute-force SSH, FTP, or other services"},
+        {"phase": "Privilege Escalation", "tools": ["python3", "searchsploit"], "description": "Kernel exploit, sudo abuse, SUID enumeration"},
+        {"phase": "Persistence", "tools": ["python3", "sshpass"], "description": "Backdoor installation, key injection, cron job"},
+    ],
+    "binary_file": [
+        {"phase": "Identification", "tools": ["file", "strings"], "description": "File type identification, string extraction"},
+        {"phase": "Static Analysis", "tools": ["objdump", "ghidra", "radare2"], "description": "Disassembly, decompilation, control flow analysis"},
+        {"phase": "Dynamic Analysis", "tools": ["gdb", "python3"], "description": "Runtime analysis, debug, fuzzing"},
+        {"phase": "Exploitation", "tools": ["python3"], "description": "Exploit development, payload generation"},
+    ],
+    "api_endpoint": [
+        {"phase": "Discovery", "tools": ["curl", "nmap"], "description": "Endpoint discovery, method enumeration"},
+        {"phase": "Schema Analysis", "tools": ["curl", "python3"], "description": "Parameter analysis, response structure, auth detection"},
+        {"phase": "Auth Testing", "tools": ["curl", "python3"], "description": "JWT analysis, token manipulation, OAuth testing"},
+        {"phase": "Fuzzing", "tools": ["ffuf", "python3"], "description": "Parameter fuzzing, injection testing"},
+    ],
+}
+
+
+def get_tactical_recommendations(goal: str, target: str = "") -> dict[str, Any]:
+    goal_lower = (goal + " " + target).lower()
+    scores: dict[str, int] = {}
+    type_patterns = {
+        "web_application": ["web", "http", "https", "apache", "nginx", "wordpress", "php", "html"],
+        "network_host": ["ssh", "smb", "rdp", "linux", "windows", "host", "server", "nfs"],
+        "api_endpoint": ["api", "rest", "graphql", "endpoint", "swagger"],
+        "binary_file": ["binary", "elf", "pe", "exe", "dll", "reverse", "exploit", "overflow", "shellcode"],
+        "cloud_service": ["aws", "azure", "gcp", "cloud", "s3", "lambda"],
+        "mobile_app": ["android", "ios", "apk", "ipa", "mobile"],
+    }
+    for ttype, patterns in type_patterns.items():
+        score = sum(1 for p in patterns if p in goal_lower)
+        if score > 0:
+            scores[ttype] = score
+    if not scores:
+        detected = "unknown"
+    else:
+        detected = max(scores, key=scores.get)
+
+    tool_map = TOOL_EFFECTIVENESS.get(detected, {})
+    tools = sorted(tool_map, key=tool_map.get, reverse=True)[:8]
+    strategy = _STRATEGY_MAP.get(detected, _STRATEGY_MAP["unknown"])
+    chain = _ATTACK_CHAINS.get(detected, _ATTACK_CHAINS.get("network_host", []))
+    return {
+        "target_type": detected,
+        "tools": tools,
+        "strategy": strategy,
+        "attack_chain": chain,
+    }
+
+
+def score_complexity(goal: str) -> int:
+    goal_lower = goal.lower()
+    score = 30
+    indicators = [
+        (["exploit", "buffer overflow", "rce", "code execution", "shell"], 30),
+        (["reverse", "engineering", "obfuscated", "packed", "crypto", "encryption"], 25),
+        (["pivot", "lateral", "multi-hop", "tunnel", "proxy"], 20),
+        (["custom", "unknown", "zero-day", "novel", "complex"], 20),
+        (["web", "api", "sqli", "xss", "ssrf"], 10),
+        (["privesc", "privilege escalation", "root", "admin"], 15),
+    ]
+    for keywords, add in indicators:
+        if any(kw in goal_lower for kw in keywords):
+            score += add
+    return min(score, 100)

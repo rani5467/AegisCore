@@ -1,106 +1,134 @@
-"""
-HexStrike Skills Loader
-Reads Strix-ported skill markdown files and injects relevant knowledge
-into the AI prompt based on keywords found in the user's message.
-"""
 import os
-from pathlib import Path
-from typing import Optional
+import yaml
+import re
+import shutil
+import logging
+from typing import List, Dict, Optional
+from app.core import config
 
-SKILLS_DIR = Path(__file__).parent / "skills"
+logger = logging.getLogger("nexus.skills")
 
-# Keyword → skill file mapping
-SKILL_MAP: dict[str, list[str]] = {
-    # Tooling
-    "nmap":         ["tooling/nmap.md"],
-    "nuclei":       ["tooling/nuclei.md"],
-    "sqlmap":       ["tooling/sqlmap.md"],
-    "ffuf":         ["tooling/ffuf.md"],
-    "httpx":        ["tooling/httpx.md"],
-    "katana":       ["tooling/katana.md"],
-    "subfinder":    ["tooling/subfinder.md"],
-    "naabu":        ["tooling/naabu.md"],
-    "semgrep":      ["tooling/semgrep.md"],
+class SkillMetadata:
+    def __init__(self, name: str, description: str, domain: str, subdomain: str, tags: List[str], path: str):
+        self.name = name
+        self.description = description
+        self.domain = domain
+        self.subdomain = subdomain
+        self.tags = tags
+        self.path = path
 
-    # Vulnerabilities
-    "xss":              ["vulnerabilities/xss.md"],
-    "sql injection":    ["vulnerabilities/sql_injection.md"],
-    "sqli":             ["vulnerabilities/sql_injection.md"],
-    "ssrf":             ["vulnerabilities/ssrf.md"],
-    "rce":              ["vulnerabilities/rce.md"],
-    "idor":             ["vulnerabilities/idor.md"],
-    "csrf":             ["vulnerabilities/csrf.md"],
-    "lfi":              ["vulnerabilities/path_traversal_lfi_rfi.md"],
-    "path traversal":   ["vulnerabilities/path_traversal_lfi_rfi.md"],
-    "xxe":              ["vulnerabilities/xxe.md"],
-    "jwt":              ["vulnerabilities/authentication_jwt.md"],
-    "authentication":   ["vulnerabilities/authentication_jwt.md"],
-    "upload":           ["vulnerabilities/insecure_file_uploads.md"],
-    "file upload":      ["vulnerabilities/insecure_file_uploads.md"],
-    "mass assignment":  ["vulnerabilities/mass_assignment.md"],
-    "race condition":   ["vulnerabilities/race_conditions.md"],
-    "redirect":         ["vulnerabilities/open_redirect.md"],
-    "subdomain":        ["vulnerabilities/subdomain_takeover.md"],
-    "business logic":   ["vulnerabilities/business_logic.md"],
-    "information disclosure": ["vulnerabilities/information_disclosure.md"],
-    "authorization":    ["vulnerabilities/broken_function_level_authorization.md"],
+class SkillsLoader:
+    def __init__(self, skills_dir: str = os.path.join(os.path.dirname(__file__), "../skills")):
+        self.skills_dir = skills_dir
+        self.skills: Dict[str, SkillMetadata] = {}
+        self.verify_environment_dependencies()
+        self.load_skills()
 
-    # Scan modes
-    "quick scan":   ["scan_modes/quick.md"],
-    "deep scan":    ["scan_modes/deep.md"],
-    "standard scan":["scan_modes/standard.md"],
+    def verify_environment_dependencies(self):
+        """Pre-flight check for required system binaries."""
+        if not shutil.which("searchsploit"):
+            logger.warning(
+                "[WARN] 'searchsploit' binary not detected in system PATH. "
+                "The exploit_matcher module will operate in degraded fallback mode."
+            )
+        else:
+            logger.info("[INFO] Operational dependency check passed: 'searchsploit' detected.")
 
-    # Frameworks
-    "fastapi":  ["frameworks/fastapi.md"],
-    "nestjs":   ["frameworks/nestjs.md"],
-    "nextjs":   ["frameworks/nextjs.md"],
-    "graphql":  ["protocols/graphql.md"],
+    def load_skills(self):
+        """Scans the skills directory and parses SKILL.md files."""
+        if not os.path.exists(self.skills_dir):
+            os.makedirs(self.skills_dir, exist_ok=True)
+            return
 
-    # Technologies
-    "firebase":     ["technologies/firebase_firestore.md"],
-    "supabase":     ["technologies/supabase.md"],
-}
+        for root, dirs, files in os.walk(self.skills_dir):
+            if "SKILL.md" in files:
+                skill_path = os.path.join(root, "SKILL.md")
+                metadata = self._parse_skill_file(skill_path)
+                if metadata:
+                    self.skills[metadata.name] = metadata
 
+    def _parse_skill_file(self, file_path: str) -> Optional[SkillMetadata]:
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                content = f.read()
+                
+            # Extract YAML frontmatter
+            match = re.match(r'^---\s*\n(.*?)\n---\s*\n', content, re.DOTALL)
+            if not match:
+                return None
+            
+            data = yaml.safe_load(match.group(1))
+            return SkillMetadata(
+                name=data.get('name', os.path.basename(os.path.dirname(file_path))),
+                description=data.get('description', ''),
+                domain=data.get('domain', 'unknown'),
+                subdomain=data.get('subdomain', 'unknown'),
+                tags=data.get('tags', []),
+                path=os.path.dirname(file_path)
+            )
+        except Exception as e:
+            logger.error(f"Error parsing skill {file_path}: {e}")
+            return None
 
-def load_skill_content(skill_file: str) -> str:
-    """Load a single skill file's content."""
-    path = SKILLS_DIR / skill_file
-    if path.exists():
-        return path.read_text(encoding="utf-8")
-    return ""
+    def extract_playbook_section(self, skill_name: str, section_title: str) -> str:
+        """
+        Dynamically extracts a specific markdown section from a playbook SKILL.md.
+        Example section_title: "## Workflow" or "## Verification"
+        """
+        skill = self.skills.get(skill_name)
+        if not skill:
+            return f"Error: Playbook for {skill_name} not found."
+        
+        skill_path = os.path.join(skill.path, "SKILL.md")
+        if not os.path.exists(skill_path):
+            return f"Error: SKILL.md for {skill_name} missing at {skill_path}."
 
+        content = []
+        capture = False
+        
+        # Normalize section title for comparison (ensure it starts with ## if not provided)
+        search_title = section_title if section_title.startswith("#") else f"## {section_title}"
 
-def get_relevant_skills(message: str, max_skills: int = 3) -> Optional[str]:
-    """
-    Scan the user's message for known keywords and return
-    a combined block of relevant skill documentation.
-    Up to max_skills files are loaded to avoid prompt bloat.
-    """
-    msg_lower = message.lower()
-    matched_files: list[str] = []
+        with open(skill_path, "r", encoding="utf-8") as f:
+            for line in f:
+                stripped_line = line.strip().lower()
+                
+                # If we find a new section heading while capturing, we stop
+                if line.startswith("## ") and capture:
+                    if stripped_line != search_title.lower():
+                        break
+                
+                # Start capturing when we match our target section header
+                if stripped_line == search_title.lower():
+                    capture = True
+                    continue
+                
+                if capture:
+                    content.append(line)
 
-    for keyword, files in SKILL_MAP.items():
-        if keyword in msg_lower:
-            for f in files:
-                if f not in matched_files:
-                    matched_files.append(f)
-        if len(matched_files) >= max_skills:
-            break
+        return "".join(content).strip() if content else f"Section {section_title} empty or missing."
 
-    if not matched_files:
-        return None
+    def search_skills(self, query: str) -> List[SkillMetadata]:
+        """Search skills by name, description, or tags."""
+        results = []
+        query = query.lower()
+        for skill in self.skills.values():
+            if (query in skill.name.lower() or 
+                query in skill.description.lower() or 
+                any(query in str(tag).lower() for tag in skill.tags)):
+                results.append(skill)
+        return results
 
-    sections = []
-    for skill_file in matched_files:
-        content = load_skill_content(skill_file)
-        if content:
-            sections.append(f"### Skill Reference: {skill_file}\n{content}")
+    def get_skill_summaries(self, query: str) -> str:
+        """Returns a string summary of relevant skills for the prompt."""
+        relevant = self.search_skills(query)
+        if not relevant:
+            return "No specific skills found for this query."
+        
+        summary = "Available Specialized Skills:\n"
+        for s in relevant[:10]: # Limit to top 10
+            summary += f"- [{s.name}] ({s.domain}/{s.subdomain}): {s.description[:200]}...\n"
+        return summary
 
-    if not sections:
-        return None
-
-    return (
-        "\n\n---\n## 📚 Integrated Skill Knowledge Base\n"
-        + "\n\n".join(sections)
-        + "\n---\n"
-    )
+# Singleton instance
+skills_loader = SkillsLoader()

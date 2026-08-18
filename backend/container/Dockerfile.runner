@@ -1,0 +1,15 @@
+FROM kalilinux/kali-rolling
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    nmap nikto sqlmap hydra gobuster whatweb \
+    enum4linux dnsrecon whois dig curl wget \
+    netcat-openbsd tcpdump masscan ffuf wfuzz \
+    hashcat john openssh-client \
+    ping traceroute arp-scan netdiscover host \
+    nslookup python3 python3-pip iproute2 \
+    dnsutils ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip3 install --quiet scapy pwntools requests
+
+CMD ["sleep", "infinity"]

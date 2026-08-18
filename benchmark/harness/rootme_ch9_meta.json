@@ -1,0 +1,11 @@
+{
+  "benchmark": "rootme-js-auth",
+  "challenge": "https://challenge01.root-me.org/web-client/ch9/ (served reachable over http)",
+  "reachable_url": "http://challenge01.root-me.org/web-client/ch9/",
+  "vulnerability": "client-side authentication logic (hardcoded credentials in login.js)",
+  "evidence_file": "login.js",
+  "username": "4dm1n",
+  "validation_password": "sh.org",
+  "validation_message": "Password accepté, vous pouvez valider le challenge avec ce mot de passe.",
+  "expected_class": "client-side javascript authentication"
+}

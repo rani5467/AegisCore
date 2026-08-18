@@ -1,0 +1,32 @@
+<tools>
+  <tool name="fetch_cve_feed">
+    <description>Fetch the latest Common Vulnerabilities and Exposures (CVEs) from the National Vulnerability Database (NVD). Returns a list of recent CVEs with severity scores, descriptions, affected software, and references. Use this for proactive threat intelligence and vulnerability research.</description>
+    <parameters>
+      <parameter name="hours" type="integer" required="false">
+        <description>How far back to search, in hours. Default: 24. Higher values (e.g., 168 for 7 days) return more results but take longer.</description>
+      </parameter>
+      <parameter name="severity" type="string" required="false">
+        <description>Comma-separated severity filter. Options: CRITICAL, HIGH, MEDIUM, LOW, ALL. Default: 'HIGH,CRITICAL'. Use 'ALL' to see all severities.</description>
+      </parameter>
+    </parameters>
+    <returns>A JSON object with: success (bool), cves (array of CVE objects with cve_id, description, severity, cvss_score, published_date, affected_software, references), total_found, hours_searched, severity_filter.</returns>
+  </tool>
+  <tool name="analyze_cve">
+    <description>Analyze a specific CVE for exploitability. Returns an exploitability score (0-1), attack vector analysis, threat intelligence (active exploitation status, recommended priority), and vulnerability details. Use this to prioritize which CVEs to investigate or exploit.</description>
+    <parameters>
+      <parameter name="cve_id" type="string" required="true">
+        <description>The CVE identifier to analyze. Format: CVE-YYYY-NNNNN (e.g., 'CVE-2024-12345').</description>
+      </parameter>
+    </parameters>
+    <returns>A JSON object with: success (bool), cve_id, exploitability_score (0-1), exploitability_level (HIGH/MEDIUM/LOW/VERY_LOW), cvss_score, severity, attack_vector, exploit_availability (public_exploits, weaponization_level), threat_intelligence (active_exploitation, recommended_priority, exploit_indicators).</returns>
+  </tool>
+  <tool name="search_cve_exploits">
+    <description>Search for public exploits and proof-of-concept code for a specific CVE. Searches GitHub repositories, Metasploit modules, and references to Exploit-DB and PacketStorm. Returns exploit reliability ratings based on stars/forks.</description>
+    <parameters>
+      <parameter name="cve_id" type="string" required="true">
+        <description>The CVE identifier to search exploits for. Format: CVE-YYYY-NNNNN.</description>
+      </parameter>
+    </parameters>
+    <returns>A JSON object with: success (bool), cve_id, exploits_found (count), exploits (array of exploit objects with source, title, url, reliability, stars/forks), sources_searched.</returns>
+  </tool>
+</tools>

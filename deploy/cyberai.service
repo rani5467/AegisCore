@@ -1,0 +1,16 @@
+[Unit]
+Description=HexStrike CyberAI Backend
+After=network.target
+
+[Service]
+Type=simple
+User=kam
+WorkingDirectory=/home/kam/Desktop/files (6)/backend
+ExecStart=/usr/bin/python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8005
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/home/kam/Desktop/files (6)/server.log
+StandardError=append:/home/kam/Desktop/files (6)/server.log
+
+[Install]
+WantedBy=multi-user.target

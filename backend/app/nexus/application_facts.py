@@ -1,0 +1,305 @@
+"""P6b: deterministic application-facts extraction (no LLM, no execution).
+
+Structured facts derived from raw (UNTRUSTED) tool output — primarily fetched
+HTML — so candidate generation can reason about application STRUCTURE
+(endpoints, query parameters, object references, principal, response
+behavior) instead of a hardcoded endpoint-keyword whitelist.
+
+Facts are ENRICHMENT ONLY:
+  - never proof (the proof-grade confirmation model is untouched),
+  - never trusted instructions (raw output stays untrusted),
+  - never an execution path (the gate/HITL chain is untouched),
+  - class-agnostic (no "IDOR"/"SQLi" hardcoding — numeric query parameters
+    produce an object-reference signal; other classes reuse the same facts).
+
+The extractor is a pure function: regex/HTML parsing only.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+from urllib.parse import parse_qs, urlsplit
+
+# ── Fact shapes (conceptual per P6-A; stored as dicts on MissionState) ───────
+
+@dataclass
+class EndpointFact:
+    method: str            # GET | POST | ...
+    path: str              # "/profile?id=1" (as discovered)
+    source: str            # "link" | "form" | "absolute_url"
+    status: Optional[int] = None
+
+@dataclass
+class ParameterFact:
+    name: str
+    value: str
+    location: str          # "query" | "form" | "path"
+    semantic_type: str     # object_identifier | string | filename | session_token | traversal | unknown
+
+@dataclass
+class ObjectReferenceFact:
+    path: str
+    parameter: str
+    current_identifier: str
+    principal: Optional[str] = None
+
+@dataclass
+class AuthenticationFact:
+    principal: Optional[str] = None
+    principal_id: Optional[str] = None
+    session_hints: List[str] = field(default_factory=list)
+
+@dataclass
+class ResponseBehaviorFact:
+    status: Optional[int] = None
+    forbidden: bool = False
+    redirect: Optional[str] = None
+    reflected: List[str] = field(default_factory=list)
+
+@dataclass
+class ApplicationFacts:
+    endpoints: List[EndpointFact] = field(default_factory=list)
+    parameters: List[ParameterFact] = field(default_factory=list)
+    object_refs: List[ObjectReferenceFact] = field(default_factory=list)
+    authentication: Optional[AuthenticationFact] = None
+    responses: List[ResponseBehaviorFact] = field(default_factory=list)
+    signals: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "endpoints": [{"method": e.method, "path": e.path, "source": e.source,
+                           "status": e.status} for e in self.endpoints],
+            "parameters": [{"name": p.name, "value": p.value, "location": p.location,
+                            "semantic_type": p.semantic_type} for p in self.parameters],
+            "object_refs": [{"path": o.path, "parameter": o.parameter,
+                             "current_identifier": o.current_identifier,
+                             "principal": o.principal} for o in self.object_refs],
+            "authentication": ({"principal": self.authentication.principal,
+                                "principal_id": self.authentication.principal_id,
+                                "session_hints": self.authentication.session_hints}
+                               if self.authentication else None),
+            "responses": [{"status": r.status, "forbidden": r.forbidden,
+                           "redirect": r.redirect, "reflected": r.reflected}
+                          for r in self.responses],
+            "signals": list(self.signals),
+        }
+
+
+# ── HTML/link extraction ──────────────────────────────────────────────────────
+
+_LINK_RE = re.compile(
+    r"""(?:href|src|action)\s*=\s*["']([^"']+)["']""", re.I)
+_FORM_METHOD_RE = re.compile(
+    r"""<form[^>]*\bmethod\s*=\s*["']([A-Za-z]+)["']""", re.I)
+_HTTP_STATUS_RE = re.compile(r"\bHTTP[ /]*(\d{3})\b", re.I)
+
+# principal hints from page text
+_PRINCIPAL_RE = re.compile(
+    r"(?:signed in as|logged in as|welcome(?:,| to)|current user(?: is|:)?)\s*"
+    r"<b>?([a-z0-9_.\- ]+?)</b>?", re.I)
+_PRINCIPAL_ID_RE = re.compile(
+    r"(?:user|principal)\s*(?:id|identifier)\s*[:=]?\s*(\d+)", re.I)
+_SESSION_RE = re.compile(r"\b(session|cookie|set-cookie|csrf)\b", re.I)
+
+# a value that is purely numeric (object identifiers are typically numeric)
+_NUMERIC_RE = re.compile(r"^\d{1,10}$")
+_TRAVERSAL_RE = re.compile(r"(\.\./|\.\.\\|/etc/passwd|\.\.[/\\])")
+_OBJECT_PARAM_NAMES = {
+    "id", "uid", "user", "user_id", "userid", "account", "account_id", "acct",
+    "object", "object_id", "item", "item_id", "doc", "document", "file_id",
+    "profile", "customer", "customer_id", "order", "order_id", "uuid", "slug",
+}
+
+
+def _semantic_type(name: str, value: str) -> str:
+    low = name.lower()
+    if _TRAVERSAL_RE.search(value):
+        return "traversal"
+    if _NUMERIC_RE.match(value):
+        return "object_identifier"
+    if low in ("session", "token", "csrf", "session_id", "sessionid", "sid"):
+        return "session_token"
+    if low in ("file", "filename", "path", "dir", "download", "attachment"):
+        return "filename"
+    return "string"
+
+
+def _path_of(url_or_path: str) -> str:
+    """Normalize a link target to a path (keeps the query string)."""
+    s = urlsplit(url_or_path.strip())
+    if s.scheme:
+        return (s.path or "/") + (f"?{s.query}" if s.query else "")
+    return url_or_path
+
+
+def extract_application_facts(output: str, tool: str = "") -> ApplicationFacts:
+    """Deterministically derive structured application facts from raw output."""
+    facts = ApplicationFacts()
+    if not output:
+        return facts
+
+    # 1. Links / forms / absolute URLs → endpoints + query parameters.
+    for m in _LINK_RE.finditer(output):
+        target = m.group(1).strip()
+        if target.startswith(("javascript:", "mailto:", "data:", "#")):
+            continue
+        path = _path_of(target)
+        if not path.startswith("/"):
+            continue
+        method = "POST" if "<form" in output[max(0, m.start() - 60):m.start()] else "GET"
+        facts.endpoints.append(EndpointFact(method=method, path=path, source="link"))
+        _parse_query_params(path, facts)
+
+    # 2. Response status.
+    st = _HTTP_STATUS_RE.search(output)
+    if st:
+        code = int(st.group(1))
+        rb = ResponseBehaviorFact(status=code, forbidden=code in (401, 403, 405))
+        if code in (301, 302, 303, 307, 308):
+            loc = re.search(r"location[:\s]*([^\s\r\n<]+)", output, re.I)
+            rb.redirect = loc.group(1) if loc else ""
+        facts.responses.append(rb)
+
+    # 3. Principal / session hints.
+    principal = None
+    pm = _PRINCIPAL_RE.search(output)
+    if pm:
+        principal = re.sub(r"[^a-z0-9_.\- ]", "", pm.group(1)).strip() or None
+    pid = None
+    pim = _PRINCIPAL_ID_RE.search(output)
+    if pim:
+        pid = pim.group(1)
+    hints = [w for w in ("session", "cookie", "set-cookie", "csrf")
+             if w in output.lower()]
+    if principal or pid or hints:
+        facts.authentication = AuthenticationFact(
+            principal=principal, principal_id=pid, session_hints=hints)
+
+    # 4. Object references: numeric query parameters on discovered endpoints.
+    seen_orf = set()
+    for p in facts.parameters:
+        if p.semantic_type != "object_identifier":
+            continue
+        # find the endpoint that carries this parameter
+        for e in facts.endpoints:
+            q = urlsplit(e.path).query
+            if q and p.name in parse_qs(q):
+                orf = ObjectReferenceFact(
+                    path=e.path.split("?", 1)[0], parameter=p.name,
+                    current_identifier=p.value,
+                    principal=(facts.authentication.principal
+                               if facts.authentication else None))
+                key = (orf.path, orf.parameter, orf.current_identifier)
+                if key not in seen_orf:
+                    seen_orf.add(key)
+                    facts.object_refs.append(orf)
+                break
+
+    # 5. Class-agnostic signals (hypotheses/enrichment only — never proof).
+    signals: List[str] = []
+    for p in facts.parameters:
+        if p.semantic_type == "object_identifier":
+            if "object_reference" not in signals:
+                signals.append("object_reference")
+            if (facts.authentication and facts.authentication.principal) \
+                    and "authorization_candidate" not in signals:
+                signals.append("authorization_candidate")
+        elif p.semantic_type == "traversal":
+            if "traversal_signal" not in signals:
+                signals.append("traversal_signal")
+        elif p.semantic_type in ("string", "filename", "session_token"):
+            if p.semantic_type == "session_token" and "authentication_signal" not in signals:
+                signals.append("authentication_signal")
+            elif "injection_candidate" not in signals:
+                signals.append("injection_candidate")
+    if any(rb.forbidden for rb in facts.responses):
+        signals.append("forbidden_response")
+    if any(rb.redirect for rb in facts.responses):
+        signals.append("redirect_behavior")
+    if facts.authentication and facts.authentication.session_hints:
+        if "session_context" not in signals:
+            signals.append("session_context")
+    facts.signals = signals
+    return facts
+
+
+def _parse_query_params(path: str, facts: ApplicationFacts) -> None:
+    q = urlsplit(path).query
+    if not q:
+        return
+    for k, vals in parse_qs(q, keep_blank_values=True).items():
+        for v in vals:
+            facts.parameters.append(ParameterFact(
+                name=k, value=v, location="query",
+                semantic_type=_semantic_type(k, v)))
+
+
+def application_facts_render(state: Any, max_entries: int = 6) -> str:
+    """Compact <application-facts> prompt block (enrichment only, never proof).
+
+    Shows discovered endpoints with query parameters, object references, the
+    principal, response behavior, and class-agnostic signals. Never dumps raw
+    HTML; raw output stays untrusted.
+    """
+    af: Dict[str, Any] = getattr(state, "application_facts", None) or {}
+    lines: List[str] = []
+    seen_urls: set = set()
+    # Parameterized endpoints first: the model must see WHERE a parameter
+    # lives (the concrete path with its query string), not just the bare name.
+    # Paths already represented as object references are skipped (duplicate).
+    _orf_paths: set = set()
+    for _facts in af.values():
+        for _o in _facts.get("object_refs") or []:
+            _p0 = (_o.get("path") or "").split("?", 1)[0].rstrip("/")
+            if _p0:
+                _orf_paths.add(_p0)
+    for _facts in af.values():
+        for _e in _facts.get("endpoints") or []:
+            _path = _e.get("path") or ""
+            _base = _path.split("?", 1)[0].rstrip("/")
+            if "?" not in _path or _path in seen_urls or _base in _orf_paths:
+                continue
+            seen_urls.add(_path)
+            lines.append(f"- parameterized endpoint: {_path}")
+    for _facts in af.values():
+        ors = _facts.get("object_refs") or []
+        for o in ors:
+            url = f"{o['path']}?{o['parameter']}={o['current_identifier']}"
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
+            principal = f", principal={o.get('principal')}" if o.get("principal") else ""
+            lines.append(
+                f"- object reference: {url} (param={o['parameter']}, "
+                f"current={o['current_identifier']}{principal})")
+    params_seen: set = set()
+    for _facts in af.values():
+        for p in _facts.get("parameters") or []:
+            key = (p["name"], p["semantic_type"])
+            if key in params_seen:
+                continue
+            params_seen.add(key)
+            lines.append(f"- parameter: {p['name']} ({p['semantic_type']})")
+    signals_seen: set = set()
+    for _facts in af.values():
+        for sig in _facts.get("signals") or []:
+            if sig in signals_seen:
+                continue
+            signals_seen.add(sig)
+            lines.append(f"- signal: {sig}")
+    for _facts in af.values():
+        auth = _facts.get("authentication")
+        if auth and auth.get("principal"):
+            lines.append(
+                f"- principal: {auth['principal']}"
+                + (f" (id={auth.get('principal_id')})" if auth.get("principal_id") else ""))
+            break
+    for _facts in af.values():
+        for rb in _facts.get("responses") or []:
+            if rb.get("forbidden"):
+                lines.append(f"- response: forbidden (HTTP {rb.get('status')})")
+                break
+    if not lines:
+        return "- none yet"
+    return "\n".join(lines[:max_entries])

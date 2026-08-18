@@ -1,23 +1,51 @@
 import os
+import logging
 from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 # Internal Imports
-from app.api import auth, red_team, blue_team, ai, soc, threat, terminal, dashboard, ws, config_router, nexus_ws, enterprise
+from app.api import auth, red_team, blue_team, ai, soc, threat, terminal, dashboard, ws, config_router, nexus_ws, enterprise, attack_graph, soc_enterprise, vuln_intel, bug_bounty_api, ghidra, ctf_workflow_api, decision_api, cloud_security_api, api_security_api, osint_api, file_upload_api, linux_pe_api, windows_pe_api, pivoting_api, payload_extras_api, vuln_aggregator_api, report_gen_api, automation_api, collaboration_api, ad_security_api, container_security_api, wireless_iot_api, orchestrator_api, process_api, strix_api
+from app.api import notes as notes_api
 from app.services import mcp_bridge
 from app.core import config
+from app.core.rate_limiter import add_rate_limiting
+from app.core.logging_middleware import RequestLogMiddleware
 from app.db.session import engine
 from app.db.models import Base
+
+logger = logging.getLogger(__name__)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Initialization
 # ──────────────────────────────────────────────────────────────────────────────
 
-# Ensure Database is ready
+# Database migrations via Alembic (run manually: alembic upgrade head)
+# Auto-create tables on first run as fallback
 Base.metadata.create_all(bind=engine)
+
+# Bootstrap admin user if none exists
+# (skipped for the disposable test database — conftest seeds its own admin)
+from app.core import security
+from app.db.session import SessionLocal as _SessionLocal
+_bootstrap_db = _SessionLocal()
+from app.db import models as _m
+if _bootstrap_db.query(_m.User).count() == 0 and "hexstrike_test_" not in config.DATABASE_URL:
+    _admin_pass = os.environ.get("DEFAULT_ADMIN_PASSWORD", "")
+    if not _admin_pass:
+        import secrets
+        _admin_pass = secrets.token_urlsafe(12)
+    _admin = _m.User(
+        username=os.environ.get("DEFAULT_ADMIN_USER", "admin"),
+        hashed_password=security.hash_password(_admin_pass),
+        role="admin", plan="enterprise", email=os.environ.get("DEFAULT_ADMIN_EMAIL", "admin@cyberai.local"),
+    )
+    _bootstrap_db.add(_admin)
+    _bootstrap_db.commit()
+    logger.warning("Default admin created: %s / %s — CHANGE PASSWORD IMMEDIATELY via /api/v1/auth/register", _admin.username, _admin_pass)
+_bootstrap_db.close()
 
 # Create App Instance
 app = FastAPI(
@@ -28,39 +56,108 @@ app = FastAPI(
     redoc_url="/api/redoc"
 )
 
-# Enterprise CORS Configuration
+# Enterprise CORS Configuration — guard against wildcard with credentials
+_cors_origins = config.CORS_ORIGINS
+if "*" in _cors_origins and config.CORS_ORIGINS != ["*"]:
+    _cors_origins = [o for o in _cors_origins if o != "*"]
+    logger.warning("CORS wildcard removed — incompatible with allow_credentials=True")
+elif _cors_origins == ["*"]:
+    _cors_origins = ["http://localhost:8005"]
+    logger.warning("CORS wildcard replaced with localhost default — allow_credentials=True requires explicit origins")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=config.CORS_ORIGINS,
+    allow_origins=_cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=config.CORS_METHODS,
+    allow_headers=config.CORS_HEADERS,
 )
+
+# Rate Limiting (protects against abuse on AI chat, terminal, auth)
+add_rate_limiting(app)
+
+# Structured JSON logging with request IDs
+app.add_middleware(RequestLogMiddleware)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Routing Architecture
 # ──────────────────────────────────────────────────────────────────────────────
 
-# Attach specialized security routers
-app.include_router(auth.router)
-app.include_router(red_team.router)
-app.include_router(blue_team.router)
-app.include_router(ai.router)
-app.include_router(soc.router)
-app.include_router(threat.router)
-app.include_router(terminal.router)
-app.include_router(dashboard.router)
-app.include_router(ws.router)
-app.include_router(config_router.router)
-app.include_router(nexus_ws.router)
-app.include_router(enterprise.router, prefix="/api/enterprise", tags=["Enterprise"])
+API_PREFIX = "/api/v1"
 
-# MCP Integration (Phase 4)
-from app.nexus.tools.mcp_server import mcp_router
-app.include_router(mcp_router)
-mcp_bridge.mount_mcp(app)
+# Legacy /api/* aliases (frontend + tests still use the unversioned paths)
+from app.api import api_v1
+app.include_router(api_v1.router)
+app.include_router(auth.router, prefix="/api")
+app.include_router(terminal.router, prefix="/api")
 
 @app.get("/api/health")
+async def legacy_health():
+    return {"status": "operational"}
+
+# Versioned API v1
+app.include_router(auth.router, prefix=API_PREFIX)
+app.include_router(red_team.router, prefix=API_PREFIX)
+app.include_router(blue_team.router, prefix=API_PREFIX)
+app.include_router(ai.router, prefix=API_PREFIX)
+app.include_router(soc.router, prefix=API_PREFIX)
+app.include_router(threat.router, prefix=API_PREFIX)
+app.include_router(terminal.router, prefix=API_PREFIX)
+app.include_router(config_router.router, prefix=API_PREFIX)
+app.include_router(dashboard.router, prefix=API_PREFIX, tags=["Dashboard"])
+app.include_router(enterprise.router, prefix=API_PREFIX, tags=["Enterprise"])
+app.include_router(attack_graph.router, prefix=API_PREFIX)
+app.include_router(soc_enterprise.router, prefix=API_PREFIX)
+app.include_router(vuln_intel.router, prefix=API_PREFIX, tags=["Vulnerability Intelligence"])
+app.include_router(notes_api.router, prefix=API_PREFIX, tags=["Notes"])
+app.include_router(bug_bounty_api.router, prefix=API_PREFIX, tags=["Bug Bounty"])
+app.include_router(ghidra.router, prefix=API_PREFIX, tags=["Ghidra"])
+app.include_router(ctf_workflow_api.router, prefix=API_PREFIX, tags=["CTF Workflow"])
+app.include_router(decision_api.router, prefix=API_PREFIX, tags=["Decision Engine"])
+app.include_router(cloud_security_api.router, prefix=API_PREFIX, tags=["Cloud Security"])
+app.include_router(api_security_api.router, prefix=API_PREFIX, tags=["API Security"])
+app.include_router(osint_api.router, prefix=API_PREFIX, tags=["OSINT Suite"])
+app.include_router(file_upload_api.router, prefix=API_PREFIX, tags=["File Upload Testing"])
+app.include_router(linux_pe_api.router, prefix=API_PREFIX, tags=["Linux PE"])
+app.include_router(windows_pe_api.router, prefix=API_PREFIX, tags=["Windows PE"])
+app.include_router(pivoting_api.router, prefix=API_PREFIX, tags=["Pivoting"])
+app.include_router(payload_extras_api.router, prefix=API_PREFIX, tags=["Payload Generation"])
+app.include_router(vuln_aggregator_api.router, prefix=API_PREFIX, tags=["Vulnerability Aggregator"])
+app.include_router(report_gen_api.router, prefix=API_PREFIX, tags=["Report Generator"])
+app.include_router(automation_api.router, prefix=API_PREFIX, tags=["Automation"])
+app.include_router(collaboration_api.router, prefix=API_PREFIX, tags=["Collaboration"])
+app.include_router(ad_security_api.router, prefix=API_PREFIX, tags=["AD Security"])
+app.include_router(container_security_api.router, prefix=API_PREFIX, tags=["Container Security"])
+app.include_router(wireless_iot_api.router, prefix=API_PREFIX, tags=["Wireless & IoT"])
+app.include_router(orchestrator_api.router, prefix=API_PREFIX, tags=["Orchestrator"])
+app.include_router(process_api.router, prefix=API_PREFIX, tags=["Process Management"])
+app.include_router(strix_api.router, prefix=API_PREFIX, tags=["Strix Tools"])
+
+# WebSocket routes (not versioned)
+app.include_router(ws.router)
+app.include_router(nexus_ws.router)
+
+# MCP Integration (Phase 4) — mounted always, gate kept by middleware
+mcp_bridge.mount_mcp(app)
+
+@app.middleware("http")
+async def mcp_gate_middleware(request: Request, call_next):
+    if request.url.path.startswith("/mcp"):
+        from fastapi.responses import JSONResponse
+        from app.core.token_validation import validate_token
+        if not config.MCP_BRIDGE_ENABLED:
+            return JSONResponse(status_code=404, content={"detail": "MCP bridge disabled. Enable from System Config."})
+        auth_header = request.headers.get("Authorization", "")
+        token = auth_header.removeprefix("Bearer ").strip() if auth_header else ""
+        if not token:
+            ws_proto = request.headers.get("sec-websocket-protocol", "")
+            if ws_proto:
+                token = ws_proto.split(",")[0].strip()
+        if not token or not await validate_token(token):
+            return JSONResponse(status_code=401, content={"detail": "MCP requires authentication"})
+        request.state.user_token = token
+    return await call_next(request)
+
+@app.get("/api/v1/health")
 async def health_check():
     """System heartbeat for uptime monitoring"""
     return {
@@ -131,3 +228,5 @@ async def serve_spa(request: Request, full_path: str):
         return FileResponse(str(REACT_INDEX))
     
     return HTMLResponse(status_code=404)
+
+

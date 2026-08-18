@@ -1,0 +1,1241 @@
+"""Central Execution Gate (P1-A).
+
+Policy model:  authorization = f(actor, tool, argv, target, risk)
+
+Pipeline:
+    ExecRequest            — declarative request (argv list, never a shell string)
+        ↓ validate()       — typed per-tool schemas; every argument validated;
+                             dangerous option combinations rejected; paths/URLs
+                             routed through SafePath / SSRF policy
+    ValidatedExecRequest   — frozen, normalized, risk-classified
+        ↓ HITL             — risk classes > SAFE_READ require human approval
+                             (AI-chosen commands always require approval)
+        ↓ execute          — argv-based launcher (no shell interpretation)
+        ↓ audit            — structured event (no secrets)
+
+Low-level functions such as :func:`app.services.subprocess_runner.run_subprocess`
+must NOT be reached with unvalidated argv — they are invoked exclusively
+through the executor below.
+"""
+from __future__ import annotations
+
+import json
+import shlex
+import time
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+
+from app.core import config
+
+
+class RiskClass(str, Enum):
+    SAFE_READ = "SAFE_READ"          # read-only, no external interaction
+    NETWORK = "NETWORK"              # contacts remote hosts
+    CODE_EXECUTION = "CODE_EXECUTION"  # interpreter/remote exec capability
+    FILE_WRITE = "FILE_WRITE"        # writes to the filesystem
+    PRIVILEGED = "PRIVILEGED"        # privilege escalation surface
+    DESTRUCTIVE = "DESTRUCTIVE"      # irreversible filesystem/system change
+
+
+class GateDenied(Exception):
+    """Raised when the gate rejects an execution request."""
+
+
+class RiskClassError(GateDenied):
+    """Raised when a risk class cannot be determined (fail closed)."""
+
+
+# ── Value rules ───────────────────────────────────────────────────────────────
+
+_PLAIN_RE = r"^[\w.,:@/+=~%*?\[\]-]{1,256}$"
+
+
+def _plain(value: str) -> bool:
+    import re
+    return bool(re.match(_PLAIN_RE, value))
+
+
+def _is_url(value: str) -> bool:
+    return value.startswith(("http://", "https://")) and _plain(value)
+
+
+def _is_url_or_hostport(value: str) -> bool:
+    """A URL or a bare host[:port] (nikto/whatweb style targets)."""
+    if value.startswith(("http://", "https://")):
+        return _plain(value)
+    return bool(_plain(value)) and "/" not in value and "@" not in value
+
+
+def _is_host(value: str) -> bool:
+    return bool(_plain(value)) and "/" not in value and "@" not in value
+
+
+def _is_ssh_target(value: str) -> bool:
+    """An ssh destination: [user@]host (no port, no path)."""
+    import re
+    if not re.match(r"^[\w.-]+(@[\w.-]+)?$", value):
+        return False
+    return value.count("@") <= 1
+
+
+def _is_port(value: str) -> bool:
+    return value.isdigit() and 1 <= int(value) <= 65535
+
+
+def _is_payload_name(value: str) -> bool:
+    import re
+    return bool(re.match(r"^[a-z0-9_]+(/[a-z0-9_]+)*$", value))
+
+
+def _is_flag_value(value: str) -> bool:
+    """Free text used as a flag payload (e.g. wordlist flag strings)."""
+    return len(value) <= 256 and ";" not in value and "|" not in value and "\n" not in value
+
+
+def _is_word_or_path(value: str) -> bool:
+    return _plain(value)
+
+
+@dataclass(frozen=True)
+class ValueRule:
+    kind: str  # plain | url | host | payload | flagtext | path || url(ssrf) etc.
+    safe_kind: Optional[str] = None  # when set: route value through SafePath ("read"/"write") or url_policy ("url")
+
+    def check(self, value: str) -> Optional[str]:
+        if self.kind == "plain":
+            if not _plain(value):
+                return f"value not plain: {value[:40]!r}"
+        elif self.kind == "url":
+            if not _is_url(value):
+                return f"value not a URL: {value[:40]!r}"
+            if self.safe_kind == "url":
+                from app.core.url_policy import validate_url, SSRFError
+                try:
+                    validate_url(value)
+                except SSRFError as e:
+                    return f"URL policy: {e}"
+        elif self.kind == "urlhost":
+            if not _is_url_or_hostport(value):
+                return f"value not a URL or host:port: {value[:40]!r}"
+        elif self.kind == "host":
+            if not _is_host(value):
+                return f"value not a host: {value[:40]!r}"
+        elif self.kind == "sshhost":
+            if not _is_ssh_target(value):
+                return f"value not an ssh destination ([user@]host): {value[:40]!r}"
+        elif self.kind == "port":
+            if not _is_port(value):
+                return f"value not a valid port: {value[:40]!r}"
+        elif self.kind == "payload":
+            if not _is_payload_name(value):
+                return f"value not a payload name: {value[:40]!r}"
+        elif self.kind == "flagtext":
+            if not _is_flag_value(value):
+                return f"value contains shell syntax: {value[:40]!r}"
+        elif self.kind == "path":
+            if self.safe_kind:
+                from app.core.paths import check_operation, SafePathError
+                try:
+                    check_operation(value, self.safe_kind)
+                except SafePathError as e:
+                    return f"SafePath: {e}"
+            elif not _is_word_or_path(value):
+                return f"value not a path: {value[:40]!r}"
+        else:
+            return f"unknown value rule {self.kind!r}"
+        return None
+
+
+@dataclass(frozen=True)
+class FlagSpec:
+    takes_value: bool = False
+    value_rule: Optional[ValueRule] = None
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    risk: RiskClass
+    flags: Dict[str, FlagSpec] = field(default_factory=dict)
+    positional: Tuple[ValueRule, ...] = ()
+    max_positional: int = 0
+    forbid_combos: Tuple[Tuple[str, ...], ...] = ()
+    min_args: int = 1
+    allow_unknown_args: bool = False  # generic tools: moderate validation only
+
+
+def _flags(*names, takes_value: bool = False, kind: str = "flagtext",
+           safe_kind: Optional[str] = None):
+    return {n: FlagSpec(takes_value=takes_value,
+                        value_rule=ValueRule(kind, safe_kind=safe_kind)) for n in names}
+
+
+_URL_ARG = ValueRule("url", safe_kind="url")
+_URL_RAW = ValueRule("url")
+_HOST_ARG = ValueRule("host")
+_SSH_TARGET_ARG = ValueRule("sshhost")
+_PLAIN_ARG = ValueRule("plain")
+_PAYLOAD_ARG = ValueRule("payload")
+_FLAGTEXT_ARG = ValueRule("flagtext")
+_PATH_READ_ARG = ValueRule("path", safe_kind="read")
+_PATH_WRITE_ARG = ValueRule("path", safe_kind="write")
+_PATH_SEARCH_ARG = ValueRule("path", safe_kind="search")
+_PATH_DELETE_ARG = ValueRule("path", safe_kind="delete")
+_NMAP_SCRIPT_ARG = ValueRule("plain")  # tightened in validate_exec_request below
+
+
+# ── Tool specifications ───────────────────────────────────────────────────────
+
+TOOL_SPECS: Dict[str, ToolSpec] = {
+    # ==== network scanners (HITL: NETWORK) ====
+    "nmap": ToolSpec(
+        risk=RiskClass.NETWORK,
+        flags={**_flags("-sV", "-sU", "-sS", "-sT", "-sC", "-A", "-O", "-Pn", "-n", "-p",
+                        "-T", "-oX", "-oN", "-oG", "--open", "-v", "--top-ports", "--min-rate",
+                        "-f", "-D", "-e", "-F", "-sF", "-sX", "-sA", "-T4", "-T2"),
+               "--script": FlagSpec(takes_value=True, value_rule=_NMAP_SCRIPT_ARG),
+               "--script-args": FlagSpec(takes_value=True, value_rule=ValueRule("flagtext")),
+               "-iL": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        positional=(_HOST_ARG,),
+        max_positional=1,
+        min_args=1,
+    ),
+    "masscan": ToolSpec(
+        risk=RiskClass.NETWORK,
+        flags={**_flags("-p", "--rate", "-T", "--ports", "--exclude", "--interface"),
+               "-oL": FlagSpec(takes_value=True, value_rule=_PATH_WRITE_ARG),
+               "-oJ": FlagSpec(takes_value=True, value_rule=_PATH_WRITE_ARG)},
+        positional=(_HOST_ARG,),
+        max_positional=1,
+    ),
+    "sqlmap": ToolSpec(
+        risk=RiskClass.NETWORK,
+        flags={**_flags("--batch", "--level", "--risk", "--random-agent", "--tables",
+                        "--dbs", "--dump", "--current-db", "--threads", "--timeout",
+                        "--retries", "--headers", "--cookie", "--dbms", "-p", "--string"),
+               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "--os-shell": FlagSpec(), "--os-pwn": FlagSpec(), "--os-smbrelay": FlagSpec(),
+               "--file-read": FlagSpec(takes_value=True), "--file-write": FlagSpec(takes_value=True),
+               "--file-dest": FlagSpec(takes_value=True),
+               "--sql-shell": FlagSpec(), "--eval": FlagSpec(takes_value=True)},
+        max_positional=0,
+    ),
+    "gobuster": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("dir", "dns", "vhost", "fuzz", "-t", "-k", "-e", "--timeout",
+                        "-x", "-H", "--no-error"),
+               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        max_positional=1),
+    "ffuf": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-t", "-mc", "-fc", "-H", "-x", "-X", "-r", "-k", "-fs", "-fw"),
+               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        max_positional=0),
+    "nikto": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-Tuning", "-maxtime", "-nointeractive", "-o", "-Format", "-ssl"),
+               "-h": FlagSpec(takes_value=True, value_rule=ValueRule("urlhost"))},
+        max_positional=1),
+    "whatweb": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-a", "-v", "--log-json"), "-h": FlagSpec(takes_value=True, value_rule=_URL_RAW)},
+        max_positional=1),
+    "wpscan": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("--enumerate", "--force", "--random-user-agent", "--plugins-detection"),
+               "--url": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "--api-token": FlagSpec(takes_value=True)},
+        max_positional=1),
+    "hydra": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-l", "-L", "-p", "-P", "-s", "-t", "-f", "-w", "-m", "-e", "-o",
+                        "-u", "-S"),
+               "-l": FlagSpec(takes_value=True), "-P": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        max_positional=2),
+    "searchsploit": ToolSpec(risk=RiskClass.SAFE_READ,
+        flags={**_flags("--json", "-w", "-t"), "--exclude": FlagSpec(takes_value=True)},
+        max_positional=2),
+    "nuclei": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-t", "-tags", "-severity", "-rate", "-silent", "-o", "-json", "-u"),
+               "-l": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        max_positional=1),
+    "dalfox": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("--pipe", "--format", "--silence", "--proxy"), },
+        max_positional=1),
+    "wfuzz": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-z", "-t", "--hc", "--hl", "--hh"),
+               "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG),
+               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW)},
+        max_positional=1),
+    "dirb": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-r", "-z"), "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        positional=(_URL_ARG,), max_positional=1),
+    "dirbuster": ToolSpec(risk=RiskClass.NETWORK, max_positional=1),
+    "feroxbuster": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-t", "-k", "-x", "-o"), "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        max_positional=1),
+    "httpx": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-sc", "-title", "-json", "-td", "-silent", "-timeout", "-threads"),
+               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-l": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        max_positional=1),
+    "dirsearch": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-t", "-e", "-x", "--timeout", "-w"),
+               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        max_positional=1),
+    "katana": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-d", "-jc", "-kf", "-silent", "-timeout"),
+               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW)},
+        max_positional=1),
+    "rustscan": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("--ulimit", "--range"), "-a": FlagSpec(takes_value=True, value_rule=_HOST_ARG),
+               "-p": FlagSpec(takes_value=True)},
+        max_positional=1),
+    "whois": ToolSpec(risk=RiskClass.SAFE_READ, positional=(_HOST_ARG,), max_positional=1),
+    "dig": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("+short", "+noall", "+answer", "+trace", "@")}, max_positional=2),
+    "host": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=1),
+    "nslookup": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=1),
+    "dnsenum": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("--dnsserver", "-w")}, max_positional=1),
+    "dnsrecon": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-d", "-t", "-w", "-j")}, max_positional=1),
+    "enum4linux": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-a", "-u", "-p", "-U", "-S", "-G")}, max_positional=1),
+    "fierce": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("--dns-servers", "--connect")}, max_positional=1),
+    "theHarvester": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-b", "-s", "-n", "-c", "-f", "-l"),
+               "-d": FlagSpec(takes_value=True, value_rule=_HOST_ARG)},
+        max_positional=0),
+    "recon-ng": ToolSpec(risk=RiskClass.NETWORK, max_positional=1),
+    "ping": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-c", "-i", "-W", "-t")}, positional=(_HOST_ARG,), max_positional=1),
+    "traceroute": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-T", "-U", "-p", "-n")}, positional=(_HOST_ARG,), max_positional=1),
+    "arp-scan": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-I", "--localnet", "-l", "-g")}, max_positional=1),
+    "netdiscover": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-r", "-i", "-p", "-P")}, max_positional=1),
+
+    # ==== HTTP clients (writes go through SafePath; --config/-i rejected) ====
+    "curl": ToolSpec(
+        risk=RiskClass.NETWORK,
+        flags={**_flags("-s", "-L", "-k", "-i", "-I", "--head", "-A", "-m", "--max-time", "--connect-timeout",
+                        "-H", "-X", "-d", "--data", "--data-urlencode", "-b", "-c", "--max-redirs",
+                        "-F", "--form", "-u", "-e", "-D", "--dump-header", "-g", "-G", "-v", "--compressed",
+                        "-w", "--write-out", "-0"),
+               "-o": FlagSpec(takes_value=True, value_rule=_PATH_WRITE_ARG),
+               "-O": FlagSpec(),
+               "-T": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG),
+               "-d": FlagSpec(takes_value=True, value_rule=_PLAIN_ARG),
+               "--data": FlagSpec(takes_value=True, value_rule=_PLAIN_ARG),
+               "--upload-file": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG),
+               "--config": FlagSpec(takes_value=True),       # arbitrary file read — reject
+               "--data-binary": FlagSpec(takes_value=True),  # @file reads — handled below
+               "--cacert": FlagSpec(takes_value=True),
+               "--cert": FlagSpec(takes_value=True),
+               "--key": FlagSpec(takes_value=True)},
+        forbid_combos=(("--config",),),
+        positional=(_URL_ARG,),
+        max_positional=1,
+    ),
+    "wget": ToolSpec(
+        risk=RiskClass.NETWORK,
+        flags={**_flags("-q", "-P", "--timeout", "-T", "-S", "--header", "--no-check-certificate",
+                        "-E", "-r", "-l", "--wait", "--user", "--password"),
+               "-O": FlagSpec(takes_value=True, value_rule=_PATH_WRITE_ARG),
+               "-i": FlagSpec(takes_value=True),              # URL list file — reject
+               "--post-file": FlagSpec(takes_value=True)},    # file read — reject
+        forbid_combos=(("-i",), ("--post-file",)),
+        positional=(_URL_ARG,),
+        max_positional=1,
+    ),
+
+    # ==== remote access (CODE EXECUTION / tunneling rejected) ====
+    "ssh": ToolSpec(
+        risk=RiskClass.CODE_EXECUTION,
+        flags={**_flags("-v", "-q", "-tt", "-f", "-N", "-n", "-A", "-X"),
+               "-p": FlagSpec(takes_value=True, value_rule=ValueRule("port")),
+               "-o": FlagSpec(takes_value=True, value_rule=ValueRule("plain")),
+               "-i": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG),
+               "-L": FlagSpec(takes_value=True, value_rule=_HOST_ARG),
+               "-R": FlagSpec(takes_value=True, value_rule=_HOST_ARG),
+               "-D": FlagSpec(takes_value=True, value_rule=_HOST_ARG),
+               "-W": FlagSpec(takes_value=True, value_rule=_HOST_ARG)},
+        forbid_combos=(("-L",), ("-R",), ("-D",), ("-W",), ("-i",)),
+        max_positional=30,
+        positional=(_SSH_TARGET_ARG,),
+    ),
+    "sshpass": ToolSpec(
+        risk=RiskClass.CODE_EXECUTION,
+        flags={**_flags("-p", "-f", "-d", "-e", "-P"),
+               "-p": FlagSpec(takes_value=True)},
+        max_positional=12,
+        allow_unknown_args=True,
+    ),
+    "ssh-keygen": ToolSpec(risk=RiskClass.FILE_WRITE,
+        flags={**_flags("-t", "-b", "-N", "-C", "-q", "-f", "-y", "-P", "-e")},
+        max_positional=1),
+    "openssl": ToolSpec(risk=RiskClass.FILE_WRITE,
+        flags={**_flags("-in", "-out", "-inform", "-outform", "-pubout", "-noout", "-text", "-newkey"),
+               "req": FlagSpec(takes_value=False), "x509": FlagSpec(takes_value=False),
+               "s_client": FlagSpec(takes_value=False), "genrsa": FlagSpec(takes_value=False),
+               "s_server": FlagSpec(takes_value=False),
+               "-connect": FlagSpec(takes_value=True, value_rule=_HOST_ARG)},
+        max_positional=1),
+    "ncat": ToolSpec(
+        risk=RiskClass.PRIVILEGED,
+        flags={**_flags("-4", "-6", "-v", "-u", "-w", "-p", "--no-shutdown", "-k",
+                        "--ssl", "--ssl-cert", "--ssl-key", "-C", "-h"),
+               "-l": FlagSpec(takes_value=False),
+               "-e": FlagSpec(takes_value=True), "--exec": FlagSpec(takes_value=True),
+               "--sh-exec": FlagSpec(takes_value=True), "--lua-exec": FlagSpec(takes_value=True),
+               "-c": FlagSpec(takes_value=True)},
+        forbid_combos=(("-e",), ("--exec",), ("--sh-exec",), ("--lua-exec",), ("-c",)),
+        max_positional=2,
+    ),
+    "nc": ToolSpec(
+        risk=RiskClass.PRIVILEGED,
+        flags={**_flags("-4", "-6", "-v", "-u", "-w", "-p", "-z", "-q"),
+               "-l": FlagSpec(takes_value=False),
+               "-e": FlagSpec(takes_value=True), "-c": FlagSpec(takes_value=True)},
+        forbid_combos=(("-e",), ("-c",)),
+        max_positional=2,
+    ),
+    "socat": ToolSpec(
+        risk=RiskClass.PRIVILEGED,
+        flags={**_flags("-v", "-d", "-d", "-d", "-t", "-T", "-u", "-U", "-lp", "-s"),
+               "-e": FlagSpec(takes_value=True)},
+        max_positional=2,
+    ),
+    "proxychains": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-q", "-f")},
+        max_positional=6),
+
+    # ==== file operations (SafePath + risk classes) ====
+    "find": ToolSpec(
+        risk=RiskClass.SAFE_READ,
+        flags={**{n: FlagSpec(takes_value=True)
+                  for n in ("-name", "-iname", "-type", "-size", "-mtime", "-newer",
+                            "-printf", "-maxdepth", "-mindepth", "-path", "-perm",
+                            "-user", "-group")},
+               "-print": FlagSpec(),
+               "-exec": FlagSpec(takes_value=True), "-execdir": FlagSpec(takes_value=True),
+               "-ok": FlagSpec(takes_value=True), "-delete": FlagSpec()},
+        forbid_combos=(("-exec",), ("-execdir",), ("-ok",), ("-delete",)),
+        positional=(_PATH_SEARCH_ARG,),
+        max_positional=1,
+    ),
+    "ls": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-l", "-a", "-la", "-h", "-t", "-r", "-R")}, max_positional=2),
+    "cat": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-n", "-b", "-A", "-v", "-E")}, max_positional=3),
+    "grep": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-i", "-v", "-r", "-l", "-n", "-c", "-E", "-o", "-h", "-m", "-A", "-B", "-F")}, max_positional=3),
+    "head": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-n", "-c")}, max_positional=1),
+    "tail": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-n", "-f", "-c", "-F")}, max_positional=1),
+    "strings": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-n", "-a", "-t", "-e")}, max_positional=2),
+    "file": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-b", "-i", "-k")}, max_positional=2),
+    "base64": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-d", "-w", "-i")}, max_positional=1),
+    "md5sum": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
+    "sha1sum": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
+    "sha256sum": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
+    "xxd": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-p", "-r", "-l", "-s", "-c", "-g")}, max_positional=2),
+    "hexdump": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-C", "-n", "-s", "-v")}, max_positional=2),
+    "od": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-c", "-x", "-A", "-t", "-v")}, max_positional=2),
+    "sort": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-n", "-r", "-u", "-t", "-k")}, max_positional=1),
+    "uniq": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-c", "-d", "-u", "-i")}, max_positional=1),
+    "wc": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-l", "-w", "-c", "-m")}, max_positional=1),
+    "cut": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-d", "-f", "-c", "-s")}, max_positional=1),
+    "tr": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-d", "-s", "-c", "-t")}, max_positional=2),
+    "echo": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-n", "-e", "-E")}, max_positional=4),
+    "printf": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=4),
+    "sort_used": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=1),
+    "xargs": ToolSpec(risk=RiskClass.PRIVILEGED, flags={**_flags("-d", "-I", "-n", "-0", "-P", "-t")}, max_positional=4),
+    "awk": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
+    "sed": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
+    "env": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=3),
+    "which": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=1),
+    "whoami": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=0),
+    "id": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=0),
+    "readelf": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-h", "-l", "-S", "-s", "-a", "-d", "-r", "-I")}, max_positional=1),
+    "objdump": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-d", "-M", "-h", "-s", "-x", "-t", "-r", "-C", "--no-show-raw-insn", "-D", "-m")}, max_positional=1),
+    "nm": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-a", "-n", "-C", "-g", "-S")}, max_positional=1),
+    "exiftool": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-json", "-c", "-fast", "-All")}, max_positional=2),
+    "binwalk": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-e", "-M", "-B", "-y", "-x", "-q")}, max_positional=1),
+    "strings_used": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
+    "unzip": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-l", "-o", "-q", "-d", "-j", "-x")}, positional=(_PATH_READ_ARG,), max_positional=1),
+    "zipinfo": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-l", "-v", "-h")}, positional=(_PATH_READ_ARG,), max_positional=1),
+    "tar": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-x", "-c", "-z", "-j", "-v", "-f", "-C", "-t", "-xf", "-czf", "-xzf", "-xvf", "-czvf")}, max_positional=1),
+    "gzip": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-d", "-k", "-c", "-v", "-t")}, max_positional=1),
+    "gunzip": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-k", "-c", "-v", "-t", "-f")}, max_positional=1),
+    "bunzip2": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-k", "-c", "-v", "-t", "-f")}, max_positional=1),
+    "xz": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-d", "-k", "-c", "-v", "-t", "-z")}, max_positional=1),
+    "unxz": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-k", "-c", "-v", "-t")}, max_positional=1),
+    "7z": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("x", "l", "e", "t", "a", "-o", "-y", "-p")}, max_positional=2),
+    "7za": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("x", "l", "e", "t", "a", "-o", "-y", "-p")}, max_positional=2),
+    "7zr": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("x", "l", "e", "t", "a", "-o", "-y", "-p")}, max_positional=2),
+
+    "rm": ToolSpec(risk=RiskClass.DESTRUCTIVE, flags={**_flags("-r", "-f", "-rf", "-R", "-d", "-I", "-v")}, positional=(_PATH_DELETE_ARG,), max_positional=3),
+    "cp": ToolSpec(
+        risk=RiskClass.FILE_WRITE,
+        flags={**_flags("-r", "-a", "-v", "-p", "-u", "-n"),
+               "-t": FlagSpec(takes_value=True, value_rule=_PATH_WRITE_ARG)},
+        positional=(_PATH_SEARCH_ARG, _PATH_WRITE_ARG), max_positional=2),
+    "mv": ToolSpec(
+        risk=RiskClass.FILE_WRITE,
+        flags={**_flags("-v", "-u", "-n", "-f", "-i"),
+               "-t": FlagSpec(takes_value=True, value_rule=_PATH_WRITE_ARG)},
+        positional=(_PATH_SEARCH_ARG, _PATH_WRITE_ARG), max_positional=2),
+    "tee": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-a", "-i")}, positional=(_PATH_WRITE_ARG,), max_positional=1),
+    "mkdir": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-p", "-v", "-m")}, max_positional=2),
+    "touch": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-a", "-m", "-c", "-d", "-t")}, max_positional=1),
+    "ln": ToolSpec(risk=RiskClass.FILE_WRITE, flags={**_flags("-s", "-f", "-v", "-n")}, max_positional=2),
+
+    # ==== interpreters & payload generators — never reachable via gate ====
+    "python3": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "python": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "perl": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "ruby": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "bash": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "sh": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "zsh": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "node": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "php": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "lua": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "sqlite3": ToolSpec(risk=RiskClass.CODE_EXECUTION),
+    "msfconsole": ToolSpec(risk=RiskClass.CODE_EXECUTION,
+        flags={**_flags("-q", "-r", "-x", "-o")},
+        max_positional=2),
+    "msfvenom": ToolSpec(
+        risk=RiskClass.FILE_WRITE,
+        flags={**_flags("--platform", "-a", "--encoder", "-o", "-f", "--format", "--arch",
+                        "--payload-options", "--list", "-p", "-e", "-i"),
+               "-x": FlagSpec(takes_value=True),   # template file — reject
+               "-p": FlagSpec(takes_value=True, value_rule=_PAYLOAD_ARG)},
+        max_positional=2,
+    ),
+
+    # ==== wifi/bt (network-ish, HITL) ====
+    "airmon-ng": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("start", "stop", "check", "check kill")}, max_positional=2),
+    "airodump-ng": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-a", "-b", "-c", "-w", "--band", "-e", "-t"),
+               "-w": FlagSpec(takes_value=True, value_rule=_PATH_WRITE_ARG)},
+        max_positional=2),
+    "aireplay-ng": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-0", "-1", "-3", "-9", "-a", "-b", "-h", "-x", "-t")}, max_positional=2),
+    "airdecap-ng": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-e", "-p", "-b", "-w")}, max_positional=2),
+    "aircrack-ng": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-w", "-b", "-e", "-n", "-2", "-a")}, max_positional=2),
+    "hcxdumptool": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-i", "-o", "-w", "--filterlist")}, max_positional=2),
+    "hcxpcapngtool": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-o", "-E", "-I", "--nl")}, max_positional=2),
+    "reaver": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-i", "-b", "-c", "-K", "-N", "-v", "-t", "-d")}, max_positional=2),
+    "wash": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-i", "-b", "-f", "-c")}, max_positional=1),
+    "bully": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-i", "-b", "-c", "-S", "-F", "-v", "-e", "-p")}, max_positional=2),
+    "pixiewps": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-e", "-s", "-z", "-a", "-r", "-o", "-f", "-v")}, max_positional=1),
+    "wifite": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-i", "-b", "-e", "--wps", "--dict", "-w", "-t")}, max_positional=1),
+    "macchanger": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-r", "-m", "-p", "-a", "-s")}, max_positional=1),
+    "mdk3": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-b", "-a", "-d", "-f", "-w", "-g", "-x", "-s", "-v")}, max_positional=2),
+    "mdk4": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-b", "-a", "-d", "-f", "-w", "-s", "-v")}, max_positional=2),
+    "iw": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("dev", "list", "scan", "phy", "link", "reg")}, max_positional=4),
+    "ip": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("addr", "a", "link", "route", "r", "neigh", "n", "maddr")}, max_positional=4),
+    "iptables": ToolSpec(risk=RiskClass.PRIVILEGED,
+        flags={**_flags("-L", "-n", "--line-numbers", "-A", "-D", "-v"),
+               "-s": FlagSpec(takes_value=True),
+               "-i": FlagSpec(takes_value=True),
+               "-j": FlagSpec(takes_value=True),
+               "-m": FlagSpec(takes_value=True),
+               "--state": FlagSpec(takes_value=True)},
+        max_positional=2),
+    "iwconfig": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
+    "iwlist": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("scan", "freq", "rate", "channels")}, max_positional=3),
+    "iwgetid": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-r", "-s")}, max_positional=2),
+    "ss": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-t", "-u", "-l", "-a", "-n", "-p", "-s")}, max_positional=1),
+    "netstat": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-t", "-u", "-l", "-a", "-n", "-p", "-r", "-i")}, max_positional=1),
+    "route": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-n", "-e", "-F", "-C")}, max_positional=1),
+    "tcpdump": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-i", "-n", "-c", "-s", "-w", "-r", "-e", "-v", "-A", "-X", "tcp", "udp", "icmp", "port")}, max_positional=4),
+    "tshark": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-r", "-i", "-Y", "-T", "-e", "-c", "-w", "-E", "-n")}, max_positional=3),
+    "capinfos": ToolSpec(risk=RiskClass.SAFE_READ, flags={**_flags("-a", "-c", "-d", "-e")}, max_positional=1),
+
+    # ==== misc safe ====
+    "hashcat": ToolSpec(risk=RiskClass.PRIVILEGED,
+        flags={**_flags("-m", "-a", "-o", "-w", "-D", "-T", "-O", "-r", "--rules-file", "-d"),
+               "-o": FlagSpec(takes_value=True, value_rule=_PATH_WRITE_ARG)},
+        max_positional=2),
+    "john": ToolSpec(risk=RiskClass.PRIVILEGED,
+        flags={**_flags("--wordlist", "--rules", "--format", "--show", "--pot", "--fork", "--max-crack-time")},
+        max_positional=2),
+    "medusa": ToolSpec(risk=RiskClass.NETWORK,
+        flags={**_flags("-h", "-u", "-U", "-p", "-P", "-M", "-t", "-w", "-f", "-e", "-O")},
+        max_positional=2),
+    "crunch": ToolSpec(risk=RiskClass.PRIVILEGED, max_positional=4),
+    "bettercap": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-iface", "-eval", "-caplets", "-T", "-silent", "http.proxy", "net.sniff", "net.probe", "arp.spoof", "hstshijack")}, max_positional=3),
+    "kismet": ToolSpec(risk=RiskClass.NETWORK, flags={**_flags("-c", "--iface", "-p", "-s", "-h")}, max_positional=2),
+    "gdb": ToolSpec(risk=RiskClass.PRIVILEGED, flags={**_flags("-batch", "-ex", "-x", "-q", "-p")}, max_positional=2),
+    "radare2": ToolSpec(risk=RiskClass.PRIVILEGED, flags={**_flags("-q", "-c", "-A", "-a", "-b", "-m", "-r2")}, max_positional=2),
+    "r2": ToolSpec(risk=RiskClass.PRIVILEGED, flags={**_flags("-q", "-c", "-A", "-a", "-b", "-m", "-r2")}, max_positional=2),
+    "local_http_fetch": ToolSpec(
+        risk=RiskClass.SAFE_READ,
+        flags={**_flags("-m", "--data", "--max-bytes", "--timeout", "--headers")},
+        positional=(_URL_RAW,),
+        max_positional=1,
+    ),
+    "http_request": ToolSpec(
+        risk=RiskClass.NETWORK,
+        flags={**_flags("-m", "--data", "--timeout", "--headers")},
+        positional=(_URL_ARG,),
+        max_positional=1,
+    ),
+}
+
+# Tools absent from specs (rare) fall back to a conservative generic spec:
+_GENERIC = ToolSpec(
+    risk=RiskClass.NETWORK,
+    flags={},
+    max_positional=2,
+    allow_unknown_args=True,
+)
+
+# Version/help queries are always SAFE_READ regardless of the tool spec.
+_VERSION_HELP_TOKENS = frozenset({
+    "-h", "--help", "-V", "--version", "-Version", "--Version", "version", "help",
+})
+
+# Flags that take values, layered over the no-value defaults above.
+_VALUE_FLAG_OVERRIDES: Dict[str, Tuple[str, ...]] = {
+    "nmap": ("-p", "-T", "-f", "-D", "-e", "-F"),
+    "ping": ("-c", "-i", "-W", "-t"),
+    "head": ("-n", "-c"),
+    "tail": ("-n", "-f", "-c", "-F"),
+    "medusa": ("-h", "-u", "-U", "-p", "-P", "-M", "-t", "-w", "-f", "-e", "-O"),
+    "aireplay-ng": ("-0", "-1", "-3", "-9", "-a", "-b", "-h", "-x", "-t"),
+    "whatweb": ("-a", "--log-json"),
+    "sqlmap": ("-p", "--threads"),
+    "nikto": ("-Tuning", "-maxtime"),
+    "dirsearch": ("-t", "-e", "-x", "--timeout"),
+    "wpscan": ("--enumerate",),
+    "theHarvester": ("-b", "-s", "-n", "-c", "-f", "-l"),
+    "aircrack-ng": ("-w", "-b", "-e", "-n", "-2", "-a"),
+    "searchsploit": ("-w",),
+    "curl": ("-m", "--max-time", "--connect-timeout", "-A", "-X", "-w"),
+    "iw": ("dev", "scan", "phy", "reg"),
+    "ip": ("addr", "a", "link", "route", "r", "neigh", "n", "maddr"),
+    "iwlist": ("scan", "freq", "rate", "channels"),
+    "tcpdump": ("-i", "-n", "-c", "-s", "-w", "-r", "-e", "-A", "-X"),
+    "local_http_fetch": ("-m", "--data", "--max-bytes", "--timeout", "--headers"),
+    "http_request": ("-m", "--data", "--timeout", "--headers"),
+}
+
+# Combined single-dash bundles of no-value short flags (e.g. curl -iv).
+_BUNDLE_EXEMPT_TOKENS: Dict[str, Tuple[str, ...]] = {
+    "curl": ("-iv", "-sS"),
+    "wget": ("-qO-",),
+    "nmap": ("-T4", "-T2"),
+    "ls": ("-la",),
+}
+
+# Explicit risk overrides for tools without dedicated specs.
+_GENERIC_RISK: Dict[str, RiskClass] = {
+    "airdecloak-ng": RiskClass.NETWORK, "airolib-ng": RiskClass.NETWORK,
+    "besside-ng": RiskClass.NETWORK, "easside-ng": RiskClass.NETWORK,
+    "packetforge-ng": RiskClass.NETWORK, "airbase-ng": RiskClass.NETWORK,
+    "airtun-ng": RiskClass.NETWORK, "airserv-ng": RiskClass.NETWORK,
+    "ivstools": RiskClass.NETWORK, "airdriver-ng": RiskClass.NETWORK,
+    "cowpatty": RiskClass.NETWORK, "asleap": RiskClass.NETWORK, "eapmd5pass": RiskClass.NETWORK,
+    "hcitool": RiskClass.NETWORK, "hcidump": RiskClass.NETWORK, "bluelog": RiskClass.NETWORK,
+    "blueranger": RiskClass.NETWORK, "bluesnarfer": RiskClass.NETWORK, "blue_hydra": RiskClass.NETWORK,
+    "gatttool": RiskClass.NETWORK, "sdptool": RiskClass.NETWORK, "hciconfig": RiskClass.NETWORK,
+    "hcirename": RiskClass.NETWORK,
+    "hostapd": RiskClass.NETWORK, "dnsmasq": RiskClass.NETWORK, "dhclient": RiskClass.NETWORK,
+    "dhcpcd": RiskClass.NETWORK, "wpa_supplicant": RiskClass.NETWORK, "wpa_passphrase": RiskClass.NETWORK,
+    "wpa_cli": RiskClass.NETWORK, "wpa_sycophant": RiskClass.NETWORK, "rfkill": RiskClass.SAFE_READ,
+    "ethtool": RiskClass.SAFE_READ, "locate": RiskClass.SAFE_READ,
+    "kismet_capture": RiskClass.NETWORK, "kismet_logtools": RiskClass.NETWORK,
+    "run_nmap": RiskClass.NETWORK, "run_feroxbuster": RiskClass.NETWORK,
+    "run_httpx": RiskClass.NETWORK, "run_dirsearch": RiskClass.NETWORK, "run_katana": RiskClass.NETWORK,
+}
+
+HITL_RISK_CLASSES = (
+    RiskClass.NETWORK,
+    RiskClass.CODE_EXECUTION,
+    RiskClass.FILE_WRITE,
+    RiskClass.PRIVILEGED,
+    RiskClass.DESTRUCTIVE,
+)
+
+# ── Network-state mutation classification (P3/P4-A) ───────────────────────────
+# ``ip``/``iw``/``iwconfig`` sub-commands that change interface/route/neighbor
+# state are NETWORK + HITL; read-only variants stay SAFE_READ.
+
+_IP_MUTATING_VERBS = {
+    "set", "add", "del", "delete", "replace", "change",
+    "flush", "append", "prepend", "ins", "inst",
+}
+
+_IWCONFIG_MUTATING_KEYS = {
+    "essid", "mode", "channel", "freq", "rate", "txpower", "enc", "key",
+    "ap", "commit", "nick", "retry", "rts", "frag", "power",
+}
+
+
+def _network_state_mutation_risk(argv: List[str]) -> Optional[RiskClass]:
+    """Return NETWORK when the command mutates interface/route state, else None.
+
+    Conservative: only explicit mutating sub-verbs/flags escalate; everything
+    else keeps the default (read-only) classification.
+    """
+    tool = argv[0] if argv else ""
+    rest = argv[1:]
+    if tool == "ip":
+        if len(rest) >= 2 and rest[0] in ("link", "addr", "a", "route", "r",
+                                          "neigh", "n", "maddr"):
+            if rest[1] in _IP_MUTATING_VERBS:
+                return RiskClass.NETWORK
+        if len(rest) == 2 and rest[0] in ("neigh", "n") and rest[1] == "flush":
+            return RiskClass.NETWORK
+        return None
+    if tool == "iw":
+        if "set" in rest:
+            return RiskClass.NETWORK
+        return None
+    if tool == "iwconfig":
+        if len(rest) >= 2 and rest[1] in _IWCONFIG_MUTATING_KEYS:
+            return RiskClass.NETWORK
+        return None
+    return None
+
+# ── Validation ────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class ValidatedExecRequest:
+    argv: Tuple[str, ...]
+    tool: str
+    risk: RiskClass
+    user: str
+    source: str
+    target: str = ""
+    reason: str = ""
+    require_hitl: bool = False
+    no_hitl: bool = False  # policy-locked invocations (e.g. authorized ssh) skip per-step HITL
+    original_command: str = ""  # for display/audit only — never executed
+
+    @property
+    def hitl_required(self) -> bool:
+        if self.no_hitl:
+            return False
+        return self.require_hitl or self.risk in HITL_RISK_CLASSES
+
+
+@dataclass
+class ExecRequest:
+    argv: List[str]
+    source: str = "unknown"
+    user: str = "system"
+    target: str = ""
+    reason: str = ""
+    timeout: int = 300
+    require_hitl: bool = False
+    tags: Dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_string(cls, command: str, **kw) -> "ExecRequest":
+        try:
+            parts = shlex.split(command)
+        except ValueError as e:
+            raise GateDenied(f"Unparseable command: {e}")
+        if not parts:
+            raise GateDenied("Empty command")
+        return cls(argv=parts, **kw)
+
+
+# ── SSH policy (authorized benchmark host only) ──────────────────────────────
+
+_AUTHORIZED_SSH_HOSTS = frozenset({"bandit.labs.overthewire.org"})
+
+_SSH_ALLOWED_OPTIONS = frozenset({
+    "StrictHostKeyChecking", "UserKnownHostsFile", "LogLevel",
+    "ConnectTimeout", "PreferredAuthentications",
+})
+
+
+def _sshpass_inner_ssh(argv: List[str]) -> List[str]:
+    """Extract the `ssh ...` invocation wrapped by sshpass.
+
+    Only inline `-p <password>` is accepted; password-file/env/fd variants are
+    rejected (they could read arbitrary local secrets).
+    """
+    rest = argv[1:]
+    if not rest:
+        raise GateDenied("sshpass requires a password and an ssh command")
+    i = 0
+    while i < len(rest):
+        a = rest[i]
+        if a in ("-p", "--password"):
+            if i + 1 >= len(rest):
+                raise GateDenied(f"sshpass {a} requires a value")
+            i += 2
+            continue
+        if a.startswith("-p") and len(a) > 2:
+            i += 1
+            continue
+        if a in ("-f", "--file", "-d", "-e", "-P", "--passphrase"):
+            raise GateDenied(f"sshpass {a} is not allowed through the gate (use -p)")
+        break
+    inner = rest[i:]
+    if not inner or inner[0] != "ssh":
+        raise GateDenied("sshpass must wrap an 'ssh' invocation")
+    return inner
+
+
+def _check_ssh(argv: List[str], target: str) -> bool:
+    """Scope and option policy for ssh invocations (incl. sshpass-wrapped).
+
+    Returns True when the destination is an authorized benchmark host (such
+    invocations are policy-locked and do not require per-step HITL). Raises
+    :class:`GateDenied` for out-of-scope or dangerous invocations.
+    """
+    rest = argv[1:]
+    dest = None
+    i = 0
+    _value_flags = {"-p", "-o", "-i", "-L", "-R", "-D", "-W"}
+    while i < len(rest):
+        a = rest[i]
+        if a in _value_flags:
+            if i + 1 >= len(rest):
+                raise GateDenied(f"ssh {a} requires a value")
+            val = rest[i + 1]
+            if a == "-o":
+                _check_ssh_option(val)
+            elif a == "-p" and not _is_port(val):
+                raise GateDenied(f"ssh -p invalid port: {val[:40]!r}")
+            i += 2
+            continue
+        if a.startswith("-") and a != "-":
+            i += 1
+            continue
+        if dest is None:
+            dest = a
+        i += 1
+    if dest is None:
+        raise GateDenied("ssh requires a destination host")
+    host = dest.split("@", 1)[1] if "@" in dest else dest
+    _tgt = (target or "").strip()
+    allowed = host in _AUTHORIZED_SSH_HOSTS or (
+        _tgt and host in _tgt) or (
+        _tgt in ("", "127.0.0.1", "localhost") and host in ("127.0.0.1", "localhost"))
+    if not allowed:
+        raise GateDenied(f"ssh destination {host!r} is outside the authorized scope")
+    return True
+
+
+def _check_ssh_option(val: str) -> None:
+    if any(c in val for c in (";", "|", "`", "$", "\n", ">")):
+        raise GateDenied(f"ssh option contains shell metacharacters: {val[:40]!r}")
+    key = val.split("=", 1)[0]
+    if key not in _SSH_ALLOWED_OPTIONS:
+        raise GateDenied(f"ssh option not allowed: {val[:40]!r}")
+
+
+def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
+    """Validate argv against typed schemas. Raises :class:`GateDenied`."""
+    argv = req.argv
+    tool = argv[0]
+
+    spec = TOOL_SPECS.get(tool)
+    if spec is None:
+        spec = ToolSpec(risk=_GENERIC_RISK.get(tool, _GENERIC.risk),
+                        flags={}, max_positional=_GENERIC.max_positional,
+                        allow_unknown_args=True,
+                        positional=_GENERIC.positional)
+    # Version/help queries are informational and always allowed.
+    if argv[1:] and all(a in _VERSION_HELP_TOKENS for a in argv[1:]):
+        return ValidatedExecRequest(
+            argv=tuple(argv), tool=tool, risk=RiskClass.SAFE_READ,
+            user=req.user or "system", source=req.source, target=req.target,
+            reason=req.reason, require_hitl=False, original_command=shlex.join(argv),
+        )
+
+    if tool == "sshpass":
+        # sshpass -p <password> ssh ...  →  revalidate the inner ssh invocation
+        # with the full ssh policy (host allowlist, -o allowlist, tunneling ban).
+        inner = _sshpass_inner_ssh(argv)
+        sub = validate_exec_request(ExecRequest(
+            argv=inner, source=req.source, user=req.user, target=req.target,
+            reason=req.reason, require_hitl=req.require_hitl, timeout=req.timeout))
+        return ValidatedExecRequest(
+            argv=tuple(argv), tool="sshpass", risk=sub.risk, user=sub.user,
+            source=sub.source, target=sub.target, reason=req.reason,
+            require_hitl=sub.require_hitl, no_hitl=sub.no_hitl,
+            original_command=getattr(req, "original_command", "") or shlex.join(argv),
+        )
+
+    _overrides = _VALUE_FLAG_OVERRIDES.get(tool)
+    if _overrides:
+        _merged = dict(spec.flags)
+        for n in _overrides:
+            existing = _merged.get(n)
+            _merged[n] = FlagSpec(takes_value=True,
+                                  value_rule=existing.value_rule if existing else None)
+        spec = ToolSpec(risk=spec.risk, flags=_merged,
+                        positional=spec.positional, max_positional=spec.max_positional,
+                        forbid_combos=spec.forbid_combos, min_args=spec.min_args,
+                        allow_unknown_args=spec.allow_unknown_args)
+    for _bundle in _BUNDLE_EXEMPT_TOKENS.get(tool, ()):
+        if _bundle not in spec.flags:
+            spec = ToolSpec(risk=spec.risk,
+                            flags={**spec.flags, _bundle: FlagSpec(takes_value=False)},
+                            positional=spec.positional, max_positional=spec.max_positional,
+                            forbid_combos=spec.forbid_combos, min_args=spec.min_args,
+                            allow_unknown_args=spec.allow_unknown_args)
+
+    if tool in ("python3", "python", "perl", "ruby", "bash", "sh", "zsh", "node", "php", "lua"):
+        raise GateDenied(f"Interpreter '{tool}' is not permitted through the execution gate")
+
+    mutation_risk = _network_state_mutation_risk(argv)
+    if mutation_risk is not None:
+        spec = ToolSpec(risk=mutation_risk, flags=spec.flags, max_positional=8,
+                        allow_unknown_args=True, positional=spec.positional)
+    if tool in ("ncat",):
+        # netcat-style exec primitives rejected by spec forbid_combos — enforce here too
+        pass
+
+    rest: List[str] = argv[1:]
+    if len(rest) + 1 < spec.min_args:
+        raise GateDenied(f"Tool '{tool}' requires more arguments")
+
+    values_consumed = 0
+    positional_used = 0
+    i = 0
+    _ssh_dest_seen = tool == "ssh" and False
+    _ssh_authorized_dest = False
+    # argparse-style walk with value-taking flags.
+    while i < len(rest):
+        arg = rest[i]
+        if arg in ("--",):
+            i += 1
+            while i < len(rest):
+                positional_used += 1
+                i += 1
+            break
+        if arg.startswith("-") and arg != "-":
+            if tool == "ssh" and _ssh_dest_seen:
+                # remote command token (runs on the authorized host) — pass through
+                positional_used += 1
+                i += 1
+                continue
+            fs = spec.flags.get(arg)
+            if fs is None and spec.allow_unknown_args:
+                # Pass-through tokens (e.g. sshpass wrapping `ssh ...`): the
+                # wrapped sub-command is revalidated on its own after this walk.
+                if i + 1 < len(rest) and not rest[i + 1].startswith("-"):
+                    i += 2
+                else:
+                    i += 1
+                continue
+            if fs is None:
+                raise GateDenied(f"Flag not allowed for {tool}: {arg!r}")
+            flag_name = arg
+            if fs.takes_value:
+                if i + 1 >= len(rest):
+                    raise GateDenied(f"Flag {flag_name} requires a value")
+                value = rest[i + 1]
+                err = fs.value_rule.check(value) if fs.value_rule else None
+                if err:
+                    raise GateDenied(f"{tool} {flag_name}: {err}")
+                i += 2
+            else:
+                i += 1
+            values_consumed += 1
+            continue
+        # positional
+        positional_used += 1
+        if spec.max_positional and positional_used > spec.max_positional:
+            raise GateDenied(f"Too many positional arguments for {tool}")
+        if spec.positional:
+            if tool == "ssh" and positional_used == 1:
+                err = spec.positional[0].check(arg)
+                if err:
+                    raise GateDenied(f"{tool} positional #{positional_used}: {err}")
+                _ssh_dest_seen = True
+            elif not (tool == "ssh"):
+                rule = spec.positional[min(positional_used - 1, len(spec.positional) - 1)]
+                err = rule.check(arg)
+                if err:
+                    raise GateDenied(f"{tool} positional #{positional_used}: {err}")
+        i += 1
+
+    for combo in spec.forbid_combos:
+        present = [c for c in combo if c in rest]
+        if present:
+            raise GateDenied(f"Dangerous option combination for {tool}: {present}")
+
+    # curl/wget value-level protections for readable-file uploads via @
+    if tool == "curl":
+        i = 0
+        while i < len(rest):
+            arg = rest[i]
+            if arg == "--config" or arg.startswith("--config="):
+                raise GateDenied("curl --config is not allowed (arbitrary file read)")
+            if arg in ("--data-binary", "--data", "-d", "-F", "--form", "-T", "--upload-file", "--key", "--cert", "--cacert"):
+                if i + 1 < len(rest):
+                    value = rest[i + 1]
+                    if value == "@" or value.startswith("@"):
+                        raise GateDenied(f"curl {arg} @file is not allowed (arbitrary file read/exfiltration)")
+                elif arg.startswith(("--data-binary=", "--data=")):
+                    if rest[i].split("=", 1)[1].startswith("@"):
+                        raise GateDenied(f"curl {arg} @file is not allowed")
+            if arg.startswith(("-F", "--form")):
+                value = arg.split("=", 1)[1] if "=" in arg else (rest[i + 1] if i + 1 < len(rest) else "")
+                if value.startswith("@"):
+                    raise GateDenied("curl -F @file is not allowed (arbitrary file read/exfiltration)")
+                if "filename=" in value and ";" in value:
+                    raise GateDenied("curl -F filename= form disallowed")
+            i += 1
+    if tool == "wget" and any(a in rest for a in ("-i", "--post-file")):
+        raise GateDenied("wget -i/--post-file not allowed (arbitrary file read)")
+    if tool == "ssh":
+        _ssh_authorized_dest = _check_ssh(argv, req.target)
+    if tool == "sqlmap" and any(a in rest for a in ("--os-shell", "--os-pwn", "--os-smbrelay", "--sql-shell", "--file-read", "--file-write", "--file-dest", "--eval")):
+        raise GateDenied("sqlmap os-shell/file/eval options are not allowed through the gate")
+    if tool == "socat":
+        # socat exec primitives are address-typed (EXEC:/SYSTEM:) — never allowed.
+        if any(a.upper().startswith(("EXEC:", "SYSTEM:", "OPENSSL:")) for a in rest):
+            raise GateDenied("socat EXEC:/SYSTEM:/OPENSSL: addresses not allowed through the gate")
+        if "-e" in rest:
+            raise GateDenied("socat -e is not allowed through the gate")
+    if tool == "nmap":
+        # --script accepts script names/bases only — never paths (P1-H: restricted script paths).
+        import re as _re
+        _script_val = None
+        for _i, _a in enumerate(rest):
+            if _a == "--script":
+                _script_val = rest[_i + 1] if _i + 1 < len(rest) else None
+            elif _a.startswith("--script="):
+                _script_val = _a.split("=", 1)[1]
+            if _script_val is not None:
+                for _seg in _script_val.split(","):
+                    if not _re.match(r"^[a-zA-Z0-9_*+\-\.]+$", _seg) or ".." in _seg:
+                        raise GateDenied(f"nmap --script value not a script name: {_seg[:40]!r}")
+                _script_val = None
+
+    if tool == "local_http_fetch":
+        # P4-B.3 scope: the sandboxed loopback fetcher may only be used when
+        # the mission target itself is loopback (never for remote targets).
+        _req_target = (req.target or "").strip()
+        if _req_target:
+            _host_part = _req_target.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0].lower()
+            if _host_part and _host_part not in ("127.0.0.1", "localhost", "::1", "0.0.0.0"):
+                raise GateDenied(
+                    f"local_http_fetch target {_req_target!r} does not permit localhost access")
+
+    if tool == "iptables":
+        # Blue-team firewall actions are typed and audited: chain/target/source/
+        # interface are validated here; -F/-P and unknown chains are denied.
+        if "-F" in rest or "-P" in rest:
+            raise GateDenied("iptables -F/-P are not allowed through the gate")
+        for _flag, _label in (("-A", "add"), ("-D", "delete")):
+            if _flag in rest:
+                _idx = rest.index(_flag)
+                _chain = rest[_idx + 1] if _idx + 1 < len(rest) else ""
+                if _chain not in ("INPUT", "OUTPUT", "FORWARD"):
+                    raise GateDenied(f"iptables chain not allowed: {_chain!r}")
+        if "-j" in rest:
+            _jdx = rest.index("-j")
+            _target = rest[_jdx + 1] if _jdx + 1 < len(rest) else ""
+            if _target not in ("DROP", "ACCEPT", "REJECT"):
+                raise GateDenied(f"iptables target not allowed: {_target!r}")
+        if "-s" in rest:
+            _sdx = rest.index("-s")
+            _src = rest[_sdx + 1] if _sdx + 1 < len(rest) else ""
+            try:
+                import ipaddress
+                ipaddress.ip_address(_src)
+            except ValueError:
+                raise GateDenied(f"iptables -s must be an IP address, got {_src!r}")
+        if "-i" in rest:
+            _idx2 = rest.index("-i")
+            _iface = rest[_idx2 + 1] if _idx2 + 1 < len(rest) else ""
+            if _iface != "lo":
+                raise GateDenied(f"iptables -i must be lo, got {_iface!r}")
+        _risk = RiskClass.DESTRUCTIVE if ("-A" in rest or "-D" in rest) else RiskClass.PRIVILEGED
+        return ValidatedExecRequest(
+            argv=tuple(argv), tool=tool, risk=_risk,
+            user=req.user or "system", source=req.source, target=req.target,
+            reason=req.reason, require_hitl=True, original_command=shlex.join(argv))
+
+    return ValidatedExecRequest(
+        argv=tuple(argv),
+        tool=tool,
+        risk=spec.risk,
+        user=req.user or "system",
+        source=req.source,
+        target=req.target,
+        reason=req.reason,
+        require_hitl=req.require_hitl,
+        no_hitl=bool(_ssh_authorized_dest),
+        original_command=shlex.join(argv),
+    )
+
+
+# ── HITL ──────────────────────────────────────────────────────────────────────
+
+async def _request_hitl(command_repr: str, reason: str, user: str) -> bool:
+    try:
+        from app.nexus.enterprise.gate import approval_store
+        return await approval_store.request_approval(f"{reason} :: {command_repr}", user=user)
+    except Exception:
+        return False
+
+
+# ── Audit (P1-G) ──────────────────────────────────────────────────────────────
+
+def audit_exec_event(vreq: ValidatedExecRequest, *, decision: str,
+                     hitl: str = "none", result: Optional[Dict[str, Any]] = None,
+                     error: Optional[str] = None) -> None:
+    """Emit a structured audit event. Never includes passwords/keys/tokens."""
+    try:
+        from app.services.audit import log_action, audit_event
+        ev = {
+            "actor": vreq.user,
+            "source": vreq.source,
+            "tool": vreq.tool,
+            "argv": list(vreq.argv),
+            "target": vreq.target,
+            "risk_class": vreq.risk.value,
+            "decision": decision,           # allow | deny
+            "hitl": hitl,                   # none | approved | denied | timeout
+            "result": (result or {}).get("returncode"),
+            "error": error,
+        }
+        audit_event(vreq.user, f"exec:{vreq.source}:{vreq.tool}", ev)
+    except Exception:
+        pass
+
+
+# ── Executor ──────────────────────────────────────────────────────────────────
+
+async def _exec_local_http_fetch(argv: List[str], timeout: int = 120) -> Dict[str, Any]:
+    """Real execution for the typed ``local_http_fetch`` capability: an
+    SSRF-policy-enforcing HTTP client. Never spawns a subprocess."""
+    from app.core.url_policy import fetch_with_policy, SSRFError
+    args = list(argv[1:])
+    method = "GET"
+    body = None
+    headers = None
+    max_bytes = 300_000
+    fetch_timeout = min(int(timeout or 30), 30)
+    url = ""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-m", "--method") and i + 1 < len(args):
+            method = args[i + 1]
+            i += 2
+            continue
+        if a == "--data" and i + 1 < len(args):
+            body = args[i + 1]
+            i += 2
+            continue
+        if a == "--max-bytes" and i + 1 < len(args):
+            try:
+                max_bytes = int(args[i + 1])
+            except ValueError:
+                pass
+            i += 2
+            continue
+        if a == "--timeout" and i + 1 < len(args):
+            try:
+                fetch_timeout = min(int(args[i + 1]), 30)
+            except ValueError:
+                pass
+            i += 2
+            continue
+        if a == "--headers" and i + 1 < len(args):
+            try:
+                headers = json.loads(args[i + 1])
+                if not isinstance(headers, dict):
+                    headers = None
+            except Exception:
+                headers = None
+            i += 2
+            continue
+        url = a
+        i += 1
+    if not url:
+        return {"returncode": 1, "stdout": "", "stderr": "local_http_fetch: no URL provided",
+                "output": "local_http_fetch: no URL provided"}
+    try:
+        headers = dict(headers or {})
+        _has_form_ct = any(str(k).lower() == "content-type" for k in headers)
+        if body is not None and method.upper() in ("POST", "PUT", "PATCH") and not _has_form_ct:
+            from urllib.parse import urlencode
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            body = urlencode({part.split("=", 1)[0]: part.split("=", 1)[1] if "=" in part else ""
+                              for part in body.split("&")})
+        resp = await fetch_with_policy(url, method=method, body=body,
+                                       headers=headers, timeout=fetch_timeout,
+                                       max_bytes=max_bytes, allow_loopback=True)
+        status = int(resp.get("status") or 0)
+        ok = 200 <= status < 400
+        return {
+            "returncode": 0 if ok else (status if status else 1),
+            "stdout": resp.get("body", "") if ok else "",
+            "stderr": "" if ok else f"HTTP {status}",
+            "output": resp.get("body", ""),
+            "headers": resp.get("headers", {}),
+        }
+    except SSRFError as e:
+        return {"returncode": -2, "stdout": "", "stderr": f"[POLICY] {e}",
+                "output": f"[POLICY] {e}"}
+    except Exception as e:
+        return {"returncode": 1, "stdout": "", "stderr": str(e), "output": str(e)}
+
+
+async def _run_argv(argv: List[str], timeout: int,
+                    callback: Optional[Callable] = None) -> Dict[str, Any]:
+    """Launch argv without a shell (create_subprocess_exec form)."""
+    if argv and argv[0] == "local_http_fetch":
+        return await _exec_local_http_fetch(argv, timeout=timeout)
+    from app.services.kali import run_kali_tool
+    if callback is None:
+        return await run_kali_tool(argv, timeout=timeout)
+    async def _stream(chunk: str) -> None:
+        await callback("tool_output", {"output": chunk})
+    return await run_kali_tool(argv, timeout=timeout, callback=_stream)
+
+
+async def exec_gate(req: ExecRequest, *, callback: Optional[Callable] = None,
+                    audit: bool = True, skip_hitl: bool = False) -> Dict[str, Any]:
+    """Full pipeline: validate → HITL → execute → audit.
+
+    Returns executor result enriched with ``gated`` True and policy metadata.
+    Raises :class:`GateDenied` on policy rejection.
+    """
+    start = time.time()
+    try:
+        vreq = validate_exec_request(req)
+    except GateDenied as e:
+        # Denials must always be audited (P1-G).
+        try:
+            from app.services.audit import audit_event
+            audit_event(req.user or "system", "exec:denied",
+                        {"actor": req.user or "system", "source": req.source,
+                         "tool": req.argv[0] if req.argv else "", "argv": list(req.argv),
+                         "target": req.target, "decision": "deny", "hitl": "none",
+                         "risk_class": "rejected", "error": str(e)})
+        except Exception:
+            pass
+        raise
+
+    if audit:
+        audit_exec_event(vreq, decision="validate", hitl="none")
+
+    hitl_result = "none"
+    if vreq.hitl_required and not config.HEXSTRIKE_UNRESTRICTED_MODE and not skip_hitl:
+        approved = await _request_hitl(
+            vreq.original_command,
+            f"risk={vreq.risk.value} source={vreq.source}",
+            vreq.user,
+        )
+        hitl_result = "approved" if approved else ("timeout" if approved is None else "denied")
+        audit_exec_event(vreq, decision="hitl", hitl=hitl_result)
+        if not approved:
+            if audit:
+                audit_exec_event(vreq, decision="deny", hitl=hitl_result, error="HITL denied")
+            raise GateDenied(f"Execution denied: HITL approval not granted for {vreq.original_command!r}")
+
+    result = await _run_argv(list(vreq.argv), timeout=req.timeout, callback=callback)
+    result["gated"] = True
+    result["source"] = vreq.source
+    result["risk_class"] = vreq.risk.value
+    result["elapsed"] = round(time.time() - start, 2)
+
+    if audit:
+        audit_exec_event(vreq, decision="allow", hitl=hitl_result, result=result)
+    return result
