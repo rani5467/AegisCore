@@ -18,6 +18,14 @@ from app.db.models import Base
 
 logger = logging.getLogger(__name__)
 
+# P0-5: explicit boot-mode banner — the deployment mode must be visible in
+# every boot log, never implied by an absent flag.
+from app.core.unrestricted import banner_lines as _mode_banner
+for _line in _mode_banner(getattr(config, "HEXSTRIKE_UNRESTRICTED_MODE", False)):
+    logger.critical(_line)
+if not getattr(config, "HEXSTRIKE_UNRESTRICTED_MODE", False):
+    logger.info("Execution mode: RESTRICTED (typed tool validation ON)")
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Initialization
 # ──────────────────────────────────────────────────────────────────────────────
@@ -130,6 +138,8 @@ app.include_router(container_security_api.router, prefix=API_PREFIX, tags=["Cont
 app.include_router(wireless_iot_api.router, prefix=API_PREFIX, tags=["Wireless & IoT"])
 app.include_router(orchestrator_api.router, prefix=API_PREFIX, tags=["Orchestrator"])
 app.include_router(process_api.router, prefix=API_PREFIX, tags=["Process Management"])
+# D-9: signal endpoints are a separate admin-gated sub-router
+app.include_router(process_api._signal_router, prefix=API_PREFIX, tags=["Process Management"])
 app.include_router(strix_api.router, prefix=API_PREFIX, tags=["Strix Tools"])
 
 # WebSocket routes (not versioned)
@@ -143,7 +153,8 @@ mcp_bridge.mount_mcp(app)
 async def mcp_gate_middleware(request: Request, call_next):
     if request.url.path.startswith("/mcp"):
         from fastapi.responses import JSONResponse
-        from app.core.token_validation import validate_token
+        from app.core.token_validation import decode_token_payload
+        from app.core.request_identity import set_current_user
         if not config.MCP_BRIDGE_ENABLED:
             return JSONResponse(status_code=404, content={"detail": "MCP bridge disabled. Enable from System Config."})
         auth_header = request.headers.get("Authorization", "")
@@ -152,19 +163,26 @@ async def mcp_gate_middleware(request: Request, call_next):
             ws_proto = request.headers.get("sec-websocket-protocol", "")
             if ws_proto:
                 token = ws_proto.split(",")[0].strip()
-        if not token or not await validate_token(token):
+        payload = decode_token_payload(token) if token else None
+        if payload is None:
             return JSONResponse(status_code=401, content={"detail": "MCP requires authentication"})
+        # P1-F: propagate the authenticated identity into the tool-call task
+        # so every gated execution is attributable to a real user.
+        set_current_user(str(payload.get("sub") or ""))
         request.state.user_token = token
     return await call_next(request)
 
 @app.get("/api/v1/health")
 async def health_check():
     """System heartbeat for uptime monitoring"""
+    from app.core.unrestricted import status as _unrestricted_status
     return {
         "status": "operational",
         "version": config.VERSION,
         "platform": config.PLATFORM,
-        "engine": "NEXUS v4.1"
+        "engine": "NEXUS v4.1",
+        # P0-5: the effective deployment mode must be observable, not silent
+        "mode": _unrestricted_status(getattr(config, "HEXSTRIKE_UNRESTRICTED_MODE", False)),
     }
 
 # ──────────────────────────────────────────────────────────────────────────────
