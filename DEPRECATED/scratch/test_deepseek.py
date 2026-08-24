@@ -2,7 +2,8 @@ import litellm
 import asyncio
 import os
 
-os.environ["DEEPSEEK_API_KEY"] = "sk-33efd1cc16ce4657960513d629cc3726"
+if not os.environ.get("DEEPSEEK_API_KEY"):
+    raise SystemExit("Set %s in the environment (hardcoded key removed for security)" % "DEEPSEEK_API_KEY")
 
 async def test():
     try:

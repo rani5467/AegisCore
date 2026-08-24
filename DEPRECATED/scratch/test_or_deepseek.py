@@ -2,7 +2,8 @@ import litellm
 import asyncio
 import os
 
-os.environ["OPENROUTER_API_KEY"] = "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"
+if not os.environ.get("OPENROUTER_API_KEY"):
+    raise SystemExit("Set %s in the environment (hardcoded key removed for security)" % "OPENROUTER_API_KEY")
 
 async def test():
     try:

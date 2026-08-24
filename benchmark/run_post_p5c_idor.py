@@ -57,10 +57,28 @@ def _post(path, payload, token=None):
         return json.loads(r.read().decode())
 
 
+def _admin_login_body():
+    """Benchmark admin credentials come from the environment only.
+
+    Hardcoded credentials were removed during security remediation
+    (audit P0-7). Set AEGISCORE_BENCH_ADMIN_USER / AEGISCORE_BENCH_ADMIN_PASSWORD.
+    """
+    import os as _os
+    from urllib.parse import urlencode as _urlencode
+    _user = _os.environ.get("AEGISCORE_BENCH_ADMIN_USER", "admin")
+    _pw = _os.environ.get("AEGISCORE_BENCH_ADMIN_PASSWORD", "")
+    if not _pw:
+        raise SystemExit(
+            "AEGISCORE_BENCH_ADMIN_PASSWORD is not set. Hardcoded benchmark "
+            "credentials were removed for security; export the local admin "
+            "password to run this harness.")
+    return _urlencode({"username": _user, "password": _pw}).encode()
+
+
 def login():
     req = urllib.request.Request(
         BASE + "/api/v1/auth/login", method="POST",
-        data=b"username=admin&password=HexStrike@2026")
+        data=_admin_login_body())
     with urllib.request.urlopen(req) as r:
         return json.loads(r.read().decode())["access_token"]
 

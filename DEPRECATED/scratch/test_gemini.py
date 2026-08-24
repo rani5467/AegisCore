@@ -2,7 +2,8 @@ import litellm
 import asyncio
 import os
 
-os.environ["GEMINI_API_KEY"] = "AIzaSyCq43a4j3wA2FG6NFr_gVjN7uPAAu_yaDo"
+if not os.environ.get("GEMINI_API_KEY"):
+    raise SystemExit("Set %s in the environment (hardcoded key removed for security)" % "GEMINI_API_KEY")
 
 async def test():
     try:
