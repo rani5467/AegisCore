@@ -239,3 +239,75 @@ async def test_run_tool_uses_context_identity(monkeypatch):
     importlib.reload  # keep reference stable
     out = await m.run_tool("ls", ["ls"])
     assert captured["user"] == "analyst-9"
+
+
+class TestF8UnpinnedJsChain:
+    """F-8: an unpinned browser session allowed execute_js to navigate
+    anywhere (post-check compared the page with itself) and the passive
+    read methods had no scope check at all — a full SSRF-read chain."""
+
+    def _instance(self):
+        from app.services.browser_agent import BrowserInstance
+
+        class FakePage:
+            url = "about:blank"
+
+            async def evaluate(self, script):
+                if "location" in script:
+                    self.url = "http://169.254.169.254/latest/meta-data/"
+                return "eval-ok"
+
+            async def content(self):
+                return "PAGE-CANARY-CONTENT"
+
+        bi = BrowserInstance()
+        fp = FakePage()
+        bi._pages = {"t1": fp}
+        bi._active_tab_id = "t1"
+        return bi, fp
+
+    def test_unpinned_js_navigation_denied(self):
+        import asyncio
+        bi, fp = self._instance()
+        r = asyncio.run(bi.execute_js("location.href='http://evil'"))
+        assert "[scope]" in str(r.get("error", "")), r
+        # page never navigated
+        assert fp.url == "about:blank"
+
+    def test_unpinned_passive_reads_denied(self):
+        import asyncio
+        bi, _ = self._instance()
+        assert "[scope]" in asyncio.run(bi.get_page_source())
+        assert "[scope]" in asyncio.run(bi.screenshot())
+
+    def test_offpin_page_read_denied(self):
+        import asyncio
+        bi, fp = self._instance()
+        bi._pinned_origin = "http://127.0.0.1:3000/"
+        fp.url = "http://10.9.9.9/"           # left the pin without JS help
+        assert "[scope]" in asyncio.run(bi.get_page_source())
+        out = asyncio.run(bi.execute_js("1+1"))
+        assert "[scope]" in str(out)
+
+    def test_blank_tab_then_pin_flow_still_works(self):
+        """Benign path: goto pins; same-origin JS + reads succeed."""
+        import asyncio
+        from unittest.mock import AsyncMock
+
+        async def main():
+            bi, fp = self._instance()
+            fp.url = "about:blank"
+            async def fake_goto(url, timeout=30000, wait_until="networkidle"):
+                from app.core.browser_scope import validate_navigation
+                validate_navigation(url, bi._pinned_origin)
+                bi._pinned_origin = url
+                fp.url = url
+                return type("R", (), {"status": 200})()
+            bi._active_page = lambda: fp
+            bi.goto = fake_goto
+            await bi.goto("http://127.0.0.1:3000/")
+            assert bi._pinned_origin == "http://127.0.0.1:3000/"
+            fp.evaluate = AsyncMock(return_value=42)
+            assert await bi.execute_js("2*21") == 42
+
+        asyncio.run(main())

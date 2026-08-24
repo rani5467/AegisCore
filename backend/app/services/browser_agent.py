@@ -125,17 +125,47 @@ class BrowserInstance:
             "content_type": await self._get_content_type(page),
         }
 
+    def _scope_check_active_page(self) -> str | None:
+        """F-8: shared gate for every page-touching method.
+
+        Returns an error string when the active page may not be touched:
+        - no pinned origin yet (an unvalidated navigation must never be
+          interacted with — the old code let execute_js navigate anywhere
+          pre-pin and then read the result through these scope-blind
+          methods); pinning happens ONLY through the validated goto/new_tab;
+        - pinned origin exists but the page has left it.
+        """
+        from app.core.browser_scope import same_origin
+        page = self._active_page()
+        url = getattr(page, "url", "") or ""
+        if self._pinned_origin is None:
+            return ("[scope] no pinned origin yet — refusing to touch page "
+                    f"at {url[:80]!r}; navigate first")
+        if not same_origin(url, self._pinned_origin):
+            return (f"[scope] active page {url[:80]!r} is outside the "
+                    f"pinned origin {self._pinned_origin[:80]!r}")
+        return None
+
     async def screenshot(self, full_page: bool = True) -> str:
+        err = self._scope_check_active_page()
+        if err:
+            return err
         page = self._active_page()
         raw = await page.screenshot(full_page=full_page, type="png")
         return base64.b64encode(raw).decode("utf-8")
 
     async def get_page_source(self, max_length: int = 30000) -> str:
+        err = self._scope_check_active_page()
+        if err:
+            return err
         page = self._active_page()
         source = await page.content()
         return source[:max_length]
 
     async def click(self, selector: str) -> dict[str, Any]:
+        err = self._scope_check_active_page()
+        if err:
+            return {"error": err}
         page = self._active_page()
         try:
             await page.click(selector, timeout=5000)
@@ -145,6 +175,9 @@ class BrowserInstance:
             return {"error": str(e)}
 
     async def type_text(self, selector: str, text: str) -> dict[str, Any]:
+        err = self._scope_check_active_page()
+        if err:
+            return {"error": err}
         page = self._active_page()
         try:
             await page.fill(selector, text, timeout=5000)
@@ -153,6 +186,9 @@ class BrowserInstance:
             return {"error": str(e)}
 
     async def press_key(self, key: str) -> dict[str, Any]:
+        err = self._scope_check_active_page()
+        if err:
+            return {"error": err}
         page = self._active_page()
         try:
             await page.press("body", key)
@@ -163,17 +199,19 @@ class BrowserInstance:
     async def execute_js(self, script: str) -> Any:
         # P0-6/P1-F: JS may only run on a page inside the pinned origin, and
         # the origin is re-verified afterwards (a redirect mid-JS counts).
+        # F-8: JS on an UNPINNED session was entirely unvalidated — a script
+        # could navigate anywhere first and the old post-check compared the
+        # page with itself. Pin-or-blank is now mandatory before any JS.
         from app.core.browser_scope import same_origin
+        err = self._scope_check_active_page()
+        if err:
+            return {"error": err}
         page = self._active_page()
-        if self._pinned_origin and not same_origin(page.url, self._pinned_origin):
-            return {"error":
-                    f"[scope] active page {page.url[:80]!r} is outside the "
-                    f"pinned origin — JS execution denied"}
         try:
             result = await page.evaluate(script)
         except Exception as e:
             return {"error": str(e)}
-        if not same_origin(page.url, self._pinned_origin or page.url):
+        if not same_origin(page.url, self._pinned_origin):
             return {"error":
                     "[scope] page left the pinned origin during JS execution"}
         return result
@@ -228,10 +266,16 @@ class BrowserInstance:
         return result
 
     async def extract_links(self) -> list[str]:
+        err = self._scope_check_active_page()
+        if err:
+            return []
         page = self._active_page()
         return await page.evaluate("Array.from(document.querySelectorAll('a[href]')).map(a => a.href)")
 
     async def extract_forms(self) -> list[dict[str, Any]]:
+        err = self._scope_check_active_page()
+        if err:
+            return []
         page = self._active_page()
         return await page.evaluate("""() => {
             return Array.from(document.forms).map(f => ({
