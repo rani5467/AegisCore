@@ -220,3 +220,30 @@ async def async_validate_url(url: str) -> tuple[str, int]:
     """Async stand-in of :func:`validate_url` for callers that already await."""
     h, p, _ = validate_url(url)
     return h, p
+
+
+# ── Pinned outbound intel hosts (P1-D) ───────────────────────────────────────
+# Enrichment callers (CVE intel, threat API, model catalog) talk to FIXED
+# infrastructure only. Every request site asserts its URL against this
+# allowlist so a future edit cannot silently pass attacker-influenced URLs.
+INTEL_HOSTS = frozenset({
+    "services.nvd.nist.gov",
+    "nvd.nist.gov",
+    "api.github.com",
+    "cve.circl.lu",
+    "hashlookup.circl.lu",
+    "emailrep.io",
+    "openrouter.ai",
+})
+
+
+def assert_pinned_host(url: str) -> str:
+    """Raise SSRFError unless ``url`` points at a pinned intel host.
+    Returns the validated hostname for logging."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("https",):
+        raise SSRFError(f"intel fetch must use https, got {parsed.scheme!r}")
+    host = (parsed.hostname or "").lower()
+    if host not in INTEL_HOSTS:
+        raise SSRFError(f"host {host!r} is not on the pinned intel allowlist")
+    return host

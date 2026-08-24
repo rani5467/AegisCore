@@ -10,7 +10,7 @@ Verifies:
 
 import os
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import AsyncMock, patch, MagicMock
 
 from app.core.exec_gate import GateDenied
 from app.nexus.execution_outcome import outcome_from_denial
@@ -53,7 +53,12 @@ def test_rewrite_unobtained_sshpass_password_without_env():
 
 @pytest.mark.asyncio
 async def test_execute_step_no_crash_on_sshpass():
-    """Verify execute_step runs without NameError when processing sshpass step."""
+    """Verify execute_step runs without NameError when processing sshpass step.
+
+    P1-B policy update: ssh/sshpss steps are ALWAYS gated by HITL (no_hitl was
+    removed for remote shell access), so the approval flow is patched to
+    auto-approve; a denial would still exercise the same code paths.
+    """
     planner = Planner()
     step = MissionStep(
         id=1,
@@ -63,8 +68,9 @@ async def test_execute_step_no_crash_on_sshpass():
     )
     state = MissionState(goal="Execute SSH step", target="127.0.0.1")
 
-    # Should complete without raising NameError
-    with patch.dict(os.environ, {"HEXSTRIKE_FALLBACK_SSH_PASS": "testpass"}):
+    with patch.dict(os.environ, {"HEXSTRIKE_FALLBACK_SSH_PASS": "testpass"}), \
+         patch("app.nexus.enterprise.gate.approval_store.request_approval",
+               new=AsyncMock(return_value=True)):
         await planner.execute_step(step, state)
         assert step.status in ("done", "failed")
 

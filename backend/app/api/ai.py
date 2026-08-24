@@ -182,6 +182,15 @@ async def ai_chat(request: Request, req: ChatRequest, user=Depends(get_current_u
 
                     _hb = _aio.create_task(_mission_heartbeat())
                     try:
+                        # P0-5: persistent red banner into the mission trace
+                        # whenever unrestricted mode is active — the mode is
+                        # never silent in a mission's recorded evidence.
+                        from app.core.unrestricted import banner_lines as _mode_banner
+                        from app.core import config as _cfg
+                        for _bl in _mode_banner(getattr(_cfg, "HEXSTRIKE_UNRESTRICTED_MODE", False)):
+                            logger.critical("MISSION TRACE: %s", _bl)
+                            await nexus_ws_callback("mode_banner", {"line": _bl})
+
                         # Generate plan once
                         from app.nexus.planner import Planner
                         _planner = Planner(callback=nexus_ws_callback)

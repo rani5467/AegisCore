@@ -1,11 +1,20 @@
 import aiohttp
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends
 from app.core import config
+from app.core.url_policy import assert_pinned_host as _pin
 from app.api.auth import get_current_user
 
 _logger = logging.getLogger(__name__)
+
+
+def _pin_path(segment: str) -> str:
+    """P1-D: interpolated path segments must carry no URL structure."""
+    if not re.match(r"^[A-Za-z0-9_.@:-]+$", segment) or ".." in segment:
+        raise ValueError(f"unsafe indicator path segment")
+    return segment
 
 router = APIRouter(prefix="/threat", tags=["threat"])
 
@@ -22,7 +31,7 @@ async def get_cve_feed(limit: int = 20):
             "pubEndDate": end_date.strftime("%Y-%m-%dT23:59:59.999"),
         }
         async with aiohttp.ClientSession() as session:
-            async with session.get("https://services.nvd.nist.gov/rest/json/cves/2.0", params=params, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+            async with session.get(_pin("https://services.nvd.nist.gov/rest/json/cves/2.0"), params=params, timeout=aiohttp.ClientTimeout(total=5)) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     cves = []
@@ -45,8 +54,6 @@ async def get_cve_feed(limit: int = 20):
     # Fallback removed - no fake data on UI
     return {"cves": [], "source": "API Unavailable", "total": 0}
 
-import re
-
 @router.get("/ioc-check/{indicator}")
 async def check_ioc(indicator: str, user=Depends(get_current_user)):
     """Smart IOC routing: Uses Free Authless APIs (CIRCL, EmailRep) or VT for IPs"""
@@ -56,7 +63,7 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
     if re.match(r"^CVE-\d{4}-\d{4,}$", indicator, re.IGNORECASE):
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get(f"https://cve.circl.lu/api/cve/{indicator}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                async with session.get(f"https://cve.circl.lu/api/cve/{_pin_path(indicator)}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
                     if resp.status == 200:
                         data = await resp.json()
                         if data:
@@ -78,7 +85,7 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
         hash_type = "md5" if len(indicator) == 32 else "sha1" if len(indicator) == 40 else "sha256"
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get(f"https://hashlookup.circl.lu/lookup/{hash_type}/{indicator}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                async with session.get(f"https://hashlookup.circl.lu/lookup/{hash_type}/{_pin_path(indicator)}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
                     if resp.status == 200:
                         data = await resp.json()
                         return {
@@ -100,7 +107,7 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
     if re.match(r"^[\w\.-]+@[\w\.-]+\.\w+$", indicator):
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get(f"https://emailrep.io/{indicator}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                async with session.get(f"https://emailrep.io/{_pin_path(indicator)}", timeout=aiohttp.ClientTimeout(total=10)) as resp:
                     if resp.status == 200:
                         data = await resp.json()
                         return {

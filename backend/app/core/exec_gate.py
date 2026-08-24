@@ -102,11 +102,32 @@ class ValueRule:
     kind: str  # plain | url | host | payload | flagtext | path || url(ssrf) etc.
     safe_kind: Optional[str] = None  # when set: route value through SafePath ("read"/"write") or url_policy ("url")
 
-    def check(self, value: str) -> Optional[str]:
+    def check(self, value: str,
+              target_scope: Optional["TargetScope"] = None) -> Optional[str]:
         if self.kind == "plain":
             if not _plain(value):
                 return f"value not plain: {value[:40]!r}"
         elif self.kind == "url":
+            if self.safe_kind == "mission_url":
+                # P1-D: tool URLs are clamped to the mission target scope
+                # (same-host/scope rule as browser_observe). Full internet
+                # SSRF validation is NOT applied — mission targets are
+                # routinely loopback/RFC1918 — scope membership IS the policy.
+                if not _is_url(value):
+                    return f"value not a URL: {value[:40]!r}"
+                from urllib.parse import urlsplit
+                try:
+                    h = (urlsplit(value).hostname or "").lower().rstrip(".")
+                except ValueError:
+                    return f"malformed URL: {value[:40]!r}"
+                if not h:
+                    return f"URL has no host: {value[:40]!r}"
+                if target_scope is None:
+                    return "no mission scope available for URL authorization"
+                if not target_scope.contains(h):
+                    return (f"URL host {h!r} is outside the mission "
+                            f"target scope")
+                return None
             if not _is_url(value):
                 return f"value not a URL: {value[:40]!r}"
             if self.safe_kind == "url":
@@ -118,6 +139,17 @@ class ValueRule:
         elif self.kind == "urlhost":
             if not _is_url_or_hostport(value):
                 return f"value not a URL or host:port: {value[:40]!r}"
+            if self.safe_kind == "mission_url":
+                # P1-D: bare host[:port] forms get the same scope clamp.
+                v = value
+                if "://" in v:
+                    from urllib.parse import urlsplit
+                    v = urlsplit(v).netloc.rsplit("@", 1)[-1]
+                v = v.split("/", 1)[0].rsplit(":", 1)[0]
+                if target_scope is None:
+                    return "no mission scope available for host authorization"
+                if not target_scope.contains(v.lower()):
+                    return (f"host {v!r} is outside the mission target scope")
         elif self.kind == "host":
             # P17: models consistently write the mission target with its
             # scheme ("http://127.0.0.1:3000"); tolerate a URL-shaped host by
@@ -179,6 +211,9 @@ def _flags(*names, takes_value: bool = False, kind: str = "flagtext",
 
 _URL_ARG = ValueRule("url", safe_kind="url")
 _URL_RAW = ValueRule("url")
+# P1-D: tool URLs clamped to the mission target scope (same-host rule).
+_MISSION_URL_ARG = ValueRule("url", safe_kind="mission_url")
+_MISSION_URLHOST_ARG = ValueRule("urlhost", safe_kind="mission_url")
 _HOST_ARG = ValueRule("host")
 _SSH_TARGET_ARG = ValueRule("sshhost")
 _PLAIN_ARG = ValueRule("plain")
@@ -221,7 +256,7 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
         flags={**_flags("--batch", "--level", "--risk", "--random-agent", "--tables",
                         "--dbs", "--dump", "--current-db", "--threads", "--timeout",
                         "--retries", "--headers", "--cookie", "--dbms", "-p", "--string"),
-               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "--os-shell": FlagSpec(), "--os-pwn": FlagSpec(), "--os-smbrelay": FlagSpec(),
                "--file-read": FlagSpec(takes_value=True), "--file-write": FlagSpec(takes_value=True),
                "--file-dest": FlagSpec(takes_value=True),
@@ -231,24 +266,26 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
     "gobuster": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("dir", "dns", "vhost", "fuzz", "-t", "-k", "-e", "--timeout",
                         "-x", "-H", "--no-error"),
-               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
         max_positional=1),
     "ffuf": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("-t", "-mc", "-fc", "-H", "-x", "-X", "-r", "-k", "-fs", "-fw"),
-               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
         max_positional=0),
     "nikto": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("-Tuning", "-maxtime", "-nointeractive", "-o", "-Format", "-ssl"),
-               "-h": FlagSpec(takes_value=True, value_rule=ValueRule("urlhost"))},
+               "-h": FlagSpec(takes_value=True, value_rule=_MISSION_URLHOST_ARG)},
+        positional=(_MISSION_URLHOST_ARG,),
         max_positional=1),
     "whatweb": ToolSpec(risk=RiskClass.NETWORK,
-        flags={**_flags("-a", "-v", "--log-json"), "-h": FlagSpec(takes_value=True, value_rule=_URL_RAW)},
+        flags={**_flags("-a", "-v", "--log-json"), "-h": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG)},
+        positional=(_MISSION_URLHOST_ARG,),
         max_positional=1),
     "wpscan": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("--enumerate", "--force", "--random-user-agent", "--plugins-detection"),
-               "--url": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "--url": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "--api-token": FlagSpec(takes_value=True)},
         max_positional=1),
     "hydra": ToolSpec(risk=RiskClass.NETWORK,
@@ -260,40 +297,44 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
         flags={**_flags("--json", "-w", "-t"), "--exclude": FlagSpec(takes_value=True)},
         max_positional=2),
     "nuclei": ToolSpec(risk=RiskClass.NETWORK,
-        flags={**_flags("-t", "-tags", "-severity", "-rate", "-silent", "-o", "-json", "-u"),
+        flags={**_flags("-t", "-tags", "-severity", "-rate", "-silent", "-o", "-json"),
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "-l": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        positional=(_MISSION_URL_ARG,),
         max_positional=1),
     "dalfox": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("--pipe", "--format", "--silence", "--proxy"), },
+        positional=(_MISSION_URL_ARG,),
         max_positional=1),
     "wfuzz": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("-z", "-t", "--hc", "--hl", "--hh"),
                "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG),
-               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW)},
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG)},
         max_positional=1),
     "dirb": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("-r", "-z"),
-               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
-        positional=(_URL_ARG,), max_positional=1),
-    "dirbuster": ToolSpec(risk=RiskClass.NETWORK, max_positional=1),
+        positional=(_MISSION_URL_ARG,), max_positional=1),
+    "dirbuster": ToolSpec(risk=RiskClass.NETWORK,
+        positional=(_MISSION_URLHOST_ARG,), max_positional=1),
     "feroxbuster": ToolSpec(risk=RiskClass.NETWORK,
-        flags={**_flags("-t", "-k", "-x", "-o"), "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+        flags={**_flags("-t", "-k", "-x", "-o"), "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
         max_positional=1),
     "httpx": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("-sc", "-title", "-json", "-td", "-silent", "-timeout", "-threads"),
-               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "-l": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
         max_positional=1),
     "dirsearch": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("-t", "-e", "-x", "--timeout", "-w"),
-               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG),
                "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
         max_positional=1),
     "katana": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("-d", "-jc", "-kf", "-silent", "-timeout"),
-               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW)},
+               "-u": FlagSpec(takes_value=True, value_rule=_MISSION_URL_ARG)},
         max_positional=1),
     "rustscan": ToolSpec(risk=RiskClass.NETWORK,
         flags={**_flags("--ulimit", "--range"), "-a": FlagSpec(takes_value=True, value_rule=_HOST_ARG),
@@ -449,9 +490,25 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
     "printf": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=4),
     "sort_used": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=1),
     "xargs": ToolSpec(risk=RiskClass.PRIVILEGED, flags={**_flags("-d", "-I", "-n", "-0", "-P", "-t")}, max_positional=4),
-    "awk": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
-    "sed": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=2),
-    "env": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=3),
+    # P1-A: awk/sed remain SAFE_READ for benign parsing; execution/write
+    # constructs are denied by _check_awk_program_text/_check_sed_program_text.
+    "awk": ToolSpec(
+        risk=RiskClass.SAFE_READ,
+        flags={"-F": FlagSpec(takes_value=True, value_rule=_PLAIN_ARG),
+               "-v": FlagSpec(takes_value=True, value_rule=_FLAGTEXT_ARG),
+               "--posix": FlagSpec(takes_value=False),
+               "-g": FlagSpec(takes_value=False)},
+        max_positional=2),
+    "sed": ToolSpec(
+        risk=RiskClass.SAFE_READ,
+        flags={**_flags("-n", "-E", "-r", "--posix"),
+               "-e": FlagSpec(takes_value=True, value_rule=_FLAGTEXT_ARG)},
+        max_positional=2),
+    "env": ToolSpec(risk=RiskClass.SAFE_READ,
+                    flags={**_flags("-i", "-0", "--ignore-environment"),
+                           "-u": FlagSpec(takes_value=True, value_rule=_PLAIN_ARG),
+                           "--unset": FlagSpec(takes_value=True, value_rule=_PLAIN_ARG)},
+                    max_positional=16),
     "which": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=1),
     "whoami": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=0),
     "id": ToolSpec(risk=RiskClass.SAFE_READ, max_positional=0),
@@ -583,7 +640,7 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
     ),
     "browser_observe": ToolSpec(
         risk=RiskClass.SAFE_READ,
-        positional=(_URL_RAW,),
+        positional=(_MISSION_URL_ARG,),
         max_positional=1,
     ),
 }
@@ -717,7 +774,7 @@ class ValidatedExecRequest:
     target: str = ""
     reason: str = ""
     require_hitl: bool = False
-    no_hitl: bool = False  # policy-locked invocations (e.g. authorized ssh) skip per-step HITL
+    no_hitl: bool = False  # reserved for policy-locked invocations; NEVER set for ssh (P0-4)
     original_command: str = ""  # for display/audit only — never executed
     vault_headers: Optional[Dict[str, str]] = None
 
@@ -742,6 +799,17 @@ class ExecRequest:
     # the mission. Attached by the planner for same-host authenticated steps
     # ONLY; values never enter argv, audit text, or any serialization.
     vault_headers: Optional[Dict[str, str]] = None
+    # P1-B: structured mission scope. Parsed once from the mission-owned
+    # target (or supplied explicitly by the caller); authorization checks use
+    # exact membership against this structure — never free-text matching.
+    target_scope: Optional[TargetScope] = None
+    # P1-F: stdin payload for stdin-filter tools (waybackurls/hakrawler).
+    # Never shell text — forwarded verbatim to the child's stdin pipe.
+    stdin_input: Optional[str] = None
+
+    def __post_init__(self):
+        if self.target_scope is None:
+            self.target_scope = TargetScope.from_target(self.target)
 
     @classmethod
     def from_string(cls, command: str, **kw) -> "ExecRequest":
@@ -754,7 +822,100 @@ class ExecRequest:
         return cls(argv=parts, **kw)
 
 
-# ── SSH policy (authorized benchmark host only) ──────────────────────────────
+# ── Mission target scope (P1-B) ──────────────────────────────────────────────
+# The mission target is parsed ONCE into a structured {hosts, cidrs} scope.
+# Authorization decisions compare against this structure with exact netloc/IP
+# membership — never against free text (a substring test such as
+# ``host in target`` admitted "0.0.11" when the target was "10.0.0.11").
+
+
+def _normalize_scope_host(token: str) -> str:
+    """Normalize a host token: extract netloc from URL-shaped input, lowercase,
+    strip IPv6 brackets and trailing dots. Raises ValueError on junk."""
+    v = token.strip()
+    if v.startswith("-") or not v:
+        raise ValueError(f"not a host token: {token!r}")
+    if "://" in v:
+        from urllib.parse import urlsplit
+        v = urlsplit(v).netloc or ""
+        # netloc may carry credentials/port — reduce to hostname
+        v = v.rsplit("@", 1)[-1]
+    v = v.split("/", 1)[0]
+    if v.startswith("["):                      # [::1]:2220 form
+        v = v[1:].split("]", 1)[0]
+    else:
+        v = v.rsplit(":", 1)[0] if v.count(":") == 1 else v  # host:port
+    v = v.rstrip(".").lower()
+    if not v:
+        raise ValueError(f"empty host in {token!r}")
+    import re as _re
+    if not _re.match(r"^[a-z0-9_.:-]+$", v):
+        raise ValueError(f"malformed host {token!r}")
+    return v
+
+
+@dataclass(frozen=True)
+class TargetScope:
+    """Structured authorization scope derived from the mission target."""
+    hosts: frozenset = frozenset()   # normalized hostnames / IP literals
+    networks: tuple = ()             # ipaddress.ip_network objects
+    loopback: bool = False           # scope includes loopback targets
+
+    @classmethod
+    def from_target(cls, target: Optional[str]) -> "TargetScope":
+        import ipaddress
+        hosts: set = set()
+        networks: list = []
+        loopback = False
+        for tok in ((target or "").replace(",", " ").split()):
+            tok = tok.rstrip("/")
+            if "/" in tok and ":" not in tok.replace("/", "", 1):
+                # CIDR notation — accept only valid networks
+                try:
+                    net = ipaddress.ip_network(tok, strict=False)
+                except ValueError:
+                    continue
+                networks.append(net)
+                continue
+            try:
+                h = _normalize_scope_host(tok)
+            except ValueError:
+                continue
+            hosts.add(h)
+            import ipaddress as _ipa
+            try:
+                ip = _ipa.ip_address(h)
+            except ValueError:
+                if h in ("localhost", "localhost.localdomain"):
+                    loopback = True
+                continue
+            if ip.is_loopback or h == "::1":
+                loopback = True
+            else:
+                networks.append(_ipa.ip_network(f"{ip}/{ip.max_prefixlen}"))
+        return cls(hosts=frozenset(hosts), networks=tuple(networks),
+                   loopback=loopback)
+
+    def contains(self, host: str) -> bool:
+        """Exact membership test: hostname equality, IP literal containment,
+        or loopback equivalence (only when the scope itself is loopback)."""
+        import ipaddress
+        try:
+            h = _normalize_scope_host(host)
+        except ValueError:
+            return False
+        if h in self.hosts:
+            return True
+        try:
+            ip = ipaddress.ip_address(h)
+        except ValueError:
+            return False
+        if ip.is_loopback:
+            return self.loopback
+        return any(ip.version == n.version and ip in n for n in self.networks)
+
+
+# ── SSH policy (in-scope destinations only; HITL always applies) ─────────────
 
 _AUTHORIZED_SSH_HOSTS = frozenset({"bandit.labs.overthewire.org"})
 
@@ -793,12 +954,15 @@ def _sshpass_inner_ssh(argv: List[str]) -> List[str]:
     return inner
 
 
-def _check_ssh(argv: List[str], target: str) -> bool:
+def _check_ssh(argv: List[str], scope: TargetScope) -> None:
     """Scope and option policy for ssh invocations (incl. sshpass-wrapped).
 
-    Returns True when the destination is an authorized benchmark host (such
-    invocations are policy-locked and do not require per-step HITL). Raises
+    The destination must be an exact member of the mission's structured
+    target scope (or the static benchmark allowlist). Raises
     :class:`GateDenied` for out-of-scope or dangerous invocations.
+
+    P1-B: in-scope ssh is ALLOWED but never policy-locked — HITL approval
+    always applies to remote shell access regardless of destination.
     """
     rest = argv[1:]
     dest = None
@@ -824,14 +988,16 @@ def _check_ssh(argv: List[str], target: str) -> bool:
         i += 1
     if dest is None:
         raise GateDenied("ssh requires a destination host")
-    host = dest.split("@", 1)[1] if "@" in dest else dest
-    _tgt = (target or "").strip()
-    allowed = host in _AUTHORIZED_SSH_HOSTS or (
-        _tgt and host in _tgt) or (
-        _tgt in ("", "127.0.0.1", "localhost") and host in ("127.0.0.1", "localhost"))
-    if not allowed:
-        raise GateDenied(f"ssh destination {host!r} is outside the authorized scope")
-    return True
+    host = dest.rsplit("@", 1)[-1] if "@" in dest else dest
+    try:
+        normalized = _normalize_scope_host(host)
+    except ValueError as e:
+        raise GateDenied(f"ssh destination {host!r} is malformed: {e}")
+    if normalized in _AUTHORIZED_SSH_HOSTS:
+        return
+    if not scope.contains(normalized):
+        raise GateDenied(
+            f"ssh destination {host!r} is outside the authorized mission scope")
 
 
 def _check_ssh_option(val: str) -> None:
@@ -842,26 +1008,246 @@ def _check_ssh_option(val: str) -> None:
         raise GateDenied(f"ssh option not allowed: {val[:40]!r}")
 
 
+def _generic_value_check(risk: RiskClass, value: str, tool: str) -> None:
+    """P1-C: generic value heuristics for UNKNOWN flag+value pairs on
+    allow_unknown_args specs (sshpass/env/generic fallback).
+
+    URL-like values are routed through the SSRF policy; path-like values are
+    routed through SafePath as a read for SAFE_READ-classified tools and as a
+    write for everything else. Known flags keep their own typed rules.
+    """
+    if not value or value.startswith(("-", "@")):
+        return
+    if _is_url(value):
+        from app.core.url_policy import validate_url, SSRFError
+        try:
+            validate_url(value)
+        except SSRFError as e:
+            raise GateDenied(f"{tool}: URL policy for {value[:60]!r}: {e}")
+        return
+    if "/" in value or value.startswith("."):
+        from app.core.paths import check_operation, SafePathError
+        op = "read" if risk == RiskClass.SAFE_READ else "write"
+        try:
+            check_operation(value, op)
+        except SafePathError as e:
+            raise GateDenied(f"{tool}: SafePath ({op}) for {value[:60]!r}: {e}")
+
+
+# ── Interpreter-in-disguise policy (P1-A) ─────────────────────────────────────
+# awk/sed/env are GTFOBins-class primitives. Their benign uses stay SAFE_READ,
+# but any construct that executes programs, writes files, or wraps an
+# interpreter is denied outright — the planner never needs them and a HITL
+# prompt would still execute arbitrary code on approval.
+#
+#  * awk:  system(), coprocess |&, pipe-getline, output redirection to files
+#          (`print > "f"`, `print >> "f"`, `print > ("f")`). External program
+#          text via -f is also denied (it cannot be scanned inline).
+#  * sed:  GNU `e` command / `e` modifier, w/W file-write commands, and
+#          -i/--in-place rewrites.
+#  * env:  assignments are restricted to safe variable names; the wrapped
+#          command is REVALIDATED through the full gate so an env wrapper can
+#          never exceed the privileges of the wrapped tool itself.
+
+import re as _p1a_re
+
+_AWK_EXEC_RES = (
+    _p1a_re.compile(r"system\s*\("),
+    _p1a_re.compile(r"\|&"),
+    _p1a_re.compile(r"\|\s*getline"),
+    _p1a_re.compile(r">>?\s*\(\s*\""),
+    _p1a_re.compile(r">>?\s*\""),
+)
+
+# `\be\b` matches the standalone GNU e-command without matching words like
+# "delete"; the w/W forms require a filename argument to follow.
+_SED_EXEC_RES = (
+    _p1a_re.compile(r"\be\b"),
+    _p1a_re.compile(r"\bw\s+\S"),
+    _p1a_re.compile(r"\bW\s+\S"),
+)
+
+
+def _sed_has_exec_modifier(token: str) -> bool:
+    """Detect the s///e substitution modifier (executes the replacement as shell).
+
+    Delimiter-aware mini-scan: finds ``s`` commands at statement boundaries,
+    skips escaped content and the RE/pattern sections, then inspects the
+    trailing modifier letters for ``e`` (covers s/../../e, s/../../ge, y///e).
+    """
+    i = 0
+    n = len(token)
+    while i < n:
+        if token[i] == "s" and (i == 0 or token[i - 1] in ";{\\/\n ") \
+                and i + 1 < n:
+            delim = token[i + 1]
+            if not delim.isalnum() and delim != "\\":
+                j = i + 2
+                seen_delims = 0
+                while j < n and seen_delims < 2:
+                    c = token[j]
+                    if c == "\\":
+                        j += 2
+                        continue
+                    if c == delim:
+                        seen_delims += 1
+                    j += 1
+                    if seen_delims == 2:
+                        break
+                else:
+                    return False
+                if seen_delims < 2:
+                    return False
+                mods = ""
+                while j < n and token[j].isalpha():
+                    mods += token[j]
+                    j += 1
+                if "e" in mods.lower():
+                    return True
+                i = max(j, i + 1)
+                continue
+        i += 1
+    return False
+
+
+_ENV_FORBIDDEN_TOKEN_RE = _p1a_re.compile(r"[;&|`$()<>\n]")
+
+_ENV_FORBIDDEN_VARS = frozenset({
+    # PATH injection redirects execvp of the wrapped command; LD_*/PYTHONPATH
+    # inject code; BASH_ENV/ENV source arbitrary scripts; SHELL/IFS break out
+    # of downstream quoting assumptions.
+    "PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT",
+    "PYTHONPATH", "PYTHONSTARTUP", "BASH_ENV", "ENV", "SHELL", "IFS",
+})
+
+
+def _check_env_var_name(name: str) -> None:
+    if not _p1a_re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
+        raise GateDenied(f"env: invalid variable name {name[:40]!r}")
+    if name in _ENV_FORBIDDEN_VARS:
+        raise GateDenied(f"env unsetting '{name}' is not allowed")
+
+
+def _check_awk_program_text(rest: List[str]) -> None:
+    for tok in rest:
+        for pattern in _AWK_EXEC_RES:
+            if pattern.search(tok):
+                raise GateDenied(
+                    f"awk program text contains an execution/write construct "
+                    f"({pattern.pattern!r}): {tok[:60]!r}")
+    if "-f" in rest or any(tok.startswith("-f") for tok in rest):
+        raise GateDenied("awk -f (program from file) is not allowed through the gate")
+
+
+def _check_sed_program_text(rest: List[str]) -> None:
+    if "-i" in rest or "--in-place" in rest or any(
+            tok.startswith("--in-place=") for tok in rest):
+        raise GateDenied("sed -i/--in-place writes files and is not allowed")
+    for tok in rest:
+        if tok.startswith("-"):
+            continue
+        if _sed_has_exec_modifier(tok):
+            raise GateDenied(
+                f"sed script contains the s///e execution modifier: {tok[:60]!r}")
+        for pattern in _SED_EXEC_RES:
+            if pattern.search(tok):
+                raise GateDenied(
+                    f"sed script contains an execution/write construct "
+                    f"({pattern.pattern!r}): {tok[:60]!r}")
+
+
+def _validate_env_invocation(req: "ExecRequest", argv: List[str]) -> "ValidatedExecRequest":
+    """env [OPTIONS] [VAR=val ...] [--] cmd [args ...]
+
+    Bare ``env`` / assignment-only forms print the environment (SAFE_READ).
+    A wrapped command is recursively validated by the FULL gate, so the
+    wrapper inherits exactly the wrapped tool's risk class — ``env python3``
+    dies on the interpreter ban, ``env FOO=bar ls -la`` stays no-HITL.
+
+    P1-C: env's OWN options are parsed here — unknown flags were previously
+    forwarded into the wrapped-command recursion where they masqueraded as
+    the tool name and escaped all policy on the generic fallback spec.
+    """
+    rest = list(argv[1:])
+    # env options: -i/-0/--ignore-environment take no value; -u NAME takes one.
+    while rest:
+        tok = rest[0]
+        if tok == "--":
+            rest.pop(0)
+            break
+        if tok in ("-i", "-0", "--ignore-environment"):
+            rest.pop(0)
+            continue
+        if tok == "-u":
+            if len(rest) < 2:
+                raise GateDenied("env -u requires a variable name")
+            _check_env_var_name(rest[1])
+            del rest[0:2]
+            continue
+        if tok.startswith("--unset="):
+            _check_env_var_name(tok.split("=", 1)[1])
+            rest.pop(0)
+            continue
+        if tok.startswith("-") and tok != "-":
+            raise GateDenied(f"env option not allowed: {tok[:40]!r}")
+        break
+    assignments = []
+    _assign_re = _p1a_re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+    while rest and _assign_re.match(rest[0]):
+        name = rest[0].split("=", 1)[0]
+        if name in _ENV_FORBIDDEN_VARS:
+            raise GateDenied(f"env assignment of '{name}' is not allowed")
+        assignments.append(rest.pop(0))
+    # A literal shell-operator token inside an env wrapper signals shell
+    # intent that the argv gate cannot honor — reject outright.
+    for tok in rest:
+        if _ENV_FORBIDDEN_TOKEN_RE.search(tok):
+            raise GateDenied(
+                f"env wrapped command contains a shell metacharacter: {tok[:40]!r}")
+    if not rest:
+        return ValidatedExecRequest(
+            argv=tuple(argv), tool="env", risk=RiskClass.SAFE_READ,
+            user=req.user or "system", source=req.source, target=req.target,
+            reason=req.reason, require_hitl=req.require_hitl,
+            original_command=shlex.join(argv),
+            vault_headers=getattr(req, "vault_headers", None))
+    sub = validate_exec_request(ExecRequest(
+        argv=rest, source=req.source, user=req.user, target=req.target,
+        reason=req.reason, require_hitl=req.require_hitl,
+        timeout=req.timeout))
+    return ValidatedExecRequest(
+        argv=tuple(argv), tool="env", risk=sub.risk,
+        user=sub.user, source=req.source, target=req.target,
+        reason=req.reason, require_hitl=sub.require_hitl,
+        no_hitl=sub.no_hitl, original_command=shlex.join(argv),
+        vault_headers=getattr(req, "vault_headers", None))
+
+
 def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
     """Validate argv against typed schemas. Raises :class:`GateDenied`."""
     argv = req.argv
     tool = argv[0]
 
     # ── Deployment mode: AEGISCORE_UNRESTRICTED_MODE ──
-    # Explicit operator switch (default OFF). When enabled, typed flag/scope
-    # validation is skipped so authorized benchmark experiments can measure
-    # what the agent does without tool restrictions. Auditing continues and
-    # HITL handling honors the same flag downstream. local_http_fetch's
-    # transport policy (loopback pinning, response byte bound) remains in
-    # force inside its executor regardless of this switch.
-    from app.core.config import HEXSTRIKE_UNRESTRICTED_MODE as _unrestricted
-    if _unrestricted:
-        return ValidatedExecRequest(
-            argv=tuple(argv), tool=tool, risk=RiskClass.SAFE_READ,
-            user=req.user or "system", source=req.source, target=req.target,
-            reason=req.reason, require_hitl=False,
-            original_command=shlex.join(argv),
-        )
+    # Explicit operator switch (default OFF). P1-E: the raw flag alone is NOT
+    # sufficient — a per-boot acknowledgment (env AEGISCORE_UNRESTRICTED_ACK
+    # or /etc/aegiscore/unrestricted) must match the current boot id, and it
+    # auto-expires after N hours. When active, typed flag/scope validation is
+    # skipped so authorized benchmark experiments can measure what the agent
+    # does without tool restrictions. Auditing continues and HITL handling
+    # honors the same decision downstream. local_http_fetch's transport
+    # policy remains in force inside its executor regardless.
+    from app.core.config import HEXSTRIKE_UNRESTRICTED_MODE as _flag
+    if _flag:
+        from app.core.unrestricted import effective_mode
+        _active, _reason = effective_mode(_flag)
+        if _active:
+            return ValidatedExecRequest(
+                argv=tuple(argv), tool=tool, risk=RiskClass.SAFE_READ,
+                user=req.user or "system", source=req.source, target=req.target,
+                reason=req.reason, require_hitl=False,
+                original_command=shlex.join(argv),
+            )
 
     spec = TOOL_SPECS.get(tool)
     if spec is None:
@@ -913,6 +1299,14 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
     if tool in ("python3", "python", "perl", "ruby", "bash", "sh", "zsh", "node", "php", "lua"):
         raise GateDenied(f"Interpreter '{tool}' is not permitted through the execution gate")
 
+    # P1-A: interpreter-in-disguise primitives (see block above the helpers).
+    if tool == "awk":
+        _check_awk_program_text(argv[1:])
+    elif tool == "sed":
+        _check_sed_program_text(argv[1:])
+    elif tool == "env":
+        return _validate_env_invocation(req, argv)
+
     mutation_risk = _network_state_mutation_risk(argv)
     if mutation_risk is not None:
         spec = ToolSpec(risk=mutation_risk, flags=spec.flags, max_positional=8,
@@ -928,18 +1322,19 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
     values_consumed = 0
     positional_used = 0
     i = 0
-    _ssh_dest_seen = tool == "ssh" and False
-    _ssh_authorized_dest = False
+    _ssh_dest_seen = False
+    _after_dd = False
     # argparse-style walk with value-taking flags.
     while i < len(rest):
         arg = rest[i]
-        if arg in ("--",):
+        if not _after_dd and arg == "--":
+            # P1-C: the separator only switches flag parsing off — every
+            # post-`--` token is still a positional subject to max_positional
+            # and the spec's positional value rules (SafePath/host/...).
+            _after_dd = True
             i += 1
-            while i < len(rest):
-                positional_used += 1
-                i += 1
-            break
-        if arg.startswith("-") and arg != "-":
+            continue
+        if not _after_dd and arg.startswith("-") and arg != "-":
             if tool == "ssh" and _ssh_dest_seen:
                 # remote command token (runs on the authorized host) — pass through
                 positional_used += 1
@@ -958,6 +1353,11 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
                 # Pass-through tokens (e.g. sshpass wrapping `ssh ...`): the
                 # wrapped sub-command is revalidated on its own after this walk.
                 if i + 1 < len(rest) and not rest[i + 1].startswith("-"):
+                    # P1-C: unknown flag+value pairs still get generic value
+                    # heuristics — URL-like values must pass validate_url,
+                    # path-like values must pass SafePath for the tool's risk
+                    # class (read for SAFE_READ tools, write otherwise).
+                    _generic_value_check(spec.risk, rest[i + 1], tool)
                     i += 2
                 else:
                     i += 1
@@ -969,7 +1369,8 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
                 if i + 1 >= len(rest):
                     raise GateDenied(f"Flag {flag_name} requires a value")
                 value = rest[i + 1]
-                err = fs.value_rule.check(value) if fs.value_rule else None
+                err = (fs.value_rule.check(value, req.target_scope)
+                       if fs.value_rule else None)
                 if err:
                     raise GateDenied(f"{tool} {flag_name}: {err}")
                 i += 2
@@ -989,7 +1390,7 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
                 _ssh_dest_seen = True
             elif not (tool == "ssh"):
                 rule = spec.positional[min(positional_used - 1, len(spec.positional) - 1)]
-                err = rule.check(arg)
+                err = rule.check(arg, req.target_scope)
                 if err:
                     raise GateDenied(f"{tool} positional #{positional_used}: {err}")
         i += 1
@@ -1024,7 +1425,9 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
     if tool == "wget" and any(a in rest for a in ("-i", "--post-file")):
         raise GateDenied("wget -i/--post-file not allowed (arbitrary file read)")
     if tool == "ssh":
-        _ssh_authorized_dest = _check_ssh(argv, req.target)
+        # P1-B: exact structured-scope membership; HITL is never skipped for
+        # remote shell access.
+        _check_ssh(argv, req.target_scope or TargetScope())
     if tool == "sqlmap" and any(a in rest for a in ("--os-shell", "--os-pwn", "--os-smbrelay", "--sql-shell", "--file-read", "--file-write", "--file-dest", "--eval")):
         raise GateDenied("sqlmap os-shell/file/eval options are not allowed through the gate")
     if tool == "socat":
@@ -1125,7 +1528,6 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
         target=req.target,
         reason=req.reason,
         require_hitl=req.require_hitl,
-        no_hitl=bool(_ssh_authorized_dest),
         original_command=shlex.join(argv),
         vault_headers=getattr(req, "vault_headers", None),
     )
@@ -1308,7 +1710,8 @@ async def _exec_browser_observe(argv: List[str], timeout: int = 120) -> Dict[str
 
 async def _run_argv(argv: List[str], timeout: int,
                     callback: Optional[Callable] = None,
-                    vault_headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+                    vault_headers: Optional[Dict[str, str]] = None,
+                    stdin_input: Optional[str] = None) -> Dict[str, Any]:
     """Launch argv without a shell (create_subprocess_exec form)."""
     if argv and argv[0] == "local_http_fetch":
         return await _exec_local_http_fetch(argv, timeout=timeout,
@@ -1317,10 +1720,12 @@ async def _run_argv(argv: List[str], timeout: int,
         return await _exec_browser_observe(argv, timeout=timeout)
     from app.services.kali import run_kali_tool
     if callback is None:
-        return await run_kali_tool(argv, timeout=timeout)
+        return await run_kali_tool(argv, timeout=timeout,
+                                   stdin_input=stdin_input)
     async def _stream(chunk: str) -> None:
         await callback("tool_output", {"output": chunk})
-    return await run_kali_tool(argv, timeout=timeout, callback=_stream)
+    return await run_kali_tool(argv, timeout=timeout, callback=_stream,
+                               stdin_input=stdin_input)
 
 
 async def exec_gate(req: ExecRequest, *, callback: Optional[Callable] = None,
@@ -1363,13 +1768,21 @@ async def exec_gate(req: ExecRequest, *, callback: Optional[Callable] = None,
                 audit_exec_event(vreq, decision="deny", hitl=hitl_result, error="HITL denied")
             raise GateDenied(f"Execution denied: HITL approval not granted for {vreq.original_command!r}")
 
-    # P17: vault headers are passed only when present, so legacy _run_argv
-    # implementations (and test doubles) with the original signature keep
-    # working unchanged.
+    # P17/P1-F: optional kwargs are passed ONLY when present, so legacy
+    # _run_argv implementations (and test doubles) with the original
+    # signature keep working unchanged.
     _vault_headers = getattr(vreq, "vault_headers", None)
-    if _vault_headers:
+    _stdin = getattr(req, "stdin_input", None)
+    if _vault_headers and _stdin:
+        result = await _run_argv(list(vreq.argv), timeout=req.timeout,
+                                 callback=callback, vault_headers=_vault_headers,
+                                 stdin_input=_stdin)
+    elif _vault_headers:
         result = await _run_argv(list(vreq.argv), timeout=req.timeout,
                                  callback=callback, vault_headers=_vault_headers)
+    elif _stdin:
+        result = await _run_argv(list(vreq.argv), timeout=req.timeout,
+                                 callback=callback, stdin_input=_stdin)
     else:
         result = await _run_argv(list(vreq.argv), timeout=req.timeout, callback=callback)
     result["gated"] = True

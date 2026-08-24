@@ -101,11 +101,15 @@ async def terminal_exec(request: Request, body: dict, user=Depends(get_current_u
         return {"output": msg, "status": "blocked"}
 
     # ── Central execution gate (P1-B) ──
+    # P0-4: the raw command must NEVER be passed as the authorization target —
+    # scope matching would then admit any host mentioned anywhere in the
+    # command. The terminal has no mission context, so no target scope is
+    # granted; ssh destinations outside the static allowlist are denied.
     from app.core.exec_gate import ExecRequest, exec_gate, GateDenied
     try:
         result = await exec_gate(
             ExecRequest(argv=parts, source="terminal", user=user.username,
-                        target=command_str, timeout=120)
+                        target="", timeout=120)
         )
     except GateDenied as e:
         await broadcast("terminal", {"type": "SPV_ALERT", "reason": str(e), "command": command_str})

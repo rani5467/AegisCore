@@ -236,8 +236,18 @@ class TestRunMissionPlanRedaction:
         async def fake_broadcast(channel, payload):
             broadcasts.append(payload)
 
+        # Executor-boundary mock: WITHOUT this the mission performs a REAL
+        # outbound sshpass/ssh connection to bandit.labs.overthewire.org
+        # (surfaced as a suite hang when the network path is slow). These
+        # tests pin redaction behavior, not connectivity.
+        async def fake_exec_gate(exec_request, callback=None):
+            return {"success": True, "returncode": 0,
+                    "stdout": "bandit0-flag", "stderr": "",
+                    "output": "bandit0-flag"}
+
         with patch.object(planner_mod, "HITL_APPROVAL_REQUIRED", False), \
-                patch("app.api.ws.broadcast", fake_broadcast):
+                patch("app.api.ws.broadcast", fake_broadcast), \
+                patch("app.nexus.planner.exec_gate", fake_exec_gate):
             result = await planner_mod.run_mission(
                 goal="bandit", target="bandit.labs.overthewire.org",
                 initial_state=state)

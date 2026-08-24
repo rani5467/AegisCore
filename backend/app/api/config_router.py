@@ -40,9 +40,10 @@ async def list_models():
         return {"models": [], "error": "OpenRouter API key not configured"}
     try:
         import httpx
+        from app.core.url_policy import assert_pinned_host as _pin
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.get(
-                "https://openrouter.ai/api/v1/models",
+                _pin("https://openrouter.ai/api/v1/models"),
                 headers={"Authorization": f"Bearer {api_key}"},
             )
             data = resp.json()

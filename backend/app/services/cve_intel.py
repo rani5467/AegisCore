@@ -11,6 +11,11 @@ NVD_API_BASE = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 GITHUB_API_BASE = "https://api.github.com/search/repositories"
 GITHUB_CODE_BASE = "https://api.github.com/search/code"
 
+# P1-D: every outbound call is pinned to the intel allowlist.
+from app.core.url_policy import assert_pinned_host as _pin
+for _u in (NVD_API_BASE, GITHUB_API_BASE, GITHUB_CODE_BASE):
+    _pin(_u)
+
 EXPLOIT_KEYWORDS = [
     "remote code execution", "rce", "buffer overflow", "stack overflow",
     "heap overflow", "use after free", "double free", "format string",
@@ -44,7 +49,7 @@ class CVEIntelligenceManager:
 
             try:
                 logger.info("Querying NVD API for CVEs...")
-                response = requests.get(NVD_API_BASE, params=params, timeout=30)
+                response = requests.get(_pin(NVD_API_BASE), params=params, timeout=30)
 
                 if response.status_code == 200:
                     vulnerabilities = response.json().get("vulnerabilities", [])
@@ -91,7 +96,7 @@ class CVEIntelligenceManager:
                         "resultsPerPage": 20,
                     }
                     _time.sleep(6)
-                    response = requests.get(NVD_API_BASE, params=broader_params, timeout=30)
+                    response = requests.get(_pin(NVD_API_BASE), params=broader_params, timeout=30)
                     if response.status_code == 200:
                         for vuln_item in response.json().get("vulnerabilities", [])[:10]:
                             cve_data = vuln_item.get("cve", {})
@@ -126,7 +131,7 @@ class CVEIntelligenceManager:
         try:
             logger.info("Analyzing exploitability for %s", cve_id)
             params = {"cveId": cve_id}
-            response = requests.get(NVD_API_BASE, params=params, timeout=30)
+            response = requests.get(_pin(NVD_API_BASE), params=params, timeout=30)
 
             if response.status_code != 200:
                 return {
@@ -257,7 +262,7 @@ class CVEIntelligenceManager:
                     "order": "desc",
                     "per_page": 10,
                 }
-                resp = requests.get(GITHUB_API_BASE, params=params, timeout=15)
+                resp = requests.get(_pin(GITHUB_API_BASE), params=params, timeout=15)
                 if resp.status_code == 200:
                     for repo in resp.json().get("items", [])[:5]:
                         name = repo.get("name", "").lower()
@@ -287,7 +292,7 @@ class CVEIntelligenceManager:
 
             # Check CVE references for exploit sources
             try:
-                resp = requests.get(NVD_API_BASE, params={"cveId": cve_id}, timeout=20)
+                resp = requests.get(_pin(NVD_API_BASE), params={"cveId": cve_id}, timeout=20)
                 if resp.status_code == 200:
                     vulns = resp.json().get("vulnerabilities", [])
                     if vulns:
@@ -319,7 +324,7 @@ class CVEIntelligenceManager:
                     "q": f"{cve_id} filename:*.rb repo:rapid7/metasploit-framework",
                     "per_page": 5,
                 }
-                resp = requests.get(GITHUB_CODE_BASE, params=params, timeout=15)
+                resp = requests.get(_pin(GITHUB_CODE_BASE), params=params, timeout=15)
                 if resp.status_code == 200:
                     for item in resp.json().get("items", []):
                         path = item.get("path", "")

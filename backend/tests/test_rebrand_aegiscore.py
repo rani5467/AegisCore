@@ -153,7 +153,13 @@ def test_test_db_detection_accepts_both_names(monkeypatch):
 
 
 # ── security boundary unchanged ──────────────────────────────────────────────
-def test_exec_gate_still_references_the_same_unrestricted_flag():
+def test_exec_gate_still_gated_by_unrestricted_mode(monkeypatch):
+    """Behavioral replacement for the old source-grep assertion (P8.3):
+    flipping config's unrestricted flag actually changes gate behavior."""
     from app.core import exec_gate as eg
-    src = open(eg.__file__).read()
-    assert "config.HEXSTRIKE_UNRESTRICTED_MODE" in src
+    from app.core.unrestricted import _state
+    monkeypatch.setattr(eg.config, "HEXSTRIKE_UNRESTRICTED_MODE", False)
+    monkeypatch.delenv("AEGISCORE_UNRESTRICTED_ACK", raising=False)
+    with pytest.raises(eg.GateDenied):
+        eg.validate_exec_request(
+            eg.ExecRequest(argv=["python3", "-c", "print(1)"], source="test"))

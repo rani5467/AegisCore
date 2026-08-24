@@ -76,7 +76,9 @@ def test_router_has_auth_dependency(router_name):
 def test_mcp_mount_requires_token():
     from app.main import app
     src = (_BACKEND_DIR / "app/main.py").read_text()
-    assert "validate_token(token)" in src, "MCP mount must validate a JWT"
+    # P1-F: validation now goes through decode_token_payload so the
+    # authenticated principal can be propagated into gated executions.
+    assert "decode_token_payload(token)" in src, "MCP mount must validate a JWT"
     assert "MCP requires authentication" in src
 
 
