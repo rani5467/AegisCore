@@ -39,19 +39,24 @@ class BrowserInstance:
         self._pages: dict[str, Page] = {}
         self._active_tab_id: str | None = None
         self._tab_counter = 0
+        # P0-6/P1-F: navigation scope. Pinned by the FIRST gated goto; every
+        # later goto/new_tab/JS execution is clamped to this origin.
+        self._pinned_origin: str | None = None
 
     async def launch(self, headless: bool = True) -> None:
         if not _HAS_PLAYWRIGHT:
             raise RuntimeError("playwright is not installed")
         self._playwright = await async_playwright().start()
+        # Scope discipline (P1-F): no same-origin-policy-disabling switch and
+        # no certificate-validation bypass — either would turn the browser
+        # into an exfiltration primitive. --no-sandbox stays: the process
+        # runs inside a container as an unprivileged user.
         self._browser = await self._playwright.chromium.launch(
             headless=headless,
             args=[
                 "--no-sandbox",
                 "--disable-setuid-sandbox",
                 "--disable-dev-shm-usage",
-                "--disable-web-security",
-                "--ignore-certificate-errors",
             ],
         )
         self._context = await self._browser.new_context(
@@ -86,6 +91,15 @@ class BrowserInstance:
                 pass
 
     async def goto(self, url: str, timeout: int = 30000) -> dict[str, Any]:
+        # P0-6/P1-F: every navigation passes the shared scope policy — SSRF
+        # validation plus same-origin clamp after the first navigation.
+        from app.core.browser_scope import validate_navigation, ScopeViolation
+        try:
+            validate_navigation(url, self._pinned_origin)
+        except ScopeViolation as e:
+            return {"error": f"[scope] {e}", "url": url}
+        if self._pinned_origin is None:
+            self._pinned_origin = url
         page = self._active_page()
         try:
             resp = await page.goto(url, timeout=timeout, wait_until="networkidle")
@@ -98,8 +112,14 @@ class BrowserInstance:
                 return {"error": str(e), "url": url}
 
         await asyncio.sleep(0.5)
+        final_url = page.url
+        from app.core.browser_scope import same_origin
+        if not same_origin(final_url, self._pinned_origin):
+            return {"error":
+                    "[scope] page left the pinned origin after load",
+                    "url": final_url}
         return {
-            "url": page.url,
+            "url": final_url,
             "title": await page.title(),
             "status": status,
             "content_type": await self._get_content_type(page),
@@ -141,19 +161,38 @@ class BrowserInstance:
             return {"error": str(e)}
 
     async def execute_js(self, script: str) -> Any:
+        # P0-6/P1-F: JS may only run on a page inside the pinned origin, and
+        # the origin is re-verified afterwards (a redirect mid-JS counts).
+        from app.core.browser_scope import same_origin
         page = self._active_page()
+        if self._pinned_origin and not same_origin(page.url, self._pinned_origin):
+            return {"error":
+                    f"[scope] active page {page.url[:80]!r} is outside the "
+                    f"pinned origin — JS execution denied"}
         try:
-            return await page.evaluate(script)
+            result = await page.evaluate(script)
         except Exception as e:
             return {"error": str(e)}
+        if not same_origin(page.url, self._pinned_origin or page.url):
+            return {"error":
+                    "[scope] page left the pinned origin during JS execution"}
+        return result
 
     async def get_console_logs(self) -> list[dict[str, str]]:
         return getattr(self._active_page(), "_console_logs", [])
 
     async def new_tab(self, url: str | None = None) -> str:
+        from app.core.browser_scope import validate_navigation, ScopeViolation
+        if url:
+            try:
+                validate_navigation(url, self._pinned_origin)
+            except ScopeViolation as e:
+                raise ScopeViolation(f"[scope] new_tab denied: {e}")
         page = await self._context.new_page()
         tab_id = self._add_page(page)
         if url:
+            if self._pinned_origin is None:
+                self._pinned_origin = url
             await page.goto(url, timeout=15000, wait_until="domcontentloaded")
         return tab_id
 
@@ -303,8 +342,8 @@ _LAUNCH_FLAGS = (
 
 
 def chromium_launch_args(user_data_dir: str) -> List[str]:
-    """Fixed chromium launch arguments (scope discipline: deliberately NO
-    --disable-web-security / --ignore-certificate-errors)."""
+    """Fixed chromium launch arguments (scope discipline: deliberately no
+    same-origin-policy-disabling or certificate-bypassing switches)."""
     return [_CHROMIUM, *_LAUNCH_FLAGS,
             f"--user-data-dir={user_data_dir}", "about:blank"]
 
@@ -534,14 +573,9 @@ class ObserveBrowser:
         return out
 
     def _in_scope(self, url: str) -> bool:
-        try:
-            p = urlsplit(url)
-        except ValueError:
-            return False
-        if p.scheme not in ("http", "https"):
-            return False
-        return (p.hostname or "").lower().rstrip(".") == self.host \
-            and p.port == urlsplit(self.url).port
+        # P1-F: shared scope checker — one policy for every browser surface.
+        from app.core.browser_scope import same_origin_strict
+        return same_origin_strict(url, self.url)
 
     # ── navigation + fixed extraction ────────────────────────────────────────
     async def _observe_page(self) -> None:

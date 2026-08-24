@@ -34,13 +34,16 @@ def log_evidence(tool: str, cmd: str, output: str):
 # Current Global Mission ID (can be updated via API)
 CURRENT_MISSION_ID = "default_mission"
 
-async def run_tool(tool: str, cmd: list[str], timeout: int = 300, background: bool = False, mission_id: str = None, stdin_input: str = "", user: str = "mcp") -> str:
+async def run_tool(tool: str, cmd: list[str], timeout: int = 300, background: bool = False, mission_id: str = None, stdin_input: str = "", user: str = "") -> str:
     """Execute a Kali command. 5-minute hard timeout enforced to prevent zombies.
 
     Every argv is validated by the central execution gate (P1-A). Pipes are
     not permitted via MCP — each tool call is a single command.
+    P1-F: ``user`` defaults to the authenticated principal recorded by the
+    middleware (never a hardcoded identity).
     """
     from app.core.exec_gate import ExecRequest, exec_gate, GateDenied
+    from app.core.request_identity import current_user_name
 
     if any("|" in part for part in cmd):
         return f"[!] Piped commands are not permitted via the MCP bridge. Use individual tool calls."
@@ -50,7 +53,9 @@ async def run_tool(tool: str, cmd: list[str], timeout: int = 300, background: bo
 
     try:
         result = await exec_gate(
-            ExecRequest(argv=cmd, source=f"mcp:{tool}", user=user, timeout=timeout),
+            ExecRequest(argv=cmd, source=f"mcp:{tool}",
+                        user=user or current_user_name(),
+                        timeout=timeout, stdin_input=stdin_input or None),
         )
     except GateDenied as e:
         await broadcast("terminal", {"output": str(e), "tool": tool, "status": "security_error"})
@@ -203,15 +208,55 @@ async def run_searchsploit(query: str):
     """Search Exploit-DB for known vulnerabilities."""
     return await run_tool("searchsploit", ["searchsploit", query])
 
+_MSF_ALLOWED_VERBS = frozenset({
+    "use", "set", "unset", "unsetg", "setg", "run", "check", "exploit",
+    "sessions", "back", "exit",
+})
+
+
 @mcp.tool
 async def run_metasploit(rhost: str, exploit_path: str, options: str = ""):
-    """Run a Metasploit module via msfconsole."""
-    msf_cmd = f"use {exploit_path}; set RHOSTS {rhost};"
-    if options:
-        for opt in options.split(";"):
-            msf_cmd += f" {opt.strip()};"
-    msf_cmd += " run; exit"
-    return await run_tool("metasploit", ["msfconsole", "-q", "-x", msf_cmd], timeout=300)
+    """Run a Metasploit module via msfconsole.
+
+    P1-F: the console script is written to a temporary RESOURCE FILE (one
+    command per line, verbs allowlisted) and executed with ``msfconsole -q -r
+    <file>``. The old single ``-x`` string mixed everything into one argv
+    token that no typed schema could meaningfully constrain.
+    """
+    import re as _re
+    import tempfile
+
+    def _sanitize_line(line: str) -> str:
+        line = line.strip()
+        if not line:
+            return ""
+        verb = line.split(None, 1)[0].lower()
+        if verb not in _MSF_ALLOWED_VERBS:
+            raise ValueError(f"msf command not allowed: {line[:60]!r}")
+        return line
+
+    lines = [f"use {exploit_path}", f"set RHOSTS {rhost}"]
+    for opt in options.split(";"):
+        opt = opt.strip()
+        if opt:
+            lines.append(opt)
+    lines += ["run", "exit"]
+    try:
+        clean = [_sanitize_line(ln) for ln in lines]
+    except ValueError as e:
+        return f"[!] {e}"
+    fd, res_path = tempfile.mkstemp(prefix="msf_rc_", suffix=".rc",
+                                    dir=tempfile.gettempdir())
+    with os.fdopen(fd, "w") as fh:
+        fh.write("\n".join(clean) + "\n")
+    try:
+        return await run_tool("metasploit", ["msfconsole", "-q", "-r", res_path],
+                              timeout=300)
+    finally:
+        try:
+            os.unlink(res_path)
+        except OSError:
+            pass
 
 @mcp.tool
 async def run_msfvenom(payload_type: str, lhost: str, lport: str, fmt: str = "elf", outfile: str = "/tmp/payload"):
@@ -303,8 +348,10 @@ async def run_gau(target: str):
 
 @mcp.tool
 async def run_waybackurls(target: str):
-    """Wayback Machine URL discovery."""
-    return await run_tool("waybackurls", ["echo", target, "|", "waybackurls"])
+    """Wayback Machine URL discovery. The target is piped to the binary's
+    stdin by the executor — never through a shell pipe."""
+    return await run_tool("waybackurls", ["waybackurls"], timeout=120,
+                          stdin_input=target + "\n")
 
 @mcp.tool
 async def run_arjun(target: str, method: str = "GET"):
@@ -328,8 +375,10 @@ async def run_dnsenum(domain: str):
 
 @mcp.tool
 async def run_hakrawler(target: str, depth: int = 2):
-    """Hakrawler web crawler."""
-    return await run_tool("hakrawler", ["echo", target, "|", "hakrawler", "-d", str(depth)])
+    """Hakrawler web crawler. The target is piped to the binary's stdin by
+    the executor — never through a shell pipe."""
+    return await run_tool("hakrawler", ["hakrawler", "-d", str(depth)],
+                          timeout=180, stdin_input=target + "\n")
 
 # ═══════════════════════════════════════════════════════════════
 # XSS & INJECTION TESTING
@@ -675,8 +724,14 @@ async def run_ghidra_list_strings_filtered(binary_path: str, filter_str: str = "
 
 @mcp.tool
 async def run_socat_listen(port: int, output_file: str = "/tmp/socat_output.txt", timeout: int = 30):
-    """Listen on a TCP port with socat and capture data."""
-    return await run_tool("socat", ["socat", f"TCP-LISTEN:{port},reuseaddr", f"STDIO>/{output_file}"], timeout=timeout)
+    """Listen on a TCP port with socat and capture incoming data to output_file.
+    P1-F: 'STDIO>/{file}' was never valid socat syntax — use unidirectional
+    (-u) flow into an OPEN: file address."""
+    res = await run_tool("socat", ["socat", "-u",
+                                   f"TCP-LISTEN:{port},reuseaddr",
+                                   f"OPEN:{output_file},creat,trunc"],
+                         timeout=timeout)
+    return f"{res}\n[capture written to {output_file}]"
 
 @mcp.tool
 async def run_socat_connect(host: str, port: int, data: str = ""):
@@ -688,36 +743,50 @@ async def run_socat_connect(host: str, port: int, data: str = ""):
 
 @mcp.tool
 async def run_tcp_client(host: str, port: int, send_data: str = "", timeout: int = 10):
-    """Connect to a TCP service using Python, send optional data, receive response."""
-    from app.services.tcp_client import tcp_connect_one_liner
-    cmd_str = tcp_connect_one_liner(host, port, send_data, timeout)
-    return await run_tool("python3", shlex.split(cmd_str), timeout=timeout)
+    """Connect to a TCP service, send optional data, receive response.
+    P1-F: native asyncio implementation — the old python3 -c one-liner could
+    never pass the interpreter ban."""
+    from app.services.tcp_interact_service import tcp_request
+    try:
+        res = await tcp_request(host, port, send_data=send_data,
+                                timeout=float(timeout))
+    except PermissionError as e:
+        return f"[!] {e}"
+    except Exception as e:
+        return f"[!] tcp error: {e}"
+    return res.get("output", "")
 
 @mcp.tool
 async def run_tcp_hex_dump(host: str, port: int, timeout: int = 10):
     """Connect to a TCP service and dump the response as hex."""
-    from app.services.tcp_client import tcp_hex_dump
-    cmd_str = tcp_hex_dump(host, port, timeout)
-    return await run_tool("python3", shlex.split(cmd_str), timeout=timeout)
+    from app.services.tcp_interact_service import tcp_hex
+    try:
+        res = await tcp_hex(host, port, timeout=float(timeout))
+    except PermissionError as e:
+        return f"[!] {e}"
+    except Exception as e:
+        return f"[!] tcp error: {e}"
+    return res.get("hex", "")
 
 @mcp.tool
 async def run_tcp_interact(host: str, port: int, steps_json: str, timeout: int = 10):
     """Multi-step TCP interaction with send-wait-receive cycles. Maintains ONE connection.
-    For agent commands, use format: tcp_interact <host> <port> <steps_json> [timeout]
     steps_json: JSON array of step objects.
     Each step: {"send": "data to send", "expect": "optional string to wait for", "timeout": 5}
     Example steps_json: [{"send": "hello\\n", "expect": "name:", "timeout": 5}, {"send": "admin\\n", "expect": "menu:", "timeout": 5}]
     Handles the full send-wait-receive cycle for each step, maintaining one TCP connection."""
-    import json
-    from app.services.tcp_client import generate_interact_command
+    from app.services.tcp_interact_service import tcp_interact, parse_steps
     try:
-        steps = json.loads(steps_json) if isinstance(steps_json, str) else steps_json
-    except json.JSONDecodeError as e:
+        steps = parse_steps(steps_json)
+    except (ValueError, json.JSONDecodeError) as e:
         return f"[!] Invalid steps JSON: {e}"
-    if not isinstance(steps, list):
-        return "[!] steps_json must be a JSON array"
-    cmd = generate_interact_command(host, port, steps, timeout)
-    return await run_tool("python3", shlex.split(cmd), timeout=timeout * (len(steps) + 2))
+    try:
+        res = await tcp_interact(host, port, steps, timeout=float(timeout))
+    except PermissionError as e:
+        return f"[!] {e}"
+    except Exception as e:
+        return f"[!] tcp error: {e}"
+    return json.dumps(res, indent=2)
 
 @mcp.tool
 async def run_searchsploit_advanced(query: str):
@@ -789,7 +858,8 @@ async def run_find(path: str, pattern: str = "", type: str = ""):
         cmd += ["-type", type]
     if pattern:
         cmd += ["-name", pattern]
-    cmd += ["2>/dev/null"]
+    # P1-F: the literal "2>/dev/null" token was passed as an ARGV element —
+    # it is shell syntax and can never work under argv execution.
     return await run_tool("find", cmd, timeout=30)
 
 @mcp.tool
