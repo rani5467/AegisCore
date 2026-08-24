@@ -1128,6 +1128,61 @@ def _check_env_var_name(name: str) -> None:
         raise GateDenied(f"env unsetting '{name}' is not allowed")
 
 
+def _awk_pipe_exec_risk(tok: str) -> bool:
+    """F-2: single-pipe coprocess detection (``print … | "cmd"``).
+
+    ``system(`` and ``|&`` were scanned, but the plain output-coprocess
+    executed commands under SAFE_READ. Returns True when a '|' occurs
+    outside string literals and is not provably confined to a /regex/
+    literal. Regex alternation (/err|warn/) and logical-or (||) stay
+    allowed; ambiguous division-vs-regex contexts fail closed.
+    """
+    i, n = 0, len(tok)
+    prev_sig = ""            # last significant char before the current position
+    in_regex = False
+    while i < n:
+        c = tok[i]
+        if in_regex:
+            if c == "\\":
+                i += 2
+                continue
+            if c == "/":
+                in_regex = False
+                prev_sig = "/"
+            i += 1
+            continue
+        if c == '"':
+            i += 1
+            while i < n and tok[i] != '"':
+                i += 2 if tok[i] == "\\" else 1
+            i += 1
+            continue
+        if c == "'":
+            i += 1
+            while i < n and tok[i] != "'":
+                i += 1
+            i += 1
+            continue
+        # regex START is only valid after these; otherwise '/' is division —
+        # an unrecognized context fails closed (treated as regex opener).
+        if c == "/" and prev_sig in ("", "(", "=", "{", ";", "!", "&", "|",
+                                     "?", ":", ",", ">", "<", "+", "-", "%",
+                                     "^", "~", "\n"):
+            in_regex = True
+            i += 1
+            continue
+        if c == "|":
+            if i + 1 < n and tok[i + 1] == "|":
+                i += 2
+                prev_sig = "|"
+                continue
+            return True
+        if not c.isspace():
+            prev_sig = c
+        i += 1
+    return False
+
+
 def _check_awk_program_text(rest: List[str]) -> None:
     for tok in rest:
         for pattern in _AWK_EXEC_RES:
@@ -1135,6 +1190,10 @@ def _check_awk_program_text(rest: List[str]) -> None:
                 raise GateDenied(
                     f"awk program text contains an execution/write construct "
                     f"({pattern.pattern!r}): {tok[:60]!r}")
+        if _awk_pipe_exec_risk(tok):
+            raise GateDenied(
+                f"awk program text contains a coprocess pipe construct: "
+                f"{tok[:60]!r}")
     if "-f" in rest or any(tok.startswith("-f") for tok in rest):
         raise GateDenied("awk -f (program from file) is not allowed through the gate")
 

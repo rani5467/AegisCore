@@ -117,3 +117,36 @@ def test_env_hostile_forms_denied(cmd):
 def test_direct_interpreter_ban_intact(tool):
     with pytest.raises(GateDenied):
         _v(f"{tool} -c 'print(1)'")
+
+
+class TestF2AwkCoprocess:
+    """F-2: the single-pipe output coprocess (print … | "cmd") executed
+    commands under SAFE_READ — only system( and |& were scanned before."""
+
+    def _cls(self, prog):
+        from app.core.exec_gate import ExecRequest, validate_exec_request, GateDenied
+        try:
+            validate_exec_request(ExecRequest(
+                argv=["awk", prog, "/etc/passwd"], source="planner",
+                user="t", target="http://127.0.0.1:3000/"))
+            return "ALLOW"
+        except GateDenied:
+            return "DENY"
+
+    def test_output_coprocess_denied(self):
+        for prog in ('{print | "touch /tmp/x"}',
+                     '{printf "%s", $0 | "wc -l"}',
+                     '/re/{print $1 | "evil > out"}'):
+            assert self._cls(prog) == "DENY", prog
+
+    def test_input_coprocess_still_denied(self):
+        assert self._cls('"cmd" | getline x') == "DENY"
+        assert self._cls('{"id" |& getline out}') == "DENY"
+
+    def test_benign_regex_alternation_and_logical_or_survive(self):
+        for prog in ('/foo|bar/{print}',
+                     '/err|warn/{print $1; next}',
+                     '(a || b){print c}',
+                     'split($0, a, "x|y"){print a[1]}',
+                     '{print $1 "/" $2}'):
+            assert self._cls(prog) == "ALLOW", prog
