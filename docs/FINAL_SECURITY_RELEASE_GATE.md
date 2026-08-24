@@ -119,17 +119,24 @@ Historical blobs (84 gitleaks hits across 25 commits) remain reachable — §8.
 
 ## 8. Historical secret decision
 
-**Recommendation: A. ROTATION-ONLY ACCEPTED** (history rewrite optional hardening, not required).
-
-Rationale: every historical secret is being invalidated by rotation (§4); rewrite without
-rotation protects nothing. Consequences of `git filter-repo`/BFG if chosen later:
-- force-push required; ALL commit hashes after the earliest rewritten commit change
-  (this repo's remediation history would be re-documented);
-- every clone/fork/mirror must be re-cloned or carefully resynced — divergent local branches;
-- external caches/forks/CI logs may retain old objects regardless — rewrite gives NO
-  confidentiality guarantee while any copy persists;
-- signed tags/commits break; open PRs must be rebased.
-Rotation-first, rewrite-second (if policy demands), never instead of rotation.
+> **UPDATE 2026-08-24 — OPERATOR DECISION: RISK ACCEPTED (PRIVATE/PERSONAL PROJECT).**
+> The repository owner has explicitly decided, as owner of this personal/private project,
+> NOT to revoke or rotate the historically exposed provider credentials at this time.
+> Consequences recorded honestly:
+> - the historical credentials REMAIN potentially exposed in Git history (84 findings);
+> - provider-side revocation has intentionally NOT been performed;
+> - this does NOT mean the credentials are secure;
+> - anyone obtaining historical Git objects could potentially USE those credentials while
+>   they remain valid;
+> - P0-7 is therefore **NOT REMEDIATED** — it is a consciously accepted risk, not a closure;
+> - **before public repository publication, third-party access, production deployment, or any
+>   environment containing untrusted users, all historically exposed credentials MUST be
+>   revoked/rotated and P0-7 must be revalidated.**
+>
+> History rewrite remains optional hardening and was NOT requested. If chosen later,
+> `git filter-repo`/BFG requires: force-push; ALL descendant commit hashes change; every
+> clone/fork/mirror must be re-cloned/resynced; signed tags break; external copies may retain
+> old objects regardless. Rewrite never substitutes for rotation.
 
 ## 9. Medium follow-up classification
 
@@ -154,7 +161,7 @@ not exploitable unauthenticated paths.
 | P0-4 SSH authorization | PASS (carried) | Prior validation PROVEN; suite green (17 authz tests) |
 | P0-5 unrestricted control | PASS (carried) | Truth table 8/8 prior; restricted boot observed twice this gate |
 | P0-6 browser/MCP policy | PARTIAL→PASS for HIGH scope (code) | F-8 closed; MED items F-3-classified separately |
-| P0-7 committed secrets | **OPEN — OPERATIONAL** | Repo clean ✓; rotation NOT CONFIRMED ×7 (§4) |
+| P0-7 committed secrets | **NOT REMEDIATED — RISK ACCEPTED** | Repo clean ✓; provider rotation intentionally not performed — owner risk acceptance for private/personal project (§8) |
 | P0-8 schema drift | PASS (carried) | PG18 parity + this-gate schema check vs head b7e2d9084f11 |
 | HIGH validation findings (F-1,F-2,F-11,F-8) | ALL CLOSED | §3 live proofs at this exact SHA |
 | Regression tests | PASS | 1110/1110 standard; 283 security subset; +21 since validation |
@@ -163,20 +170,40 @@ not exploitable unauthenticated paths.
 | Current-tree secrets | PASS | 80 hits = docs/fixtures only; zero live |
 | Dependency/SAST | PASS w/ notes | requirements.txt 0 vulns; bandit core no new HIGH; 10 env CVEs out of repo scope |
 | Production smoke | PASS | §7 all rows |
-| Credential rotation | **FAIL — NOT CONFIRMED** | §4 |
+| Credential rotation | **NOT PERFORMED — RISK ACCEPTED** | §8 operator decision (private/personal project) |
 
 ## FINAL RELEASE DECISION
 
-# NOT READY — OPERATIONAL SECURITY BLOCKER
+# READY FOR PRIVATE/LAB USE — RISK ACCEPTED
 
-The codebase passes the security gate: every original P0 except P0-7 and every HIGH
-validation finding is behaviorally closed at `33d7e9a`, with a green, randomized-order,
-mutation-verified test suite and a clean production-like smoke run.
+**This is NOT "READY FOR PRODUCTION", NOT "READY FOR STAGING", and P0-7 is NOT CLOSED.**
 
-Exactly one thing prevents release: **credential rotation has no operator confirmation**
-(7/7 items NOT CONFIRMED). Until the burned OpenRouter/DeepSeek/Gemini/GCP keys,
-`HexStrike@2026`, root-me credentials, and the NTLM hash are externally revoked and that
-revocation is evidenced, P0-7 cannot close — and neither can the release.
+SECURITY CODE STATUS:
+- P0-1 PASS
+- P0-2 PASS
+- P0-3 PASS
+- P0-4 PASS
+- P0-5 PASS
+- P0-6 PASS at the validated scope
+- P0-8 PASS
+- HIGH findings F-1/F-2/F-11/F-8/F-7/F-9 CLOSED
 
-The moment written rotation confirmations exist, this gate flips to **READY FOR STAGING**
-without further code changes (MED follow-ups F-3/F-4/F-12/F-13 travel as documented debt).
+CREDENTIAL STATUS:
+- P0-7 **NOT REMEDIATED**
+- Risk explicitly accepted by the repository owner for private/personal use (§8, 2026-08-24)
+
+Basis: every original P0 except P0-7 and every HIGH validation finding is behaviorally
+closed at `33d7e9a`, with a green randomized-order mutation-verified suite and a clean
+production-like smoke run. The single remaining finding is the historically committed,
+provider-side-still-valid credential set, which the owner has consciously accepted for
+this project's current private scope.
+
+## ⚠️ MANDATORY FUTURE-RELEASE CONDITION
+
+> **Before public repository publication, third-party access, production deployment,
+> or any environment containing untrusted users, all historically exposed credentials
+> MUST be revoked/rotated and P0-7 must be revalidated.**
+
+The accepted risk means the credentials are assumed COMPROMISED-but-tolerated inside the
+private trust boundary. It does not make them safe, and it expires the moment the
+repository or any deployment leaves that boundary.

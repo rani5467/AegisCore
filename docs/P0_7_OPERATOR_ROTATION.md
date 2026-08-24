@@ -1,5 +1,15 @@
 # P0-7 OPERATOR ROTATION — HANDOFF & EVIDENCE RECORD
 
+> **DECISION 2026-08-24 — RISK ACCEPTED (PRIVATE/PERSONAL PROJECT).**
+> The repository owner has decided NOT to revoke/rotate the historically exposed
+> credentials at this time. P0-7 is therefore **NOT REMEDIATED** — it is a consciously
+> accepted risk, NOT a closure. The historical credentials remain exposed in Git history,
+> remain potentially valid at the providers, and could be used by anyone obtaining the
+> historical Git objects. **Before making the repository public, sharing it with third
+> parties, deploying to production, or exposing it to untrusted users, rotation/revocation
+> becomes MANDATORY and P0-7 must be revalidated.**
+> The checklist, evidence template, and procedure below are retained for that future date.
+
 **Purpose:** close P0-7 (committed secrets) with REAL external evidence.
 This document contains **no secret values** — only locations, actions, and statuses.
 It is filled in by the human operator; the engineering agent cannot access provider
@@ -95,11 +105,10 @@ Rules:
 
 ## 3. Filled evidence records
 
-*(empty — awaiting operator)*
-
-```text
-(no entries yet — P0-7 remains NOT CONFIRMED)
-```
+*(empty — rotation intentionally NOT performed; risk accepted for private/personal
+project on 2026-08-24. These blocks MUST be completed with genuine provider evidence
+before the mandatory-future-release condition in FINAL_SECURITY_RELEASE_GATE.md can
+be lifted.)*
 
 ## 4. Historical git secrets — separate decision
 

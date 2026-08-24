@@ -78,6 +78,12 @@ MCP browser → metadata     DENIED
 
 ## Operator action items (cannot be done from this repo)
 
+> **STATUS 2026-08-24: RISK ACCEPTED — PRIVATE/PERSONAL PROJECT.**
+> Deliberately NOT performed by owner decision; credentials remain exposed in Git
+> history and potentially valid at providers. MANDATORY before public release,
+> third-party access, production deployment, or untrusted users. See
+> docs/P0_7_OPERATOR_ROTATION.md and docs/FINAL_SECURITY_RELEASE_GATE.md §8.
+
 - [ ] Rotate OpenRouter / DeepSeek / Gemini keys (committed values must be treated as burned)
 - [ ] Invalidate `HexStrike@2026` wherever used
 - [ ] Rotate root-me credentials in `exploit_ch13.py`
