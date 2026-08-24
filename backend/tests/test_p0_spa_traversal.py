@@ -149,3 +149,48 @@ def test_legacy_root_asset_served_when_contained(client, tmp_path, monkeypatch):
     monkeypatch.setattr(main_mod, "PROJECT_ROOT", root_dir)
 
     assert client.get("/app.js").status_code == 200
+
+
+class TestLegacyRootAllowlist:
+    """F-1: the legacy PROJECT_ROOT static root must serve ONLY its explicit
+    filename allowlist — any existing non-hidden project file used to be
+    readable by exact path (README.md, docker-compose.yml, backend/hash.txt,
+    cyberai.db …) with no traversal required."""
+
+    def _setup(self, client, tmp_path, monkeypatch):
+        import app.main as main_mod
+        dist = tmp_path / "dist"
+        dist.mkdir()
+        (dist / "index.html").write_text("<html>idx</html>")
+        root_dir = tmp_path / "proj"
+        root_dir.mkdir()
+        (root_dir / "app.js").write_text("//legacy-ok")
+        (root_dir / "style.css").write_text("body{}")
+        (root_dir / "secret_canary.txt").write_text("CANARY-NOT-SERVED")
+        (root_dir / "cyberai.db").write_text("DB-CANARY")
+        sub = root_dir / "backend"
+        sub.mkdir()
+        (sub / "canary.txt").write_text("SUB-CANARY")
+        monkeypatch.setattr(main_mod, "REACT_DIST", dist)
+        monkeypatch.setattr(main_mod, "PROJECT_ROOT", root_dir)
+
+    def test_allowlisted_legacy_assets_still_served(self, client, tmp_path, monkeypatch):
+        self._setup(client, tmp_path, monkeypatch)
+        assert b"//legacy-ok" in client.get("/app.js").content
+        assert b"body{}" in client.get("/style.css").content
+
+    def test_non_allowlisted_files_denied(self, client, tmp_path, monkeypatch):
+        self._setup(client, tmp_path, monkeypatch)
+        for p in ("/secret_canary.txt", "/cyberai.db", "/backend/canary.txt",
+                  "/README.md", "/docker-compose.yml"):
+            r = client.get(p)
+            assert b"CANARY" not in r.content, p
+            assert p != "/backend/canary.txt" or "SUB-CANARY".encode() not in r.content
+
+    def test_subdirectory_paths_never_reach_legacy_root(self, client, tmp_path, monkeypatch):
+        self._setup(client, tmp_path, monkeypatch)
+        # even an allowlisted name inside a subdirectory is not served
+        (tmp_path / "proj" / "backend").mkdir(exist_ok=True)
+        (tmp_path / "proj" / "backend" / "app.js").write_text("//nope")
+        r = client.get("/backend/app.js")
+        assert b"//nope" not in r.content

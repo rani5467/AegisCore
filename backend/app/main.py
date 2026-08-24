@@ -253,15 +253,20 @@ async def serve_spa(request: Request, full_path: str):
     if resolved_dist is not None and resolved_dist.is_file():
         return FileResponse(str(resolved_dist))
 
-    # Check PROJECT_ROOT for legacy assets (app.js, style.css) — same containment
-    legacy_path = PROJECT_ROOT / full_path
-    try:
-        resolved_legacy = legacy_path.resolve()
-        resolved_legacy.relative_to(PROJECT_ROOT.resolve())
-    except (ValueError, OSError):
-        resolved_legacy = None
-    if resolved_legacy is not None and resolved_legacy.is_file():
-        return FileResponse(str(resolved_legacy))
+    # F-1: legacy PROJECT_ROOT lookup is restricted to an explicit filename
+    # allowlist. Serving "any file that resolves inside PROJECT_ROOT" exposed
+    # every non-hidden project file by exact path (README.md, docker
+    # compose, backend/hash.txt, cyberai.db …) to unauthenticated reads.
+    _LEGACY_STATIC_ASSETS = {"app.js", "style.css"}
+    if full_path in _LEGACY_STATIC_ASSETS:
+        legacy_path = PROJECT_ROOT / full_path
+        try:
+            resolved_legacy = legacy_path.resolve()
+            resolved_legacy.relative_to(PROJECT_ROOT.resolve())
+        except (ValueError, OSError):
+            resolved_legacy = None
+        if resolved_legacy is not None and resolved_legacy.is_file():
+            return FileResponse(str(resolved_legacy))
     
     # 3. Client-Side Routing Handover
     if REACT_INDEX.is_file():
