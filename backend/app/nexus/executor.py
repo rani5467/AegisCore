@@ -5,6 +5,8 @@ import shutil
 import time
 import asyncio
 import json
+from contextvars import ContextVar
+from typing import Optional
 from app.services.kali import run_kali_tool
 from app.services.subprocess_runner import _child_env
 from app.api.terminal import ALLOWED_COMMANDS
@@ -17,19 +19,28 @@ from typing import Optional, Callable
 CONTAINER_ENABLED = os.environ.get(
     "AEGISCORE_CONTAINER_ISOLATION",
     os.environ.get("HEXSTRIKE_CONTAINER_ISOLATION", "")).lower() in ("1", "true", "yes")
-_mission_container_id: Optional[str] = None
-_mission_target: Optional[str] = None
+# F-11: mission context lives in ContextVars, NOT module globals. The old
+# globals were cross-written by concurrent missions (the registry is
+# per-user, so parallel missions are routine): a mission could be
+# scope-verified against ANOTHER mission's target.
+_mission_target_ctx: "ContextVar[Optional[str]]" = ContextVar("aegiscore_mission_target", default=None)
+_mission_container_ctx: ContextVar = ContextVar("aegiscore_mission_container", default=None)
+
 
 def set_mission_target(target: Optional[str]):
-    global _mission_target
-    _mission_target = target
+    _mission_target_ctx.set(target)
+
+
+def get_mission_target() -> Optional[str]:
+    return _mission_target_ctx.get()
+
 
 def set_mission_container(container_id: Optional[str]):
-    global _mission_container_id
-    _mission_container_id = container_id
+    _mission_container_ctx.set(container_id)
+
 
 def get_mission_container() -> Optional[str]:
-    return _mission_container_id
+    return _mission_container_ctx.get()
 
 def _split_chain(cmd: str) -> list[tuple[str, str]]:
     """Split on &&, ||, ; respecting shell quoting. Returns [(cmd, op), ...] with op='' for last."""
@@ -430,7 +441,7 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
 
     # Chain-of-Verification: validate command before execution
     from app.nexus.verifier import verify_command
-    _valid, _reason = verify_command(command_str, _mission_target)
+    _valid, _reason = verify_command(command_str, get_mission_target())
     if not _valid:
         if callback:
             await callback(f"[VERIFIER] Command rejected: {_reason}\n")
@@ -478,13 +489,13 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
     
     # ── EXECUTION PHASE ──
     # If container isolation is enabled, run in the mission container instead of host
-    if CONTAINER_ENABLED and _mission_container_id:
+    if CONTAINER_ENABLED and get_mission_container():
         if callback:
-            await callback(f"[CONTAINER] Executing in isolated container {_mission_container_id[:12]}...\n")
+            await callback(f"[CONTAINER] Executing in isolated container {get_mission_container()[:12]}...\n")
         from app.services.container_runner import exec_in_container
         start = time.time()
         container_result = await exec_in_container(
-            _mission_container_id, command_str, timeout=timeout, callback=callback
+            get_mission_container(), command_str, timeout=timeout, callback=callback
         )
         elapsed = round(time.time() - start, 2)
         end_time = time.time()

@@ -1,5 +1,5 @@
 import pytest
-from app.nexus.executor import _split_chain, shell_exec, _mission_target, set_mission_target
+from app.nexus.executor import _split_chain, shell_exec, set_mission_target
 from app.nexus.models import ExecutionResult
 
 
