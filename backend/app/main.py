@@ -211,17 +211,35 @@ async def serve_spa(request: Request, full_path: str):
     # 1. Protection Gate: Don't intercept API/System routes or Hidden Files
     if full_path.startswith(("api/", "ws/", "docs", "openapi", "assets/", ".")):
         return HTMLResponse(status_code=404)
-    
-    # 2. Direct File Access (e.g. /favicon.ico)
-    # Check REACT_DIST first
+
+    # P0-1 containment: reject traversal outright (raw AND percent-encoded
+    # forms), then enforce that any served file resolves INSIDE its serving
+    # root. Embedded "../" segments previously passed this gate and resolved
+    # outside the frontend tree (arbitrary file read).
+    from urllib.parse import unquote as _unquote
+    _candidate_path = _unquote(full_path)
+    if ".." in _candidate_path.split("/"):
+        return HTMLResponse(status_code=404)
+
+    # 2. Direct File Access (e.g. /favicon.ico) — contained within each root
     file_path = REACT_DIST / full_path
-    if file_path.is_file():
-        return FileResponse(str(file_path))
-        
-    # Check PROJECT_ROOT for legacy assets (app.js, style.css)
+    try:
+        resolved_dist = file_path.resolve()
+        resolved_dist.relative_to(REACT_DIST.resolve())
+    except (ValueError, OSError):
+        resolved_dist = None
+    if resolved_dist is not None and resolved_dist.is_file():
+        return FileResponse(str(resolved_dist))
+
+    # Check PROJECT_ROOT for legacy assets (app.js, style.css) — same containment
     legacy_path = PROJECT_ROOT / full_path
-    if legacy_path.is_file():
-        return FileResponse(str(legacy_path))
+    try:
+        resolved_legacy = legacy_path.resolve()
+        resolved_legacy.relative_to(PROJECT_ROOT.resolve())
+    except (ValueError, OSError):
+        resolved_legacy = None
+    if resolved_legacy is not None and resolved_legacy.is_file():
+        return FileResponse(str(resolved_legacy))
     
     # 3. Client-Side Routing Handover
     if REACT_INDEX.is_file():
