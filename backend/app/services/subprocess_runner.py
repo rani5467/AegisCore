@@ -9,6 +9,21 @@ SUDO_TOOLS = {"nmap", "responder", "arp-scan", "masscan", "netexec", "nxc", "bet
 def build_command(cmd: List[str]) -> List[str]:
     return cmd
 
+def _child_env(env: Optional[dict]) -> Optional[dict]:
+    """Sanitize the child environment so spawned tools can never raise GUI
+    credential prompts (ssh-askpass dialogs) on the user's desktop.
+
+    Commands run headless (pipes, no tty); if a tool like plain `ssh` needs a
+    password it must fail fast instead of popping an interactive dialog.
+    """
+    if env is None:
+        return None
+    child = dict(env)
+    child["SSH_ASKPASS_REQUIRE"] = "never"
+    child.pop("SSH_ASKPASS", None)
+    child["GIT_TERMINAL_PROMPT"] = "0"
+    return child
+
 async def run_subprocess(
     cmd: List[str],
     timeout: int = 300,
@@ -25,7 +40,7 @@ async def run_subprocess(
             stdin=asyncio.subprocess.PIPE if stdin_input else None,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
-            env=env,
+            env=_child_env(env),
         )
 
         if stdin_input:
@@ -58,7 +73,13 @@ async def run_subprocess(
         except asyncio.TimeoutError:
             proc.kill()
             partial = "".join(stdout_chunks) or "".join(stderr_chunks)
-            return {"status": "timeout", "tool": tool_name, "output": partial or f"Timeout after {timeout}s"}
+            # P15: carry an explicit timed_out marker AND a returncode so
+            # downstream classification can distinguish "scan killed at the
+            # step budget" from a genuine tool crash (previously the missing
+            # returncode made every timeout look like TOOL_RUNTIME).
+            return {"status": "timeout", "tool": tool_name,
+                    "timed_out": True, "returncode": -9,
+                    "output": partial or f"Timeout after {timeout}s"}
 
         output = "".join(stdout_chunks)
         error = "".join(stderr_chunks)
@@ -108,6 +129,7 @@ async def run_piped_subprocess(cmd: List[str], timeout: int = 300) -> str:
             stderr_dest = asyncio.subprocess.DEVNULL if i < len(parts) - 1 else asyncio.subprocess.PIPE
             proc = await asyncio.create_subprocess_exec(
                 *part_args, stdin=stdin, stdout=asyncio.subprocess.PIPE, stderr=stderr_dest,
+                env=_child_env(os.environ.copy()),
             )
             procs.append(proc)
             prev_pipe = proc

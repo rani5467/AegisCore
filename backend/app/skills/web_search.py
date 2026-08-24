@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-HexStrike Autonomous Web Search Skill
+AegisCore Autonomous Web Search Skill
 ======================================
 Uses DuckDuckGo HTML search (zero API keys required) to fetch internet results.
 The AI agent calls this as: python3 backend/app/skills/web_search.py "search query"
@@ -177,7 +177,7 @@ def main():
         sys.exit(1)
 
     query = " ".join(sys.argv[1:])
-    print(f"[*] HexStrike Web Search: Querying \"{query}\"...\n")
+    print(f"[*] AegisCore Web Search: Querying \"{query}\"...\n")
 
     results = search_duckduckgo(query)
     print(format_results(results))

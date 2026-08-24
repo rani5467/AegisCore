@@ -9,7 +9,7 @@ Constraints enforced deterministically here (and re-checked by the gate):
 - destination host must be a literal loopback address (``127.x`` / ``::1`` /
   ``localhost`` — ``localhost`` is pinned to ``127.0.0.1``, no DNS involved)
 - port must be in ``ALLOWED_PORTS`` AND in the configured local scope ports
-  (``HEXSTRIKE_LOCAL_HTTP_PORTS``)
+  (``AEGISCORE_LOCAL_HTTP_PORTS``; legacy ``HEXSTRIKE_LOCAL_HTTP_PORTS``)
 - no redirects outside loopback; loopback redirects are re-validated
 - bounded response size; strict timeout
 - no arbitrary file upload, no arbitrary headers, no cookies
@@ -41,7 +41,9 @@ _HOST_RE = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
 
 
 def local_http_ports() -> set[int]:
-    raw = os.environ.get("HEXSTRIKE_LOCAL_HTTP_PORTS", _DEFAULT_LOCAL_PORTS)
+    raw = os.environ.get(
+        "AEGISCORE_LOCAL_HTTP_PORTS",
+        os.environ.get("HEXSTRIKE_LOCAL_HTTP_PORTS", _DEFAULT_LOCAL_PORTS))
     ports: set[int] = set()
     for chunk in raw.split(","):
         chunk = chunk.strip()
@@ -91,7 +93,7 @@ def validate_local_http_url(url: str) -> Tuple[str, int, str, str]:
     if port not in local_http_ports():
         raise GateDenied(
             f"local_http_fetch: port {port} not in local scope "
-            f"(HEXSTRIKE_LOCAL_HTTP_PORTS)"
+            f"(AEGISCORE_LOCAL_HTTP_PORTS)"
         )
     # No external DNS: pin literal loopback IPs.
     host_pin = "127.0.0.1" if host in ("localhost", "localhost.localdomain") else host

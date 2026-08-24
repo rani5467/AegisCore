@@ -250,7 +250,7 @@ def test_test_db_isolation_never_touches_real_database():
     real = "sqlite:////home/kam/Desktop/files (6)/cyberai.db"
     url = config.DATABASE_URL or ""
     assert url != real, "tests must never use the real application database"
-    assert "hexstrike_test_" in url, \
+    assert "aegiscore_test_" in url, \
         f"test engine must be disposable, got {url}"
     assert str(engine.url) != real.replace("sqlite:///", "sqlite:////")
     # a full create/drop cycle runs against the disposable DB only

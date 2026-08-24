@@ -251,6 +251,15 @@ def test_validation_fallback_never_picks_curl_wget():
     state.tool_attempts = {"local_http_fetch": 2}
     state.probed_urls = [f"http://{TARGET_AUTH}/login",
                          f"POST:http://{TARGET_AUTH}/login"]
+    # P18 (C1): payload variants — build exactly as the engine does
+    # (exhaustion requires every variant to have been attempted).
+    _pl = ['{"email":"\' OR true--","password":"x"}',
+           '{"email":"admin@juice-sh.op\'--","password":"x"}',
+           "username=' OR '1'='1"]
+    state.failed_commands = [
+        'local_http_fetch -m POST --data "%s" http://%s/login' % (
+            _p.replace('"', '\\"'), TARGET_AUTH)
+        for _p in _pl]
     pf = PotentialFinding(id="pf1", category="web_authentication",
                           target=f"http://{TARGET_AUTH}/login",
                           confidence=0.6, validation_candidates=[])
@@ -272,6 +281,15 @@ def test_validation_exhausted_returns_none():
     state.tool_attempts = {t: 1 for t in all_tools}
     state.probed_urls = [f"http://{TARGET_AUTH}/login",
                          f"POST:http://{TARGET_AUTH}/login"]
+    # P18 (C1): payload variants — build exactly as the engine does
+    # (exhaustion requires every variant to have been attempted).
+    _pl = ['{"email":"\' OR true--","password":"x"}',
+           '{"email":"admin@juice-sh.op\'--","password":"x"}',
+           "username=' OR '1'='1"]
+    state.failed_commands = [
+        'local_http_fetch -m POST --data "%s" http://%s/login' % (
+            _p.replace('"', '\\"'), TARGET_AUTH)
+        for _p in _pl]
     pf = PotentialFinding(id="pf1", category="web_authentication",
                           target=f"http://{TARGET_AUTH}/login",
                           confidence=0.6, validation_candidates=[])

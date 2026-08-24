@@ -1,5 +1,5 @@
 #!/bin/bash
-# HexStrike CyberAI — Master Installer
+# AegisCore — Master Installer
 # Usage: bash install.sh
 
 set -e
@@ -18,7 +18,7 @@ log_step() { echo -e "\n${CYAN}══ $1 ══${NC}"; }
 echo -e "${CYAN}"
 cat << 'EOF'
   ╔══════════════════════════════════════════════╗
-  ║       HexStrike CyberAI v5.0 Installer       ║
+  ║       AegisCore v5.0 Installer       ║
   ╚══════════════════════════════════════════════╝
 EOF
 echo -e "${NC}"

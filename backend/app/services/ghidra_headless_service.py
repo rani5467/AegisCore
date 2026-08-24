@@ -46,7 +46,7 @@ class GhidraHeadlessService:
 
     def _open_binary(self, binary_path: str):
         """Context manager that opens a binary in Ghidra with a writable temp project."""
-        tmpdir = tempfile.mkdtemp(prefix="hexstrike_ghidra_")
+        tmpdir = tempfile.mkdtemp(prefix="aegiscore_ghidra_")
         return pyghidra.open_program(binary_path, project_location=tmpdir)
 
     def analyze_binary(self, binary_path: str) -> str:

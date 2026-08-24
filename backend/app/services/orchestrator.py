@@ -127,7 +127,7 @@ _orchestrator = AssessmentOrchestrator()
 async def run_full_assessment(target: str, focus: str = "web") -> str:
     plan = _orchestrator.build_assessment_plan(target, focus)
     return json.dumps({
-        "orchestrator": "HexStrike CyberAI v4.1",
+        "orchestrator": "AegisCore v4.1",
         "plan": plan,
         "note": "This is a plan. Run individual MCP tools to execute each phase. Use run_workflow for automated workflow steps.",
         "quick_start_commands": [

@@ -1,4 +1,4 @@
-# CyberAI HexStrike: Project Documentation
+# AegisCore: Project Documentation
 
 > This documentation reflects the platform as of **May 23, 2026**.
 
@@ -222,7 +222,7 @@ When `MCP_BRIDGE_ENABLED=false` (default): MCP tools are NOT included in the pro
 
 ### Mode Switching Behavior
 
-When mode changes, `HEXSTRIKE_PRIMARY_MODEL` is auto-set:
+When mode changes, `AEGISCORE_PRIMARY_MODEL` is auto-set:
 
 | Mode | Primary Model |
 |------|---------------|
@@ -272,7 +272,7 @@ Two-level human approval system:
 - SSH and sudo passwords cached per-session
 
 ### Bypass
-- `HEXSTRIKE_UNRESTRICTED_MODE=true` bypasses BOTH verifier and gate
+- `AEGISCORE_UNRESTRICTED_MODE=true` bypasses BOTH verifier and gate
 - Cached credentials auto-approve subsequent commands
 
 ---
@@ -399,3 +399,49 @@ cd deploy && sudo ./install-service.sh
 - Auto-dispatched when a command fails and a matching script exists
 - Each skill includes: overview, prerequisites, workflow, commands, expected output, references
 - All licensed under Apache 2.0
+
+---
+
+## Renaming HexStrike → AegisCore (migration note)
+
+> **HexStrike has been renamed to AegisCore.**
+
+AegisCore — Autonomous Security Assessment & Orchestration Platform.
+
+### Environment variables
+
+AegisCore reads canonical `AEGISCORE_*` names first; the legacy `HEXSTRIKE_*`
+name is used as a fallback when the canonical variable is unset. Behavior,
+defaults, and security semantics are identical for both names.
+
+| New name (canonical) | Old name (legacy) | Default | Notes |
+|---|---|---|---|
+| `AEGISCORE_AI_MODE` | `HEXSTRIKE_AI_MODE` | `cloud` | AI provider mode |
+| `AEGISCORE_PRIMARY_MODEL` | `HEXSTRIKE_PRIMARY_MODEL` | dolphin-mistral-24b free | Primary model |
+| `AEGISCORE_FALLBACK_MODEL` | `HEXSTRIKE_FALLBACK_MODEL` | gemini flash | Fallback model |
+| `AEGISCORE_LOCAL_MODEL` | `HEXSTRIKE_LOCAL_MODEL` | `ollama/gemma:2b` | Local model |
+| `AEGISCORE_DEFAULT_TARGET` | `HEXSTRIKE_DEFAULT_TARGET` | `` | Default mission target |
+| `AEGISCORE_CLOUD_API_KEY` | `HEXSTRIKE_CLOUD_API_KEY` | OpenRouter key | Provider key alias |
+| `AEGISCORE_UNRESTRICTED_MODE` | `HEXSTRIKE_UNRESTRICTED_MODE` | `false` | Bypasses HITL/gate — semantics unchanged, still requires explicit opt-in |
+| `AEGISCORE_LOCAL_HTTP_PORTS` | `HEXSTRIKE_LOCAL_HTTP_PORTS` | `3000,8005,5000` | local_http_fetch port scope |
+| `AEGISCORE_FALLBACK_SSH_HOST/USER/PASS/PORT` | `HEXSTRIKE_FALLBACK_SSH_*` | unset/`22` | sshpass placeholder credentials |
+| `AEGISCORE_CONTAINER_ISOLATION` | `HEXSTRIKE_CONTAINER_ISOLATION` | `` | Container execution mode |
+
+Precedence: `AEGISCORE_*` if defined, otherwise `HEXSTRIKE_*`. Existing
+deployments using only the legacy names keep working without changes; the
+configuration UI (`POST /api/v1/config/update`) persists the canonical names
+and the request fields (`hexstrikeMode`, `hexstrikeApiKey`,
+`hexstrikeUnrestricted`, `hexstrikePrimaryModel`) remain supported unchanged
+for API compatibility.
+
+### Other identifiers
+
+| Identifier | Status |
+|---|---|
+| `config.HEXSTRIKE_*` Python attributes | Retained for internal compatibility (exec_gate and ~15 modules reference them) |
+| `hexstrike-core` AI model metadata label | Now `aegiscore-core` |
+| `/tmp/aegiscore-benchmark/wordlists/common.txt` | Renamed from `/tmp/hexstrike-benchmark/...` (transient runtime path) |
+| `aegiscore-runner` container image / `aegiscore-mission-*` prefix | Renamed from `hexstrike-*` |
+| `hexstrike.db` / `hexstrike_test_*` legacy names | Still accepted (gitignore + test-DB detection) |
+| `admin:HexStrike@2026` seeded dev credential | Unchanged — functional credential, not branding |
+| `cyberai*` filesystem/service names (cyberai CLI, cyberai.db, cyberai-frontend, cyberai.service) | Unchanged — pre-existing legacy deployment names, not HexStrike-derived |

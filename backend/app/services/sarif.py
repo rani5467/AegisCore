@@ -6,7 +6,7 @@ import json
 from datetime import datetime, timezone
 from typing import List, Dict
 
-def build_sarif(findings: List[Dict], tool_name: str = "HexStrike") -> Dict:
+def build_sarif(findings: List[Dict], tool_name: str = "AegisCore") -> Dict:
     """Convert scan findings to SARIF v2.1.0 format."""
     now = datetime.now(timezone.utc).isoformat() + "Z"
     runs = []

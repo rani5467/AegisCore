@@ -1,10 +1,10 @@
 # Project Status & Change Log
 
-Last updated: 2026-08-13 — HexStrike CyberAI at `/home/kam/Desktop/files (6)/`
+Last updated: 2026-08-13 — AegisCore (formerly HexStrike CyberAI) at `/home/kam/Desktop/files (6)/`
 
 ## 1. Project Overview
 
-HexStrike CyberAI is an autonomous penetration-testing assistant (FastAPI backend
+AegisCore (formerly HexStrike CyberAI) is an autonomous penetration-testing assistant (FastAPI backend
 `backend/`, React/Next.js frontend) with an AI mission planner (E2B/E4B models),
 an enterprise sovereignty gate, an MCP tool bridge, red-team/blue-team modules,
 terminal executor, Ghidra integration, CTF workflows, and a report generator.

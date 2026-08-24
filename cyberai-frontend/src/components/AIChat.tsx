@@ -17,7 +17,7 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline }) =
   const [messages, setMessages] = useState([
     {
       role: 'ai', text:
-        `Sovereign AI Link Established.\n\nI am the **HexStrike Tactical Intelligence Engine**. I am currently monitoring the local network for anomalies and preparing exploitation strategies for authorized assets.`
+        `Sovereign AI Link Established.\n\nI am the **AegisCore Tactical Intelligence Engine**. I am currently monitoring the local network for anomalies and preparing exploitation strategies for authorized assets.`
     }
   ]);
   const [input, setInput] = useState('');
@@ -82,7 +82,11 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline }) =
             text = `📝 **Strategic Plan Adjusted.** Added ${data.new_steps?.length} new tasks to the mission queue.`;
             break;
           case 'mission_complete':
+            const missionReport = data.state?.report || '';
             text = `🏁 **MISSION ACCOMPLISHED**\n\nFinal Status: **${data.state?.status?.toUpperCase() || 'COMPLETE'}**\nIterations: ${data.state?.iteration}\nTotal Findings: ${data.state?.evidence?.length || 0}`;
+            if (missionReport) {
+              text += `\n\n---\n\n${missionReport}`;
+            }
             setActiveMission(null);
             break;
           case 'chat_message':

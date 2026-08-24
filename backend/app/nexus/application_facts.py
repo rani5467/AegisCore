@@ -90,6 +90,12 @@ class ApplicationFacts:
 
 _LINK_RE = re.compile(
     r"""(?:href|src|action)\s*=\s*["']([^"']+)["']""", re.I)
+_JS_ENDPOINT_RE = re.compile(
+    r"""["'](/?(?:rest|api|b2b|ftp|v1|v2|auth|admin|users?|products?|orders?|basket|profile|file|search|graphql|rpc|config|assets|public)/[a-zA-Z0-9_./\-?&=]*)["']""",
+    re.I)
+_JS_ROUTE_RE = re.compile(
+    r"""\bpath\s*:\s*["']([a-zA-Z0-9_.\-/]+)["']""",
+    re.I)
 _FORM_METHOD_RE = re.compile(
     r"""<form[^>]*\bmethod\s*=\s*["']([A-Za-z]+)["']""", re.I)
 _HTTP_STATUS_RE = re.compile(r"\bHTTP[ /]*(\d{3})\b", re.I)
@@ -138,8 +144,14 @@ def extract_application_facts(output: str, tool: str = "") -> ApplicationFacts:
     facts = ApplicationFacts()
     if not output:
         return facts
+    if tool == "browser_observe":
+        # P5: structured browser dumps (metadata-only) map directly onto the
+        # fact shapes (endpoints/parameters/responses/signals). Never an
+        # execution path and never proof — enrichment only.
+        from app.nexus.browser_intelligence import browser_dump_facts
+        return browser_dump_facts(output)
 
-    # 1. Links / forms / absolute URLs → endpoints + query parameters.
+    # 1. Links / forms / absolute URLs / JS endpoints → endpoints + query parameters.
     for m in _LINK_RE.finditer(output):
         target = m.group(1).strip()
         if target.startswith(("javascript:", "mailto:", "data:", "#")):
@@ -150,6 +162,78 @@ def extract_application_facts(output: str, tool: str = "") -> ApplicationFacts:
         method = "POST" if "<form" in output[max(0, m.start() - 60):m.start()] else "GET"
         facts.endpoints.append(EndpointFact(method=method, path=path, source="link"))
         _parse_query_params(path, facts)
+
+    for m in _JS_ENDPOINT_RE.finditer(output):
+        target = m.group(1).strip()
+        path = _path_of(target)
+        if not path.startswith("/"):
+            path = "/" + path
+        facts.endpoints.append(EndpointFact(method="GET", path=path, source="javascript"))
+        _parse_query_params(path, facts)
+
+    for m in _JS_ROUTE_RE.finditer(output):
+        route = m.group(1).strip()
+        if route and route != "**" and route != "":
+            path = "/#/" + route.lstrip("/")
+            facts.endpoints.append(EndpointFact(method="GET", path=path, source="spa_route"))
+
+    # ── Phase 7: generalized SPA/JS structures (deterministic) ──
+    # Minified routers, HTTP clients, template literals and concat bases —
+    # the same generic shapes the surface tracker mines for surfaces.
+    from app.nexus.surface_tracker import (
+        _JS_ROUTE2_RE, _JS_HTTP_CALL_RE, _JS_TEMPLATE_PATH_RE,
+        _JS_CONCAT_BASE_RE, _paramify,
+    )
+    seen_ep = {(e.method, e.path) for e in facts.endpoints}
+    for m in _JS_ROUTE2_RE.finditer(output):
+        route = m.group(1).strip()
+        if not route or route in ("**", "."):
+            continue
+        path = route if route.startswith("/") else "/#/" + route
+        if "/./" in path:
+            continue
+        key = ("GET", path)
+        if key not in seen_ep:
+            seen_ep.add(key)
+            facts.endpoints.append(EndpointFact(method="GET", path=path, source="spa_route"))
+    for m in _JS_HTTP_CALL_RE.finditer(output):
+        p = _paramify(m.group(1))
+        if "/./" in p:
+            continue
+        method = m.group(0).split("(")[0].strip(". \t").upper() or "GET"
+        if method not in ("GET", "POST", "PUT", "PATCH", "DELETE"):
+            method = "GET"
+        key = (method, p)
+        if key not in seen_ep and p.startswith("/"):
+            seen_ep.add(key)
+            facts.endpoints.append(EndpointFact(method=method, path=p, source="http_client"))
+        # path parameters become structured parameter facts
+        for seg in p.split("/"):
+            if seg == "{param}":
+                facts.parameters.append(ParameterFact(
+                    name="{path-param}", value="", location="path",
+                    semantic_type="object_identifier"))
+    for m in _JS_TEMPLATE_PATH_RE.finditer(output):
+        head = m.group(1)
+        tail = (m.group(2) or "").split("${")[0]
+        p = _paramify(head + "${x}" + tail)
+        if p.startswith("/") and "/./" not in p and not p.endswith(
+                (".js", ".css", ".png", ".map")):
+            key = ("GET", p)
+            if key not in seen_ep:
+                seen_ep.add(key)
+                facts.endpoints.append(EndpointFact(method="GET", path=p, source="javascript"))
+            facts.parameters.append(ParameterFact(
+                name="{path-param}", value="", location="path",
+                semantic_type="object_identifier"))
+    for m in _JS_CONCAT_BASE_RE.finditer(output):
+        base = m.group(1).rstrip("/")
+        if base.count("/") <= 4:
+            p = base + "/{param}"
+            key = ("GET", p)
+            if key not in seen_ep:
+                seen_ep.add(key)
+                facts.endpoints.append(EndpointFact(method="GET", path=p, source="javascript"))
 
     # 2. Response status.
     st = _HTTP_STATUS_RE.search(output)

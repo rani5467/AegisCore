@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc libpq-dev nmap
+
+      - name: Cache pip
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lint with flake8
+        run: |
+          pip install flake8
+          flake8 app/ --count --select=E9,F63,F7,F82 --show-source --statistics
+
+      - name: Test with pytest
+        run: |
+          cp ../.env.example .env
+          SECRET_KEY=test-key python -m pytest tests/ -v
+
+      - name: SARIF scan (scheduled targets)
+        if: github.event_name == 'schedule'
+        env:
+          CI_ADMIN_USER: ${{ secrets.CI_ADMIN_USER }}
+          CI_ADMIN_PASSWORD: ${{ secrets.CI_ADMIN_PASSWORD }}
+        run: |
+          python -m pip install httpx
+          python -c "
+          import asyncio, httpx, os
+          async def scan():
+              user = os.environ.get('CI_ADMIN_USER')
+              password = os.environ.get('CI_ADMIN_PASSWORD')
+              if not user or not password:
+                  print('SARIF scan skipped: CI_ADMIN_USER/CI_ADMIN_PASSWORD secrets not configured')
+                  return
+              async with httpx.AsyncClient(base_url='http://localhost:8005') as c:
+                  r = await c.post('/api/v1/auth/login', data={'username': user, 'password': password})
+                  token = r.json()['access_token']
+                  headers = {'Authorization': f'Bearer {token}'}
+                  r = await c.get('/api/v1/graph/sarif', headers=headers)
+                  with open('scan-results.sarif', 'w') as f:
+                      f.write(r.text)
+                  print(f'SARIF exported: {len(r.text)} bytes')
+          asyncio.run(scan())
+          " || echo "SARIF scan skipped (requires running backend)"
+
+      - name: Upload SARIF to GitHub
+        if: github.event_name == 'schedule'
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: backend/scan-results.sarif
+          category: aegiscore
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cyberai-frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cache npm
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('cyberai-frontend/package-lock.json') }}
+
+      - name: Install deps
+        run: npm ci
+
+      - name: TypeScript check
+        run: npx tsc --noEmit
+
+      - name: Test with vitest
+        run: npm test
+
+      - name: Build
+        run: npm run build

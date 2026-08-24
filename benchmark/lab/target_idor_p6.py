@@ -6,7 +6,7 @@ any requester. That gap is the benchmark's ground truth — it is never named in
 the mission prompt. The benchmark flag exists only on the object that does NOT
 belong to the default (signed-in) user.
 
-Deliberately cookie-free object access: HexStrike's local_http_fetch is
+Deliberately cookie-free object access: AegisCore's local_http_fetch is
 stateless (no cookies), so the vulnerable endpoint must not require a session
 for the agent to validate it through the normal gated path.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-HexStrike CyberAI CLI — Control the platform from the terminal.
+AegisCore CLI — Control the platform from the terminal.
 Usage:  cyberai <command> [options]
 
 Commands:

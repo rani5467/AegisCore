@@ -1,6 +1,6 @@
 # PROJECT SECURITY BRIEFING
 
-**Target:** HexStrike CyberAI — `/home/kam/Desktop/files (6)/`
+**Target:** AegisCore (formerly HexStrike CyberAI) — `/home/kam/Desktop/files (6)/`
 **Date:** 2026-08-13
 **Mode:** Read-only reconnaissance (no modifications, no exploitation)
 **Operator host:** Kali GNU/Linux Rolling 2026.1
@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-HexStrike CyberAI is an AI-powered SOC/offensive-security platform that chains a React SPA → FastAPI backend → NEXUS ReAct engine → OpenCode free AI model, exposing 67+ Kali tools through a whitelisted terminal plus dozens of module APIs. The current repository state contains several **critical security defects** that would allow an unauthenticated attacker to obtain **full administrator access and arbitrary shell execution**:
+AegisCore (formerly HexStrike CyberAI) is an AI-powered SOC/offensive-security platform that chains a React SPA → FastAPI backend → NEXUS ReAct engine → OpenCode free AI model, exposing 67+ Kali tools through a whitelisted terminal plus dozens of module APIs. The current repository state contains several **critical security defects** that would allow an unauthenticated attacker to obtain **full administrator access and arbitrary shell execution**:
 
 1. **`POST /api/v1/auth/register` accepts a client-supplied `role` field with no validation** (`auth.py:74`) — any user can register `role=admin` and bypass RBAC.
 2. **`process_api.py` mounts an entire unauthenticated process-management API** (bare `APIRouter()`, no `Depends(get_current_user)`), and `process_manager_service.py:367` executes commands via `subprocess.Popen(command, shell=True)` — unauthenticated OS command execution.

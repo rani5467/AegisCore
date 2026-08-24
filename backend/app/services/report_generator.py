@@ -13,7 +13,7 @@ def _ensure_dir():
 
 
 class ReportGenerator:
-    def __init__(self, title: str = "Security Assessment Report", author: str = "HexStrike CyberAI"):
+    def __init__(self, title: str = "Security Assessment Report", author: str = "AegisCore"):
         self.title = title
         self.author = author
         self.timestamp = datetime.now(timezone.utc).isoformat()
@@ -126,7 +126,7 @@ async def generate_report(findings_json: str = "[]", title: str = "Security Asse
         counts[sev] = counts.get(sev, 0) + 1
         gen.add_finding(f)
     gen.set_summary(**counts)
-    gen.add_section("Methodology", "Automated security assessment performed by HexStrike CyberAI using multi-phase scanning, exploitation, and analysis pipelines.")
+    gen.add_section("Methodology", "Automated security assessment performed by AegisCore using multi-phase scanning, exploitation, and analysis pipelines.")
     path = gen.save(fmt)
     content = gen.generate_markdown() if fmt == "md" else gen.generate_html()
     return json.dumps({

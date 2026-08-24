@@ -4,7 +4,7 @@ import os
 # var (not setdefault) — an ambient DATABASE_URL would otherwise point the
 # test engine at the real cyberai.db and the autouse drop_all fixture would
 # wipe it. Must be set before any app module reads config at import time.
-os.environ["DATABASE_URL"] = "sqlite:////tmp/hexstrike_test_cyberai.db"
+os.environ["DATABASE_URL"] = "sqlite:////tmp/aegiscore_test_cyberai.db"
 
 import pytest
 from fastapi.testclient import TestClient

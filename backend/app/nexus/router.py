@@ -15,19 +15,113 @@ import json
 
 T = TypeVar("T", bound=BaseModel)
 
-# Per-mission model blacklist: models that failed hard get skipped for rest of mission
-_mission_model_blacklist: set = set()  # noqa: F824
+# ── Phase 7 fix: bounded cooldown instead of a mission-long blacklist ────────
+# Benchmark shop_ctf_postfix_oxalpha_v3: two transient 429s permanently removed
+# the PRIMARY model from every generate_validated() queue for the rest of the
+# mission ("blacklisted for this mission"), silently deputizing fallback models
+# for ~80% of all reasoning. The ProviderRouter (app/services/provider_router)
+# already established the correct architecture for this: category-based
+# cooldown with exponential backoff and a hard cap. The mission-level gate now
+# uses the same shape:
+#   - a rate-limited/unavailable model is SKIPPED only until its cooldown
+#     expires (bounded seconds, escalating with consecutive failures);
+#   - after MAX_MODEL_COOLDOWN_EVENTS cooldown placements for one model in one
+#     mission, it is dropped for good (no infinite retry loop);
+#   - when EVERY model in the queue is cooling, the soonest-expiring model is
+#     attempted anyway (last-resort attempt beats guaranteed failure);
+#   - every transition is recorded to telemetry (tracer.log_model_call).
+
+import threading
+
+_model_cooldown_lock = threading.Lock()
+# model -> {"until": epoch_s, "consecutive": int, "events": int}
+_model_cooldowns: Dict[str, Dict[str, float]] = {}
+
+# Cooldown base seconds per provider_router failure category (mirrors
+# _COOLDOWN_BASE there; slightly tighter so transient 429s recover within a
+# single benchmark mission).
+_COOLDOWN_BASE_SECONDS = {
+    "rate_limit": 45.0,
+    "credits": 600.0,
+    "unavailable": 1800.0,
+    "connection": 20.0,
+    "timeout": 30.0,
+    "structured_output": 10.0,
+    "other": 15.0,
+}
+_COOLDOWN_ESCALATION_CAP = 4          # 2^n backoff cap
+_MAX_MODEL_COOLDOWN_EVENTS = 4        # per model per mission; then dropped
+
 
 def reset_model_blacklist():
-    """Call at mission start to clear the blacklist."""
-    global _mission_model_blacklist
-    _mission_model_blacklist = set()
+    """Call at mission start to clear all cooldown state."""
+    global _model_cooldowns
+    with _model_cooldown_lock:
+        _model_cooldowns = {}
 
-def blacklist_model(model: str):
-    """Mark a model as dead for this mission."""
-    global _mission_model_blacklist  # noqa: F824
-    _mission_model_blacklist.add(model)
-    logger.warning(f"Model {model} blacklisted for this mission")
+
+def blacklist_model(model: str, error: str = "") -> float:
+    """Place a model on a BOUNDED cooldown (never mission-long).
+
+    Returns the cooldown length in seconds. After
+    ``_MAX_MODEL_COOLDOWN_EVENTS`` events for the same model the cooldown
+    becomes permanent-for-the-mission (bounded degradation, still no infinite
+    retry). Every transition is written to telemetry."""
+    from time import time as _now
+    from app.services.provider_router import classify_failure
+    category = classify_failure(error or "")
+    base = _COOLDOWN_BASE_SECONDS.get(category, _COOLDOWN_BASE_SECONDS["other"])
+    with _model_cooldown_lock:
+        rec = _model_cooldowns.setdefault(
+            model, {"until": 0.0, "consecutive": 0, "events": 0})
+        rec["consecutive"] = int(rec["consecutive"]) + 1
+        rec["events"] = int(rec["events"]) + 1
+        permanent = rec["events"] >= _MAX_MODEL_COOLDOWN_EVENTS
+        if permanent:
+            seconds = float(2 ** 31)      # effectively mission-long, capped
+        else:
+            seconds = min(base * (2 ** min(int(rec["consecutive"]) - 1,
+                                           _COOLDOWN_ESCALATION_CAP)),
+                          max(_COOLDOWN_BASE_SECONDS.values()))
+        rec["until"] = _now() + seconds
+    logger.warning(
+        f"Model {model} cooling down {seconds:.0f}s "
+        f"(category={category or 'unknown'}, event={rec['events']}"
+        f"{' PERMANENT' if permanent else ''})")
+    try:
+        tracer.log_model_call({
+            "event": "model_cooldown",
+            "model": model,
+            "failure_category": category,
+            "cooldown_seconds": round(seconds, 1),
+            "cooldown_event_count": rec["events"],
+            "permanent": bool(permanent),
+        })
+    except Exception:
+        pass
+    return seconds
+
+
+def model_available(model: str) -> bool:
+    """True when the model is not inside a cooldown window."""
+    from time import time as _now
+    with _model_cooldown_lock:
+        rec = _model_cooldowns.get(model)
+    return not (rec and rec["until"] > _now())
+
+
+def _queue_with_cooldowns(model_queue):
+    """Filter a candidate queue by cooldown; if EVERY entry is cooling, keep
+    them ordered by soonest expiry (a last-resort attempt always exists)."""
+    from time import time as _now
+    with _model_cooldown_lock:
+        snapshot = {m: dict(v) for m, v in _model_cooldowns.items()}
+    avail = [m for m in model_queue
+             if not (snapshot.get(m, {}).get("until", 0) > _now())]
+    if avail:
+        return avail
+    return sorted(model_queue,
+                  key=lambda m: snapshot.get(m, {}).get("until", 0.0))
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +160,7 @@ class TaskComplexity(Enum):
 async def generate_ai_response(model: str, prompt: str, system: str = "", format_type: str = "") -> str:
     """
     Unified AI generation entry point for NEXUS.
-    Routes to HexStrike AI Core with Guardrails and Observability.
+    Routes to AegisCore AI Core with Guardrails and Observability.
     """
     start_time = time.time()
     
@@ -121,9 +215,28 @@ async def generate_validated(
     """
     Generate a validated AI response using Instructor + LiteLLM.
     Falls back through the model queue if the preferred model fails.
+
+    Phase 7 fix: every call now records structured telemetry (requested vs
+    actual model, fallback status, latency, token usage, failure category)
+    via tracer.log_model_call, and queue fallback uses BOUNDED cooldowns
+    instead of a mission-long blacklist. Metadata only — never prompt or
+    response bodies, never secrets.
     """
+    import time as _time
+    import uuid as _uuid
     import litellm
     import instructor
+
+    _req_id = _uuid.uuid4().hex[:12]
+
+    def _log(**fields):
+        try:
+            tracer.log_model_call({"request_id": _req_id,
+                                   "model_requested": model,
+                                   "response_model": getattr(response_model, "__name__", ""),
+                                   **fields})
+        except Exception:
+            pass
 
     client = instructor.from_litellm(
         litellm.acompletion,
@@ -137,36 +250,65 @@ async def generate_validated(
     if config.HEXSTRIKE_FALLBACK_MODEL and config.HEXSTRIKE_FALLBACK_MODEL not in model_queue:
         model_queue.append(config.HEXSTRIKE_FALLBACK_MODEL)
 
-    # Filter out blacklisted models for this mission
-    model_queue = [m for m in model_queue if m not in _mission_model_blacklist]
-    
+    # Phase 7 fix: bounded cooldown filter (was: permanent mission blacklist).
+    # If every candidate is cooling down, the soonest-expiring one is still
+    # attempted — a last-resort attempt beats a guaranteed exception.
+    model_queue = _queue_with_cooldowns(model_queue)
+
     last_error = None
     for current_model in model_queue:
-        # Skip models that are clearly unavailable (connection refused)
         attempts_to_try = max_retries + 1
         for attempt in range(attempts_to_try):
+            t0 = _time.time()
             try:
-                result = await client.chat.completions.create(
+                result, raw = await client.chat.completions.create_with_completion(
                     model=current_model,
                     messages=[
                         {"role": "system", "content": system},
                         {"role": "user", "content": prompt},
                     ],
                     response_model=response_model,
-                    max_retries=1,
+                    # P15: no instructor-internal retry loop — with the
+                    # outer model queue that would multiply stalls
+                    # (2 x timeout per model) past the supervisor
+                    # keepalive. Validation failures fall through the
+                    # queue instead.
+                    max_retries=0,
+                    request_timeout=config.AI_COMPLETION_TIMEOUT,
                 )
+                _latency_ms = (_time.time() - t0) * 1000.0
+                usage = getattr(raw, "usage", None)
+                _log(model_used=current_model,
+                     fallback=current_model != model,
+                     attempt=attempt + 1,
+                     status="ok",
+                     latency_ms=round(_latency_ms, 1),
+                     prompt_tokens=getattr(usage, "prompt_tokens", None) if usage else None,
+                     completion_tokens=getattr(usage, "completion_tokens", None) if usage else None)
                 return result
             except Exception as e:
                 err_str = str(e).lower()
-                # Connection errors won't be fixed by retrying — blacklist and skip
+                _latency_ms = (_time.time() - t0) * 1000.0
+                from app.services.provider_router import classify_failure
+                category = classify_failure(err_str)
+                rate_limited = category == "rate_limit"
+                _log(model_used=current_model,
+                     fallback=current_model != model,
+                     attempt=attempt + 1,
+                     status="error",
+                     latency_ms=round(_latency_ms, 1),
+                     provider_error=str(e)[:300],
+                     failure_category=category,
+                     rate_limit_event=rate_limited)
+                # Connection errors won't be fixed by retrying — bounded
+                # cooldown and skip to the next model in the queue.
                 if "cannot connect" in err_str or "connection refused" in err_str or "econnrefused" in err_str:
-                    blacklist_model(current_model)
-                    logger.warning(f"Model {current_model} unavailable (connection error), skipping to next.")
+                    blacklist_model(current_model, error=str(e))
                     break
-                # Rate limit errors — blacklist temporarily
+                # Rate limit errors — bounded cooldown instead of a
+                # permanent mission blacklist.
                 if "rate limit" in err_str or "429" in err_str or "quota exceeded" in err_str or "too many requests" in err_str:
-                    blacklist_model(current_model)
-                    logger.warning(f"Model {current_model} rate-limited, skipping to next.")
+                    blacklist_model(current_model, error=str(e))
                     break
                 last_error = e
                 logger.warning(f"Validation ({current_model}) attempt {attempt + 1} failed: {e}")

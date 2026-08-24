@@ -144,7 +144,7 @@ export default function ConfigModal({ open, onClose, config, setConfig, tryConne
              </div>
           </section>
 
-          {/* Section: HexStrike Core */}
+          {/* Section: AegisCore Core */}
           <section className="bg-purple-900/10 border border-purple-500/20 p-5 rounded-2xl shadow-[0_0_30px_rgba(168,85,247,0.04)]">
               <div className="flex justify-between items-center mb-3">
                  <div className="flex items-center gap-3">
@@ -152,12 +152,12 @@ export default function ConfigModal({ open, onClose, config, setConfig, tryConne
                        <Zap className="w-5 h-5 text-purple-400 group-hover:scale-110 transition-transform" />
                     </div>
                     <div>
-                       <h3 className="text-[11px] font-black text-white uppercase tracking-widest">HexStrike Dual-Mode Core</h3>
+                       <h3 className="text-[11px] font-black text-white uppercase tracking-widest">AegisCore Dual-Mode Core</h3>
                        <p className="text-[9px] text-purple-400 font-bold uppercase tracking-tight">Cloud (OpenRouter) ➔ Local (Ollama) Fallback</p>
                     </div>
                  </div>
                  <div className="text-xs font-black text-cyber-lime bg-cyber-lime/10 px-3 py-1 rounded-full border border-cyber-lime/30 uppercase tracking-widest shadow-[0_0_10px_rgba(0,240,200,0.1)] animate-pulse">
-                    HEXSTRIKE: ACTIVE
+                    AEGISCORE: ACTIVE
                  </div>
               </div>
               <div className="text-[10px] text-text-dim border-t border-purple-500/20 pt-3 flex items-center gap-2">

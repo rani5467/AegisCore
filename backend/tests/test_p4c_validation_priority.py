@@ -415,7 +415,7 @@ def test_run_mission_inserts_cheap_probe_before_scanner(monkeypatch):
         priority="medium")]
     st.objective_phase = "VALIDATION"
     st.steps = [MissionStep(id=1, description="scan", tool="dirsearch",
-                            command="dirsearch -u http://127.0.0.1:5000 -w /tmp/hexstrike-benchmark/wordlists/common.txt")]
+                            command="dirsearch -u http://127.0.0.1:5000 -w /tmp/aegiscore-benchmark/wordlists/common.txt")]
     result = _run(run_mission("find the vulnerable component", "127.0.0.1:5000",
                               initial_state=st))
     assert gate_calls[0].startswith("local_http_fetch")   # probe ran first
@@ -516,12 +516,12 @@ def test_run_mission_inserts_post_validation_after_probe(monkeypatch):
         validation_candidates=["HTTP request/response (fetch pages, submit forms)"],
         priority="medium")]
     st.steps = [MissionStep(id=1, description="scan", tool="dirsearch",
-                            command="dirsearch -u http://127.0.0.1:5000 -w /tmp/hexstrike-benchmark/wordlists/common.txt")]
+                            command="dirsearch -u http://127.0.0.1:5000 -w /tmp/aegiscore-benchmark/wordlists/common.txt")]
     result = _run(run_mission("find the vulnerable component", "127.0.0.1:5000",
                               initial_state=st))
     assert gate_calls and "-m POST" in gate_calls[0]
     assert "login" in gate_calls[0]
-    assert "TGT-B-FLAG-p4-sqli-read-only" in result["flags_captured"]
+    assert "TGT-B-FLAG-p4-sqli-read-only" in st.flags_captured
 
 
 def test_reflection_completion_blocked_while_finding_unvalidated(monkeypatch):
@@ -605,6 +605,13 @@ def test_reflection_completion_allowed_when_classes_exhausted(monkeypatch):
         "local_http_fetch -m POST --data \"username=' OR '1'='1\" http://127.0.0.1:5000/login",
         "local_http_fetch http://127.0.0.1:5000/login",
     ]
+    # P18 (C1): payload variants — exhaustion requires every variant tried
+    _pl = ['{"email":"\' OR true--","password":"x"}',
+           '{"email":"admin@juice-sh.op\'--","password":"x"}']
+    st.failed_commands += [
+        'local_http_fetch -m POST --data "%s" http://127.0.0.1:5000/login' % (
+            _p.replace('"', '\\"'))
+        for _p in _pl]
     done = _run(planner.reflect(st))
     assert done is True                        # the mission may END...
     # P5c truthfulness: ending is not the same as succeeding. The goal
@@ -1210,7 +1217,7 @@ def _pending_login_mission():
         priority="medium")]
     st.objective_phase = "VALIDATION"
     st.steps = [MissionStep(id=1, description="scan", tool="dirsearch",
-                            command="dirsearch -u http://127.0.0.1:5000 -w /tmp/hexstrike-benchmark/wordlists/common.txt")]
+                            command="dirsearch -u http://127.0.0.1:5000 -w /tmp/aegiscore-benchmark/wordlists/common.txt")]
     return st
 
 
@@ -1363,7 +1370,7 @@ def test_confirmation_stops_mission_immediately_after_validation(monkeypatch):
                               initial_state=st))
     assert result["status"] == "complete"
     assert result["stopped_reason"] == "vulnerability_confirmed"
-    assert FLAG in result.get("flags_captured", [])
+    assert FLAG in st.flags_captured
     assert rec["gate"] and "-m POST" in rec["gate"][-1], \
         "the POST validation must be the last executed command"
 

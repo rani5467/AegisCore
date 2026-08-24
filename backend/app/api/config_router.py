@@ -69,7 +69,7 @@ async def list_models():
 @router.post("/update")
 async def update_config(req: ConfigUpdate, user=Depends(require_admin)):
     """
-    Update API keys in memory for the current session and persist HexStrike config.
+    Update API keys in memory for the current session and persist AegisCore config.
     """
     env_updated_flag = False
     
@@ -198,17 +198,17 @@ async def update_config(req: ConfigUpdate, user=Depends(require_admin)):
 
             # Persist primary model — already set by mode handler above
             if req.hexstrikeMode is not None or req.geminiModel is not None or req.hexstrikePrimaryModel is not None:
-                env_content = set_env_var(env_content, 'HEXSTRIKE_PRIMARY_MODEL', config.HEXSTRIKE_PRIMARY_MODEL)
+                env_content = set_env_var(env_content, 'AEGISCORE_PRIMARY_MODEL', config.HEXSTRIKE_PRIMARY_MODEL)
 
             if req.hexstrikeMode is not None:
-                env_content = set_env_var(env_content, 'HEXSTRIKE_AI_MODE', req.hexstrikeMode)
+                env_content = set_env_var(env_content, 'AEGISCORE_AI_MODE', req.hexstrikeMode)
             if req.hexstrikeApiKey is not None:
-                env_content = set_env_var(env_content, 'HEXSTRIKE_CLOUD_API_KEY', req.hexstrikeApiKey)
+                env_content = set_env_var(env_content, 'AEGISCORE_CLOUD_API_KEY', req.hexstrikeApiKey)
                 env_content = set_env_var(env_content, 'OPENROUTER_API_KEY', req.hexstrikeApiKey)
             if req.ollamaCloudKey is not None:
                 env_content = set_env_var(env_content, 'OLLAMA_CLOUD_API_KEY', req.ollamaCloudKey)
             if req.ollamaModel is not None:
-                env_content = set_env_var(env_content, 'HEXSTRIKE_LOCAL_MODEL', req.ollamaModel)
+                env_content = set_env_var(env_content, 'AEGISCORE_LOCAL_MODEL', req.ollamaModel)
             if req.grokKey is not None:
                 env_content = set_env_var(env_content, 'XAI_API_KEY', req.grokKey)
             if req.grokModel is not None:

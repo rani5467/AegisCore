@@ -1,4 +1,4 @@
-# Cyber AI Agent — Modern React Frontend
+# AegisCore — Modern React Frontend
 
 This is a premium, high-quality SOC dashboard built with **React** and **Vite**.
 

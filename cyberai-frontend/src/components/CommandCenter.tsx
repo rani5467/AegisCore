@@ -135,7 +135,7 @@ export default function CommandCenter({
         <div className="p-4 border-b border-white/5 flex justify-between items-center shrink-0 bg-ink/20">
           <h3 className="font-bold flex items-center gap-2 text-xs uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">
             <Zap className="w-4 h-4 text-cyan-400 animate-neural-pulse" />
-            Neural Brain: HexStrike
+            Neural Brain: AegisCore
           </h3>
           <div className="flex items-center gap-2">
             {missionActive && (

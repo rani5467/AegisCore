@@ -46,3 +46,12 @@ hexstrike.db
 project_architecture.txt
 tmp_audit/
 *.bin
+# AegisCore canonical runtime artifacts (legacy names retained above)
+aegiscore.db
+aegiscore_test_cyberai.db
+
+# Remediation baseline exclusions (generated/local artifacts)
+reports/
+scratch/
+*.kate-swp
+*.swp

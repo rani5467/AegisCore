@@ -1,5 +1,5 @@
 """
-HexStrike AI Core — Universal Agent (Enterprise Edition)
+AegisCore AI Core — Universal Agent (Enterprise Edition)
 Powered by LiteLLM for multi-provider routing and failover.
 Supports: OpenRouter, Gemini, Claude, OpenAI, NVIDIA, and Ollama.
 """
@@ -17,9 +17,9 @@ from typing import Dict, Tuple, Optional, List
 logger = logging.getLogger(__name__)
 
 # ──────────────────────────────────────────────────────────────────────────────
-# HexStrike Universal System Prompt
+# AegisCore Universal System Prompt
 # ──────────────────────────────────────────────────────────────────────────────
-HEXSTRIKE_SYSTEM_PROMPT = """You are the HexStrike Autonomous Agent. 
+HEXSTRIKE_SYSTEM_PROMPT = """You are the AegisCore Autonomous Agent. 
 
 AGENTIC PROTOCOLS:
 1. NO PLACEHOLDERS: NEVER use [GATEWAY_IP], <target>, etc. Use `ip route` to find the gateway IP first.
@@ -133,27 +133,59 @@ async def call_litellm(message: str, system_prompt: Optional[str] = None, format
     for attempt, model in enumerate(model_queue):
         # Models in cooldown are skipped until their cooldown expires
         if router.in_cooldown(model):
-            logger.info("HexStrike AI: Model %s in cooldown, skipping.", model)
+            logger.info("AegisCore AI: Model %s in cooldown, skipping.", model)
             continue
         try:
-            logger.info("HexStrike AI: Attempting reasoning via %s...", model)
+            logger.info("AegisCore AI: Attempting reasoning via %s...", model)
             
             # LiteLLM handles the complex key mapping and URL translation
             response = await litellm.acompletion(
                 model=model,
                 messages=messages,
                 temperature=0.3,
-                max_tokens=2048,
+                max_tokens=config.AI_COMPLETION_MAX_TOKENS,
                 response_format={"type": "json_object"} if format_type == "json" else None,
-                num_retries=1,
-                request_timeout=25
+                # P15: no litellm-internal retries — the candidate-model
+                # queue below IS the failover mechanism. Internal retries
+                # doubled the worst-case stall (2x timeout) past the
+                # supervisor keepalive window before failover ever fired.
+                num_retries=0,
+                request_timeout=config.AI_COMPLETION_TIMEOUT
             )
             latency = time.time() - start_time
-            
+
             full_text = response.choices[0].message.content
-            if full_text is None:
-                full_text = ""
-                logger.warning("HexStrike AI: Model %s returned empty content.", model)
+            if full_text is None or not full_text.strip():
+                # P15: an empty completion carries zero information — treat
+                # it like any other provider failure and FAILOVER to the
+                # next model in the queue instead of returning emptiness
+                # upstream (this previously stalled missions when a provider
+                # degraded mid-run).
+                logger.warning("AegisCore AI: Model %s returned empty content; failing over.", model)
+                try:
+                    await router.record_failure(model, "empty content")
+                except Exception:
+                    pass
+                last_error = "empty content"
+                continue
+
+            # P7 MODEL-QUALITY instrumentation: per-completion usage line
+            # (identical for every model; observability only, no behavior
+            # change). Reasoning models may report reasoning tokens via
+            # completion_tokens_details.
+            try:
+                _u = getattr(response, "usage", None)
+                _cd = getattr(_u, "completion_tokens_details", None) if _u else None
+                logger.info(
+                    "AI_USAGE model=%s latency_ms=%d prompt_tokens=%s "
+                    "completion_tokens=%s reasoning_tokens=%s total_tokens=%s",
+                    model, int(latency * 1000),
+                    getattr(_u, "prompt_tokens", None) if _u else None,
+                    getattr(_u, "completion_tokens", None) if _u else None,
+                    getattr(_cd, "reasoning_tokens", None) if _cd else None,
+                    getattr(_u, "total_tokens", None) if _u else None)
+            except Exception:
+                pass
             
             # Extract tags
             thought = ""
@@ -200,7 +232,7 @@ async def call_litellm(message: str, system_prompt: Optional[str] = None, format
             }
             
         except Exception as e:
-            logger.error("HexStrike AI: Model %s failed: %s", model, str(e))
+            logger.error("AegisCore AI: Model %s failed: %s", model, str(e))
             last_error = e
             await router.record_failure(model, str(e))
             

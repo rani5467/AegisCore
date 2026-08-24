@@ -5,7 +5,7 @@ from app.services.gated_exec import gated_exec
 
 logger = logging.getLogger(__name__)
 
-async def run_ghidra_analysis(binary: str, project_name: str = "hexstrike_analysis", timeout: int = 300) -> Dict[str, Any]:
+async def run_ghidra_analysis(binary: str, project_name: str = "aegiscore_analysis", timeout: int = 300) -> Dict[str, Any]:
     """Autonomous skill: Ghidra Headless Analysis"""
     if not os.path.exists(binary):
         return {"error": f"Binary not found: {binary}"}

@@ -198,8 +198,14 @@ async def fetch_with_policy(url: str, *, method: str = "GET", headers: Optional[
             current_url = next_url.replace(host2, f"{host2}:{port2}") if urlparse(next_url).port is None else next_url
             continue
 
+        # P15: over-cap responses are TRUNCATED to the same policy bound and
+        # returned with a marker instead of hard-refusing the whole fetch —
+        # the byte ceiling is identical, but evidence is no longer lost.
         if len(content) > max_bytes:
-            raise SSRFError(f"Response exceeds {max_bytes} bytes")
+            final_body = content[:max_bytes].decode(errors="replace")
+            final_headers = dict(final_headers)
+            final_headers["X-Truncated"] = "true"
+            break
         final_body = content.decode(errors="replace")
         break
 

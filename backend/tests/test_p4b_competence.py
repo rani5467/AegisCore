@@ -38,13 +38,16 @@ class _StubValid:
 # ── B.1: capability registry ──────────────────────────────────────────────────
 
 def test_capability_registry_only_real_gate_tools():
-    from app.nexus.capabilities import build_capabilities
+    from app.nexus.capabilities import build_capabilities, PHANTOM_TOOLS
     caps = build_capabilities()
     assert caps, "registry must not be empty"
     for name, cap in caps.items():
         # Every capability is either a typed gate tool, a builtin, or an MCP
-        # tool — no phantom browser_*/run_* entries can appear.
-        assert "browser" not in name and not name.startswith("run_"), name
+        # tool — no phantom browser_*/run_* entries can appear. P5 promoted
+        # the gate-backed "browser_observe" capability (typed TOOL_SPECS
+        # entry, SSRF-clamped, metadata-only); the legacy browser MCP tools
+        # stay phantom.
+        assert name not in PHANTOM_TOOLS and not name.startswith("run_"), name
         assert name not in ("python3", "bash", "sh", "perl", "ruby"), name
         assert cap.tool == name and cap.category
 
@@ -205,12 +208,12 @@ def test_nikto_accepts_bare_host_port():
 def test_gobuster_ffuf_accept_tmp_benchmark_wordlist():
     v = validate_exec_request(ExecRequest(
         argv=["gobuster", "dir", "-u", "http://127.0.0.1:8080",
-              "-w", "/tmp/hexstrike-benchmark/wordlists/common.txt"],
+              "-w", "/tmp/aegiscore-benchmark/wordlists/common.txt"],
         target="127.0.0.1", source="test", user="test",
     ))
     assert v.tool == "gobuster"
     v2 = validate_exec_request(ExecRequest(
-        argv=["ffuf", "-w", "/tmp/hexstrike-benchmark/wordlists/common.txt",
+        argv=["ffuf", "-w", "/tmp/aegiscore-benchmark/wordlists/common.txt",
               "-u", "http://127.0.0.1:8080/FUZZ"],
         target="127.0.0.1", source="test", user="test",
     ))
@@ -304,7 +307,7 @@ def test_reflection_result_structured_decision_schema():
     r = ReflectionResult(
         mission_complete=False, reasoning="progress on goal",
         decision="continue", next_capability="ffuf",
-        arguments=["-w", "/tmp/hexstrike-benchmark/wordlists/common.txt",
+        arguments=["-w", "/tmp/aegiscore-benchmark/wordlists/common.txt",
                    "-u", "http://127.0.0.1:8080/FUZZ"],
         objective="enumerate hidden paths", expected_evidence="new http status lines",
     )
@@ -324,7 +327,7 @@ def test_reflection_next_capability_becomes_validated_step(monkeypatch):
         return schema_cls(
             mission_complete=False, reasoning="continue with ffuf", new_steps=[],
             decision="continue", next_capability="ffuf",
-            arguments=["-w", "/tmp/hexstrike-benchmark/wordlists/common.txt",
+            arguments=["-w", "/tmp/aegiscore-benchmark/wordlists/common.txt",
                        "-u", "http://127.0.0.1:8080/FUZZ"],
             objective="enumerate hidden paths", expected_evidence="new http status lines",
         )
@@ -349,7 +352,7 @@ def test_reflection_next_capability_becomes_validated_step(monkeypatch):
     added = st.steps[-1]
     assert added.tool == "ffuf"
     assert added.command.startswith("ffuf ")
-    assert "hexstrike-benchmark" in added.command
+    assert "aegiscore-benchmark" in added.command
     assert "available-capabilities" in captured["prompt"]
 
 
@@ -426,7 +429,7 @@ def test_plateau_streak_increments_only_on_no_new_evidence(monkeypatch):
     st2 = MissionState(goal="enumerate http", target="127.0.0.1",
                        mission_context=MissionContext.from_target("127.0.0.1").to_dict())
     st2.steps.append(MissionStep(id=1, description="x", tool="gobuster",
-                                 command="gobuster dir -u http://127.0.0.1:8080 -w /tmp/hexstrike-benchmark/wordlists/common.txt"))
+                                 command="gobuster dir -u http://127.0.0.1:8080 -w /tmp/aegiscore-benchmark/wordlists/common.txt"))
     _run(planner.execute_step(st2.steps[0], st2))
     assert st2.plateau_streak == 0
     assert len(planner.evidence_store.items()) == 2

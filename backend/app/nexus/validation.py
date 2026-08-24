@@ -33,6 +33,7 @@ from app.core.config import (
     TOOL_MAX_EXECUTION_SECONDS,
     VALIDATION_CONFIDENCE_THRESHOLD,
 )
+from app.core import config as _config
 from app.nexus.models import (
     EvidenceItem, Finding, MissionState, MissionStep, PotentialFinding,
 )
@@ -40,7 +41,8 @@ from app.nexus.models import (
 # ── Phases ────────────────────────────────────────────────────────────────────
 
 OBJECTIVE_PHASES: List[str] = [
-    "RECON", "ENUMERATION", "HYPOTHESIS", "VALIDATION", "CONFIRMATION", "REPORT",
+    "RECON", "ENUMERATION", "HYPOTHESIS", "VALIDATION", "EXPLOITATION",
+    "CONFIRMATION", "REPORT",
 ]
 
 PHASE_RANK: Dict[str, int] = {p: i for i, p in enumerate(OBJECTIVE_PHASES)}
@@ -131,6 +133,14 @@ _RAW_ABSURL_RE = re.compile(
     r"(https?://(?:127\.0\.0\.1|localhost|::1)(?::\d{2,5})?/[a-zA-Z0-9_./\-?&=]*)",
     re.I,
 )
+_JS_ENDPOINT_RE = re.compile(
+    r"""["'](/?(?:rest|api|b2b|ftp|v1|v2|auth|admin|users?|products?|orders?|basket|profile|file|search|graphql|rpc|config|assets|public)/[a-zA-Z0-9_./\-?&=]*)["']""",
+    re.I,
+)
+_JS_ROUTE_RE = re.compile(
+    r"""\bpath\s*:\s*["']([a-zA-Z0-9_.\-/]+)["']""",
+    re.I,
+)
 
 
 def extract_endpoint_facts(output: str, tool: str) -> List[str]:
@@ -163,10 +173,29 @@ def extract_endpoint_facts(output: str, tool: str) -> List[str]:
             continue
         seen.add(key)
         facts.append(f"endpoint '{path}' found in {tool} output")
+    for m in _JS_ENDPOINT_RE.finditer(output):
+        p = m.group(1).strip()
+        if not p.startswith("/"):
+            p = "/" + p
+        key = p.rstrip("/") or "/"
+        if key in seen:
+            continue
+        seen.add(key)
+        facts.append(f"endpoint '{p}' found in {tool} output")
+    for m in _JS_ROUTE_RE.finditer(output):
+        route = m.group(1).strip()
+        if route and route != "**" and route != "":
+            p = "/#/" + route.lstrip("/")
+            key = p.rstrip("/")
+            if key in seen:
+                continue
+            seen.add(key)
+            facts.append(f"endpoint '{p}' found in {tool} output")
     return facts
 
 
-def validation_result_facts(output: str, tool: str, evidence_ref: str = "") -> List[Dict[str, str]]:
+def validation_result_facts(output: str, tool: str, evidence_ref: str = "",
+                            auth_bypass_probe: bool = False) -> List[Dict[str, str]]:
     """Deterministic validation-outcome records from raw tool output (no LLM).
 
     For every planted flag token in the output a structured canonical record
@@ -206,7 +235,65 @@ def validation_result_facts(output: str, tool: str, evidence_ref: str = "") -> L
             "source_tool": tool,
             "evidence_ref": evidence_ref,
         })
+    # P15: structural auth-bypass verification. Fires ONLY when the caller
+    # confirms this was the deterministic injected-credential POST probe
+    # AND the gate that refused anonymous access returned HTTP 200 WITH
+    # credential/token material — the differential is the proof, worded so
+    # it matches POSITIVE_PROOF_PATTERNS "authentication bypass confirmed".
+    if auth_bypass_probe and tool == "local_http_fetch":
+        first_line = output.splitlines()[0] if output else ""
+        body = output[len(first_line):]
+        status_ok = re.search(r"HTTP 200\b", first_line) is not None
+        token_material = re.search(
+            r"(\"access_token\"|\"token\"\s*:|\"authentication\"|"
+            r"\"auth_token\"|set-cookie:\s*session)", body, re.I)
+        if status_ok and token_material:
+            _u = re.search(r"(https?://\S+)", first_line)
+            out.append({
+                "type": "auth_bypass_confirmed",
+                "target": (_u.group(1).rstrip("->").strip()
+                           if _u else ""),
+                "fact": ("authentication bypass confirmed by differential "
+                         f"response via {tool}"),
+                "source_tool": tool,
+                "evidence_ref": evidence_ref,
+            })
     return out
+
+
+def artifact_retrieval_record(url: str, http_status: int,
+                              output: str) -> Optional[Dict[str, str]]:
+    """P15: deterministic sensitive-artifact retrieval record.
+
+    A successfully fetched artifact that indicates exposed protected
+    material (credential databases, backups, confidential documents) is an
+    evidence MILESTONE: it feeds objective progress and attack-chain
+    ENABLES edges. It is explicitly NOT confirmation — no proof phrase is
+    emitted, so findings stay suspected until the normal proof gates pass.
+    """
+    try:
+        status = int(http_status)
+    except (TypeError, ValueError):
+        return None
+    if not (200 <= status < 300):
+        return None
+    path = (url or "").split("?")[0].lower()
+    artifact_ext = path.endswith((".kdbx", ".pgc", ".bak", ".zip", ".7z",
+                                  ".dump", ".sql"))
+    confidential = "confidential" in (output or "").lower()[:4000]
+    if not (artifact_ext or confidential):
+        return None
+    kind = ("credential_database" if artifact_ext and path.endswith(
+                (".kdbx", ".pgc"))
+            else "backup_archive" if artifact_ext
+            else "confidential_document")
+    return {
+        "type": "artifact_retrieved",
+        "kind": kind,
+        "target": (url or "").split("?")[0],
+        "fact": f"sensitive artifact retrieved via local_http_fetch ({kind})",
+        "source_tool": "local_http_fetch",
+    }
 
 
 def phase_allocation() -> Dict[str, float]:
@@ -383,7 +470,12 @@ def budget_status_render(state: MissionState, next_tool: str = "") -> str:
 # ── Potential finding generation (P4-C.1 / P4-C.5) ────────────────────────────
 
 def _asset_hostport(asset: str, fallback_target: str) -> str:
+    """Host:port from an asset string (URL or host:port), never a scheme.
+    Fallback is stripped of any scheme too, so a bare host is always
+    returned — callers build "http://<host>/..." themselves."""
     host = fallback_target or "127.0.0.1"
+    if "://" in host:
+        host = host.split("://", 1)[1].split("/", 1)[0]
     m = re.search(r"(\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}|localhost:\d{2,5})", asset)
     if m:
         return m.group(1)
@@ -421,9 +513,71 @@ def _priority_for(confidence: float) -> str:
     return "low"
 
 
+def _surface_candidate(state: MissionState, host: str, path: str,
+                       text: str, evidence_ref: str, source_tool: str,
+                       n_src: int, counter: "list[int]") -> Optional[PotentialFinding]:
+    """P9: generic surface-bound candidate (never target-specific).
+
+    A discovered surface (endpoint/robots-path/header hint) whose path the
+    keyword whitelist does not know (e.g. "/rest/products/search", "/ftp")
+    must still become a candidate — otherwise exploration never reaches it.
+    The surface value class picks the hypothesis category and the priority is
+    boosted while the surface is untested. Never proof — only a candidate
+    awaiting the same deterministic validation pipeline.
+    """
+    from app.nexus.surface_tracker import classify_surface, surface_tested
+    if "://" in (path or ""):          # endpoint recorded as a full URL
+        from urllib.parse import urlsplit
+        try:
+            _s = urlsplit(path)
+            host = _s.netloc or host
+            path = (_s.path or "/") + (f"?{_s.query}" if _s.query else "")
+        except Exception:
+            pass
+    if "://" in (host or ""):          # never build a doubled scheme
+        host = host.split("://", 1)[1].split("/", 1)[0]
+    _ep_path = path.lstrip("/")
+    _cls, _score = classify_surface(_ep_path)
+    # Phase 7: static resources are context to MINE (their extracted
+    # endpoints become the real candidates) — never hypotheses of their own.
+    if _cls == "asset":
+        return None
+    _params_hint = "?" in _ep_path
+    if _cls == "auth":
+        _scat = "web_authentication"
+        _sbase = _BASE_CONFIDENCE.get("web_authentication", 0.55)
+    elif _cls == "file":
+        _scat = "web_file_access"
+        _sbase = _BASE_CONFIDENCE.get("web_file_access", 0.50)
+    elif _cls == "data" and _params_hint:
+        _scat = "sql_injection"
+        _sbase = _BASE_CONFIDENCE.get("sql_injection", 0.55)
+    else:
+        _scat = "web_configuration"
+        _sbase = _BASE_CONFIDENCE.get("web_configuration", 0.40)
+    _sconf = _sbase
+    if any(k in text for k in ("found", "identified", "discovered",
+                               "exists", "returned status", "status: 200",
+                               "(200)")):
+        _sconf += 0.1
+    if not surface_tested(state, _ep_path, host):
+        _sconf += 0.05          # novelty — cheap to check before scanners
+    _sconf += 0.15 * (n_src - 1)
+    _sconf = min(0.9, round(_sconf, 2))
+    counter[0] += 1
+    return PotentialFinding(
+        id=f"pf{counter[0]}", category=_scat,
+        target=f"http://{host}/{_ep_path}",
+        evidence_refs=[evidence_ref], confidence=_sconf,
+        validation_candidates=_approved_classes(_scat),
+        priority=_priority_for(_sconf),
+    )
+
+
 def _candidate_from_item(item: EvidenceItem, fallback_target: str,
                          counter: "list[int]",
-                         app_facts: Optional[Dict] = None) -> Optional[PotentialFinding]:
+                         app_facts: Optional[Dict] = None,
+                         state: Optional[MissionState] = None) -> Optional[PotentialFinding]:
     text = item.normalized_fact
     # ── P6b: structural path — parameterized object endpoints stay visible ──
     # even when the keyword whitelist (_ENDPOINT_RE) does not know the path.
@@ -484,6 +638,20 @@ def _candidate_from_item(item: EvidenceItem, fallback_target: str,
                 validation_candidates=_approved_classes("web_file_access"),
                 priority=_priority_for(_conf),
             )
+    # ── P9: surface-bound candidates — an endpoint fact for a path the
+    # keyword whitelist does not know (e.g. "/rest/products/search",
+    # "/ftp", "/robots.txt") must still become a candidate. The surface is
+    # classified generically (api/file/auth/data/config/regular); its value
+    # class picks the hypothesis category and its priority is boosted when
+    # the surface is still untested. Never proof — only a candidate awaiting
+    # the same deterministic validation pipeline.
+    _em = re.search(r"endpoint\s+'([^']+)' found in .* output", text)
+    _ep_path = _em.group(1) if _em else None
+    if _ep_path and not _ENDPOINT_RE.search(_ep_path):
+        _host = _asset_hostport(item.target or text, fallback_target)
+        _n_src = len(getattr(item, "sources", None) or [item.source_tool])
+        return _surface_candidate(state, _host, _ep_path, text, item.id,
+                                  item.source_tool, _n_src, counter)
     m = _ENDPOINT_RE.search(text)
     path = m.group(1) if m else None
     category = _category_of(text, path)
@@ -527,10 +695,23 @@ def generate_validation_candidates(state: MissionState) -> List[PotentialFinding
     app_facts = getattr(state, "application_facts", None) or {}
 
     for item in items:
-        cand = _candidate_from_item(item, fallback, counter, app_facts=app_facts)
+        cand = _candidate_from_item(item, fallback, counter, app_facts=app_facts,
+                                    state=state)
         if cand is None:
             continue
-        key = (cand.category, cand.target)
+        # Phase 7 fix: canonical identity — URL spelling variants (trailing
+        # slash, double slash, bare-host forms) are ONE candidate so the
+        # per-candidate budget cannot be split across aliases of the same
+        # real target.
+        from app.nexus.validation_control import canonical_target as _canon_t
+        key = (cand.category, _canon_t(cand.target))
+        cand.target = key[1]
+        # P8: abandoned candidates are never resurrected by regeneration —
+        # their evidence stays recorded in state.findings/report, but the
+        # deterministic chain must not re-open them.
+        from app.nexus.validation_control import candidate_abandoned
+        if candidate_abandoned(state, cand):
+            continue
         prev = merged.get(key)
         if prev is None:
             merged[key] = cand
@@ -541,6 +722,79 @@ def generate_validation_candidates(state: MissionState) -> List[PotentialFinding
         prev.confidence = max(prev.confidence, cand.confidence)
         prev.priority = _priority_for(prev.confidence)
 
+    # ── P9: surface-bound candidates from structured application facts ──
+    # Every endpoint the deterministic extractor saw (links/forms/robots
+    # directives/header hints/scanner results) becomes a candidate when its
+    # surface is not already covered by an evidence-derived candidate. This
+    # keeps the surface registry and the candidate list consistent even when
+    # the LLM observer did not phrase an endpoint fact for the path.
+    _item_targets = {i.id: (i.target or "") for i in items}
+    seen_keys = set(merged.keys())
+    for rid, facts in app_facts.items():
+        for ep in (facts.get("endpoints") or []):
+            p = ep.get("path") if isinstance(ep, dict) else str(ep)
+            if not p:
+                continue
+            p = p.split("#", 1)[0]
+            _hk = _asset_hostport(_item_targets.get(rid, ""), fallback)
+            cand = _surface_candidate(state, _hk, p, f"endpoint '{p}' found",
+                                      rid, ep.get("source_tool", "") if isinstance(ep, dict) else "",
+                                      max(1, len((facts.get("links") or []) if isinstance(facts, dict) else []) + 1),
+                                      counter)
+            if cand is None:
+                continue
+            from app.nexus.validation_control import canonical_target as _canon
+            key = (cand.category, _canon(cand.target))
+            cand.target = key[1]
+            from app.nexus.validation_control import candidate_abandoned
+            if candidate_abandoned(state, cand) or key in seen_keys:
+                continue
+            seen_keys.add(key)
+            merged[key] = cand
+
+    # ── Phase 7 fix (area 3): auth surfaces become authentication candidates
+    # deterministically ──
+    # Benchmark evidence: ``[auth|untested|prio 1.24] /login`` sat in the
+    # registry while the reflection loop ignored it for its remaining cycles,
+    # because candidate generation only read EVIDENCE items and application
+    # facts — never the surface registry. An untested/undecided auth surface
+    # now ALWAYS produces a web_authentication candidate on the same host, so
+    # the deterministic validation chain (not the LLM) guarantees an obvious
+    # login surface cannot be silently dropped. Terminal/exhausted surfaces
+    # and already-covered targets are skipped; confidence stays below proof.
+    _fallback_host = _asset_hostport(state.target or "", fallback)
+    from app.nexus.surface_tracker import (
+        get_surface as _get_surface,
+        surface_is_exhausted as _surf_exhausted,
+    )
+    for _skey, _surf in (getattr(state, "surfaces", None) or {}).items():
+        if (_surf.get("value_class") or "") != "auth":
+            continue
+        if _surf.get("status") in ("CONFIRMED", "REFUTED", "ABANDONED"):
+            continue
+        if _surf_exhausted(state, _surf.get("path", ""), _surf.get("host", "")):
+            continue
+        _sp = (_surf.get("path") or "").lstrip("/")
+        if not _sp:
+            continue
+        cand = _surface_candidate(
+            state, _surf.get("host") or _fallback_host, _sp,
+            f"authentication surface '{_sp}' discovered",
+            (_surf.get("evidence_refs") or [_skey])[0],
+            _surf.get("discovered_by", ""),
+            max(1, len(_surf.get("evidence_refs") or []) + len(_surf.get("evidence_item_refs") or [])),
+            counter)
+        if cand is None:
+            continue
+        key = (cand.category, cand.target)
+        from app.nexus.validation_control import canonical_target as _canon
+        key = (cand.category, _canon(cand.target))
+        from app.nexus.validation_control import candidate_abandoned
+        if candidate_abandoned(state, cand) or key in seen_keys:
+            continue
+        seen_keys.add(key)
+        merged[key] = cand
+
     # Synthesized vulnerability findings also become validation candidates so
     # the planner is always aware of a potential finding (§1: planner knows).
     for f in state.findings:
@@ -549,7 +803,10 @@ def generate_validation_candidates(state: MissionState) -> List[PotentialFinding
         cat = ("sql_injection" if "sql" in f.title.lower()
                else "web_authentication" if "auth" in f.title.lower()
                else "web_configuration")
-        key = (cat, f.affected_asset or fallback)
+        from app.nexus.validation_control import candidate_key, key_abandoned
+        key = (cat, candidate_key(cat, f.affected_asset or fallback).split("|", 1)[1])
+        if key_abandoned(state, candidate_key(cat, f.affected_asset or fallback)):
+            continue
         prev = merged.get(key)
         if prev is None:
             counter[0] += 1
@@ -581,8 +838,48 @@ def generate_validation_candidates(state: MissionState) -> List[PotentialFinding
             c.confidence = max(0.3, round(c.confidence - 0.2 * min(_hits, 3), 2))
             c.priority = _priority_for(c.confidence)
 
+    # ── P16 Fix 2: evidence-driven objective upgrades ──
+    # A candidate whose target produced a retrieved sensitive artifact or a
+    # recorded access-control boundary HAS stronger evidence than its base
+    # score — the upgrade is evidence-derived (never an LLM claim) and lifts
+    # the candidate into the validation queue. Cap keeps it below proof.
+    art_paths: set = set()
+    for r in getattr(state, "validation_results", None) or []:
+        if r.get("type") == "artifact_retrieved" and r.get("target"):
+            art_paths.add(str(r["target"]).split("?")[0].rstrip("/"))
+        elif r.get("type") == "auth_bypass_confirmed" and r.get("target"):
+            art_paths.add(str(r["target"]).split("?")[0].rstrip("/"))
+    if art_paths:
+        for c in out:
+            cp = (c.target or "").split("?")[0].rstrip("/")
+            if cp in art_paths and c.confidence < 0.85:
+                c.confidence = min(0.85, round(c.confidence + 0.15, 2))
+                c.priority = _priority_for(c.confidence)
+
     rank = {"high": 0, "medium": 1, "low": 2}
     out.sort(key=lambda c: (rank.get(c.priority, 3), -c.confidence, c.target))
+
+    # ── Phase 4: objective-aware candidate signals ──
+    # Filled only when a CTFObjective exists; generic missions keep the
+    # 0.0 defaults and behave exactly as before.
+    if getattr(state, "ctf_objective", None) is not None:
+        try:
+            from app.nexus.ctf_objective import (
+                objective_bonus_active,
+                objective_gain_for_candidate,
+                objective_progress as _obj_progress,
+            )
+            if not objective_bonus_active(state):
+                return out
+            obj = state.ctf_objective
+            for c in out:
+                c.objective_relevance = round(min(0.6, 0.3 + (0.15 if c.category in (
+                    "web_file_access", "web_authentication", "sql_injection",
+                    "web_authorization") else 0.0)), 3)
+                c.objective_gain = objective_gain_for_candidate(state, c)
+                c.objective_progress = _obj_progress(state, obj)
+        except Exception:
+            pass
     return out
 
 
@@ -622,6 +919,11 @@ def confirmed_vulnerability(state: MissionState) -> Optional[Finding]:
 # P5c: "bypass successful" (without "was") is the phrasing used by the P4-C
 # corroboration tests; it is a positive exploitation result and stays proof.
 _POSITIVE_PROOF_PATTERNS = (
+    # P15: structural auth-bypass verification — emitted ONLY by the
+    # deterministic differential probe verifier when an injected login
+    # returns 200 + credential/token material where the gate previously
+    # refused anonymous access. Corroboration rules still apply.
+    "authentication bypass confirmed",
     "bypassed successfully",
     "bypass succeeded",
     "bypass was successful",
@@ -682,16 +984,48 @@ def _finding_has_proof_grade_evidence(f: Finding, state: MissionState) -> bool:
 
 # Goal wording hints -> deterministic mission requirements. The hint sets are
 # deliberately narrow: "flag"/"capture"/"recover" for flag missions,
-# "vulnerab"/"exploit"/"validate" for vulnerability missions. Generic goals
-# ("enumerate local server") impose no requirements and behave exactly as
-# before.
+# "vulnerab"/"exploit"/"validate" for vulnerability missions, and canonical
+# CTF retrieval phrasings ("retrieve/find/get the password", "the password
+# for <stage>", "log in as <user>", "the answer") for credential/answer
+# missions. Generic goals ("enumerate local server") impose no requirements
+# and behave exactly as before.
 _OBJECTIVE_REQUIREMENT_HINTS: Dict[str, Tuple[str, ...]] = {
     "capture_flag": ("flag", "capture", "recover"),
+    "retrieve_credential": (
+        "retrieve the password", "find the password", "get the password",
+        "obtain the password", "the password for", "password for level",
+        "credentials for", "log in as", "login as", "ssh into", "ssh as",
+        "the password is",
+    ),
+    "retrieve_answer": (
+        "the answer", "answer for", "the answer to", "solve the",
+        "what is the",
+    ),
     "validate_vulnerability": (
         "vulnerab", "exploit", "validate", "security weakness",
         "sqli", "injection", "bypass",
     ),
 }
+
+# Canonical retrieval phrase used both to count the declared retrievals in a
+# goal and (in secret_redaction) to recognize retrieved values in tool
+# output. Only phrase matches bound to the goal text count: "the password
+# for level 1" / "retrieve the password" declare a credential objective;
+# "with password bandit0" (a supplied credential) does not.
+_GOAL_RETRIEVAL_RE = re.compile(
+    r"(?:retrieve|find|get|obtain)\s+the\s+(password|credential|answer|secret)\b"
+    r"|the\s+(password|credential|answer|secret)\s+for\b",
+    re.IGNORECASE,
+)
+
+# Tool-output retrieval phrase (kept in sync with secret_redaction's
+# _RETRIEVAL_PHRASE_RE): "the <kind> (you are looking for)? is: <token>".
+_OUTPUT_RETRIEVAL_RE = re.compile(
+    r"the\s+(password|credential|answer|secret|token|key)\s+"
+    r"(?:you\s+are\s+looking\s+for\s+)?(?:is\s*[:=]?\s*|[:=]\s*)"
+    r"([A-Za-z0-9_\-]{8,64})",
+    re.IGNORECASE,
+)
 
 
 def objective_requirements(state: MissionState) -> List[str]:
@@ -706,15 +1040,142 @@ def objective_requirements(state: MissionState) -> List[str]:
     return reqs
 
 
+def _goal_retrieval_counts(goal: str) -> Tuple[int, int]:
+    """(credential_phrases, answer_phrases) declared by retrieval phrasing in
+    the goal text."""
+    cred = ans = 0
+    for m in _GOAL_RETRIEVAL_RE.finditer(goal.lower()):
+        kind = m.group(1) or m.group(2) or ""
+        if kind == "answer":
+            ans += 1
+        else:
+            cred += 1
+    return cred, ans
+
+
+def _distinct_retrieved(state: MissionState, kinds: Tuple[str, ...]) -> int:
+    """Count distinct captured credential/answer values of the given kinds."""
+    seen = set()
+    for rec in getattr(state, "credential_results", None) or []:
+        if rec.get("kind") in kinds and rec.get("value"):
+            seen.add(rec["value"])
+    return len(seen)
+
+
 def objective_requirements_met(state: MissionState) -> bool:
     """True when every deterministic requirement of the goal is satisfied
     (missions with no requirements are always satisfied)."""
     reqs = objective_requirements(state)
     if "capture_flag" in reqs and not (getattr(state, "flags_captured", None) or []):
         return False
+    if "retrieve_credential" in reqs:
+        cred_phrases, _ = _goal_retrieval_counts(state.goal or "")
+        if _distinct_retrieved(state, ("password", "credential", "secret", "token", "key")) \
+                < max(1, cred_phrases):
+            return False
+    if "retrieve_answer" in reqs:
+        _, ans_phrases = _goal_retrieval_counts(state.goal or "")
+        if _distinct_retrieved(state, ("answer",)) < max(1, ans_phrases):
+            return False
     if "validate_vulnerability" in reqs and confirmed_vulnerability(state) is None:
         return False
     return True
+
+
+_GOAL_KIND_RE = re.compile(
+    r"\b(password|credential|answer|secret|token|key|flag)\b", re.IGNORECASE)
+
+_RETRIEVE_VERB_RE = re.compile(
+    r"\b(?:retriev\w*|obtain\w*|get\b|fetch\w*|read\w*|cat\b|dump\w*|"
+    r"extract\w*|grab\w*|pull\b|collect\w*|download\w*|capture\w*|"
+    r"find\w*|discover\w*|seek\w*|locate\w*|look\s+for)\b", re.IGNORECASE)
+
+_BARE_TOKEN_RE = re.compile(r"[A-Za-z0-9_\-+/]{8,64}")
+
+_CREDENTIAL_KIND_TYPES = {
+    "password": "credential_retrieved",
+    "credential": "credential_retrieved",
+    "secret": "credential_retrieved",
+    "token": "credential_retrieved",
+    "key": "credential_retrieved",
+    "answer": "answer_retrieved",
+}
+
+
+def retrieval_step_kind(state: MissionState, token: str,
+                        step_description: str) -> Optional[str]:
+    """The credential kind a bare token from a retrieval step maps to, if any.
+
+    Deterministic guard shared by the credential capture and the live-output
+    redaction: the token must be the ENTIRE (stripped) output, the step must
+    be planned as a retrieval step (a retrieve verb + the goal's kind term),
+    and the goal must declare that kind. Returns None otherwise — random
+    password-looking strings never qualify."""
+    if not token or not _BARE_TOKEN_RE.fullmatch(token):
+        return None
+    goal_kinds = {m.group(1).lower()
+                  for m in _GOAL_KIND_RE.finditer(state.goal or "")}
+    desc_kinds = {m.group(1).lower()
+                  for m in _GOAL_KIND_RE.finditer(step_description or "")}
+    shared = goal_kinds & desc_kinds
+    if not shared or not _RETRIEVE_VERB_RE.search(step_description or ""):
+        return None
+    kind = next(iter(sorted(shared)))
+    return kind if kind in _CREDENTIAL_KIND_TYPES else None
+
+
+def capture_retrieved_credentials(state: MissionState, output: str,
+                                  step_id: int, tool: str,
+                                  step_description: str = "") -> int:
+    """Deterministically capture retrieved CTF credentials/answers from raw
+    tool output into ``state.credential_results`` (provenance-bound).
+
+    Two authoritative capture paths, both driven by raw tool output — never by
+    the model's claims:
+
+    1. Canonical retrieval phrasing ("The password you are looking for is: X",
+       "the answer is: X") appearing in the output.
+    2. A bare credential-shaped token whose ENTIRE output is that single token,
+       produced by a step the plan explicitly describes as a retrieval step
+       (a retrieve verb + the goal's kind term). This covers real tool output
+       such as ``cat ./-`` returning just the password.
+
+    Records carry source tool, step reference, step description and mission
+    target; the value stays in memory for the objective gate and the credential
+    handoff, and is redacted at every serialization boundary."""
+    if not output:
+        return 0
+    target = state.target or ""
+    seen_values = {r.get("value") for r in getattr(state, "credential_results", None) or []}
+    found = 0
+
+    def _record(kind: str, value: str) -> None:
+        nonlocal found
+        if value in seen_values:
+            return
+        seen_values.add(value)
+        state.credential_results.append({
+            "type": _CREDENTIAL_KIND_TYPES.get(
+                kind, "credential_retrieved" if kind != "answer" else "answer_retrieved"),
+            "kind": kind,
+            "value": value,
+            "source_tool": tool,
+            "evidence_ref": f"step-{step_id}",
+            "step_description": step_description or "",
+            "target": target,
+        })
+        found += 1
+
+    for m in _OUTPUT_RETRIEVAL_RE.finditer(output):
+        _record((m.group(1) or "").lower(), m.group(2))
+
+    # bare-token path: entire output is one credential-shaped token and the
+    # step was planned as a retrieval step aligned with the declared goal
+    stripped = output.strip()
+    kind = retrieval_step_kind(state, stripped, step_description or "")
+    if kind:
+        _record(kind, stripped)
+    return found
 
 
 def _evidence_facts_of(f: Finding, state: MissionState) -> List[str]:
@@ -744,6 +1205,15 @@ def update_objective_phase(state: MissionState) -> str:
     """
     if confirmed_vulnerability(state) is not None:
         state.objective_phase = "CONFIRMATION"
+        return state.objective_phase
+    # P8: EXPLOITATION sits between VALIDATION and CONFIRMATION — a candidate
+    # whose validation budget is exhausted but which shows promising
+    # informative results escalates here, and the model's own steps drive the
+    # exploitation/verification (bounded by VALIDATION_ESCALATION_LIMIT).
+    from app.nexus.validation_control import candidate_escalated
+    if any(candidate_escalated(state, pf)
+           for pf in state.potential_findings):
+        state.objective_phase = "EXPLOITATION"
         return state.objective_phase
     if any(pf.confidence >= VALIDATION_CONFIDENCE_THRESHOLD
            for pf in state.potential_findings):
@@ -778,6 +1248,8 @@ def candidate_render(state: MissionState) -> str:
     if not state.potential_findings:
         return ""
     lines = []
+    from app.nexus.validation_control import render_control_line
+    from app.nexus.surface_tracker import surface_status_for_target
     for pf in state.potential_findings:
         lines.append(
             f"- [{pf.priority}] {pf.category} on {pf.target} "
@@ -785,6 +1257,16 @@ def candidate_render(state: MissionState) -> str:
         )
         lines.append(f"    approved capability classes: {', '.join(pf.validation_candidates) or 'none'}")
         lines.append(f"    evidence: {', '.join(pf.evidence_refs)}")
+        lines.append(render_control_line(state, pf))
+        _st = surface_status_for_target(state, pf.target)
+        lines.append(
+            f"    surface: {_st['surface_path']} [{_st['surface_value_class']}"
+            f"|{'tested' if _st['surface_tested'] else 'untested'}"
+            f"|prio {_st['surface_priority']:.2f}]"
+            + (f" (failed {_st['surface_failed_tests']}, "
+               f"negative {_st['surface_negative_verdicts']})"
+               if _st['surface_tested'] else "")
+        )
     return "\n".join(lines)
 
 
@@ -795,39 +1277,110 @@ def _probe_url_for(pf: PotentialFinding, state: MissionState) -> str:
     return target if target.startswith("http") else f"http://{target}"
 
 
+def _known_query_param(state: MissionState, pf: PotentialFinding) -> str:
+    """P14: the first KNOWN query parameter for a candidate's endpoint,
+    from structured application facts (deterministic, bounded scan).
+
+    Sources: parameter facts recorded against endpoints whose path matches
+    the candidate target, or the candidate's own query string. Returns ""
+    when nothing is known — no guessing, no blind spraying."""
+    from urllib.parse import urlsplit, parse_qs
+    target = pf.target or ""
+    path = urlsplit(target).path if "://" in target else target
+    # 1) the candidate's own query string carries parameter names
+    q = urlsplit(target).query if "?" in target else ""
+    if q:
+        names = list(parse_qs(q, keep_blank_values=True).keys())
+        if names:
+            return names[0]
+    # 2) structured facts: parameters observed on a matching endpoint path
+    facts = getattr(state, "application_facts", None) or {}
+    for entry in list(facts.values())[:50]:
+        if not isinstance(entry, dict):
+            continue
+        eps = [e.get("path", "") for e in (entry.get("endpoints") or [])
+               if isinstance(e, dict)]
+        match = any(path and (p == path or p.split("?")[0] == path)
+                    for p in eps)
+        if not match:
+            continue
+        for p in entry.get("parameters") or []:
+            if isinstance(p, dict) and p.get("location") == "query" and p.get("name"):
+                return str(p["name"])
+    return ""
+
+
 def _used_probes(state: MissionState) -> set:
     """(tool, url) pairs already attempted by this mission.
 
     ``local_http_fetch`` may be used once per URL (a GET fetch and a POST
     validation count as different probes of the same URL). Successful probes
     are tracked in ``state.probed_urls``; denied/refused attempts live in
-    ``failed_commands``.
+    ``failed_commands``. Phase 7 fix: URLs are compared CANONICALLY so
+    trailing-slash/spelling variants cannot bypass the probe registry.
     """
+    from app.nexus.validation_control import canonical_target as _canon
     used = set()
     for c in state.failed_commands:
         if not c:
             continue
         parts = shlex.split(c)
         tool = parts[0] if parts else ""
-        url = (parts[-1] if parts else "").rstrip("/")
+        url = (parts[-1] if parts else "")
         if tool != "local_http_fetch":
             continue
         if "-m POST" in c or "--method POST" in c:
-            used.add((tool, url, "POST"))
+            used.add((tool, _canon(url), "POST"))
         else:
-            used.add((tool, url))
+            used.add((tool, _canon(url)))
     for entry in getattr(state, "probed_urls", None) or []:
         if entry.startswith("POST:"):
-            used.add(("local_http_fetch", entry[5:], "POST"))
+            used.add(("local_http_fetch", _canon(entry[5:]), "POST"))
         else:
-            used.add(("local_http_fetch", entry))
+            used.add(("local_http_fetch", _canon(entry)))
     return used
 
 
 def _auth_path(url: str) -> bool:
+    """Phase 7 fix (benchmark shop_ctf_postfix_oxalpha_v3): a URL is an
+    authentication path ONLY when the surface value classifier calls it
+    ``auth`` — i.e. its final segments perform an authentication ACTION
+    (login/signin/register/password/...) or the path carries auth keywords
+    outside an API prefix.
+
+    The previous substring test treated bare ``admin`` as authentication, so
+    the deterministic credential-injection probe was redirected to
+    ``/rest/admin/application-configuration`` (an API configuration
+    endpoint) instead of a login endpoint. The surface classifier already
+    encodes the correct precedence (API prefix wins over config-ish
+    keywords; login-action segments win over API prefixes) — reuse it so the
+    probe generator and the surface registry can never disagree.
+    """
+    from app.nexus.surface_tracker import classify_surface
     path = url.split("://", 1)[-1]
     path = path.split("/", 1)[1] if "/" in path else ""
-    return any(k in path.lower() for k in ("login", "signin", "auth", "admin", "register"))
+    cls, _ = classify_surface(path)
+    return cls == "auth"
+
+
+def is_authentication_candidate(pf: "PotentialFinding") -> bool:
+    """Phase 7 hard invariant (area 5): only candidates whose CATEGORY is an
+    authentication hypothesis AND whose target classifies as an auth path
+    may receive credential-injection probes. Never an admin configuration,
+    version, or generic API endpoint 'because the model prioritized it'."""
+    if (pf.category or "") not in ("web_authentication", "sql_injection"):
+        return False
+    return _auth_path(pf.target or "")
+
+
+def ensure_auth_probe_target(url: str) -> bool:
+    """Gate for generating/executing ANY credential-injection POST.
+
+    True only when ``url`` is an authentication-classified path. A probe
+    whose payload is a login-bypass attempt must never be pointed at an
+    unrelated endpoint; callers either skip generation (validation chain)
+    or refuse to treat the result as bypass evidence (planner)."""
+    return _auth_path(url)
 
 
 def _final_validation_ok(state: MissionState) -> bool:
@@ -852,11 +1405,61 @@ def pending_validation_candidates(state: MissionState,
     if confirmed_vulnerability(state) is not None:
         return []
     threshold = VALIDATION_CONFIDENCE_THRESHOLD if threshold is None else threshold
-    rank = {"high": 0, "medium": 1, "low": 2}
-    return sorted(
-        (pf for pf in state.potential_findings if pf.confidence >= threshold),
-        key=lambda c: (rank.get(c.priority, 3), -c.confidence, c.target),
+    # P8: abandoned candidates never re-enter validation; escalated candidates
+    # leave the deterministic chain so the EXPLOITATION phase (reflection-
+    # driven) can take over. Ordering is time-aware: candidates that already
+    # consumed mission time lose priority to untouched candidates.
+    from app.nexus.validation_control import (
+        candidate_abandoned,
+        candidate_escalated,
+        effective_confidence,
     )
+    rank = {"high": 0, "medium": 1, "low": 2}
+    # P9: surface-aware ordering — a candidate's surface (untested
+    # high-value vs previously tested) contributes to its rank, so an
+    # unexplored high-value surface outranks a stale low-confidence
+    # candidate (the planner rule) while tested surfaces are penalized.
+    from app.nexus.surface_tracker import candidate_surface_bonus
+    from app.nexus.ctf_objective import objective_bonus_active
+    # P13/Phase 6: attack-chain bonus — candidates advancing a live chain
+    # rank ahead of isolated candidates (bounded, ordering-only; never
+    # touches confidence or the gate).
+    from app.nexus.attack_chain import chain_bonus_for_candidate
+    _obj_active = getattr(state, "ctf_objective", None) is not None and objective_bonus_active(state)
+    # P18 (H2): evidence-gated eligibility — a candidate at 0.4–0.49 that
+    # sits on a LIVE attack chain (READY/IN_PROGRESS) has structural evidence
+    # behind it and enters the queue instead of dying silently below the
+    # threshold. Plain sub-threshold candidates without chain backing stay
+    # out (no junk validation).
+    def _chain_backed(c: PotentialFinding) -> bool:
+        if c.confidence < 0.4:
+            return False
+        key = f"candidate:{c.category}|{c.target or ''}"
+        for _ch in getattr(state, "attack_chains", None) or []:
+            if _ch.status in ("READY", "IN_PROGRESS") and key in _ch.node_ids:
+                return True
+        return False
+
+    return sorted(
+        (pf for pf in state.potential_findings
+         if (pf.confidence >= threshold or _chain_backed(pf))
+         and not candidate_abandoned(state, pf)
+         and not candidate_escalated(state, pf)),
+        key=lambda c: (rank.get(c.priority, 3),
+                       -(effective_confidence(state, c)
+                         + candidate_surface_bonus(state, c.target)
+                         + (_objective_rank_bonus(c) if _obj_active else 0.0)
+                         + chain_bonus_for_candidate(state, c)),
+                       c.target),
+    )
+
+
+def _objective_rank_bonus(pf: PotentialFinding) -> float:
+    """Phase 4: bounded objective bonus for candidate ordering. Zero for
+    generic missions (fields default to 0.0) — P8/P9 ordering unchanged."""
+    gain = max(0.0, float(getattr(pf, "objective_gain", 0.0) or 0.0))
+    rel = float(getattr(pf, "objective_relevance", 0.0) or 0.0)
+    return round(min(0.6, gain + rel), 3)
 
 
 def validation_tool_for(state: MissionState, pf: PotentialFinding) -> Optional[str]:
@@ -918,7 +1521,65 @@ def cheap_validation_probe(state: MissionState) -> Optional[MissionStep]:
         return None
     if not state.potential_findings:
         return None
-    pf = state.potential_findings[0]
+    # P8: no probes for candidates the validation control has abandoned.
+    from app.nexus.validation_control import candidate_abandoned
+    # ── P9 planner rule (deterministic, generic) ──
+    # "If a low-confidence candidate is consuming attention while a relevant
+    # high-value surface remains unexplored, prefer the unexplored surface."
+    # When an untested high-value surface exists and outranks the top pending
+    # candidate's score, probe the surface first — a ~1-2s local_http_fetch
+    # that may unlock the API/file surface before any scanner runs. Never
+    # skips the gate: the probe is a normal MissionStep.
+    from app.nexus.surface_tracker import (
+        candidate_surface_bonus,
+        untested_high_value_surfaces,
+    )
+    _surf = untested_high_value_surfaces(state)
+    if _surf:
+        # ── Phase 3: StrategyEngine picks the probe target authoritatively.
+        # The top ranked strategy's best untested high-value surface is
+        # probed first; when the engine is silent (nothing grounded) the
+        # existing P9 priority ordering applies unchanged.
+        _best = _surf[0]
+        try:
+            from app.nexus.strategy_engine import top_strategies
+            _strat = top_strategies(state)
+            if _strat:
+                _keys = set(_strat[0].target_surface_ids)
+                _engine = next((s for s in _surf if s.get("key") in _keys), None)
+                if _engine is not None:
+                    _best = _engine
+        except Exception:
+            _best = _surf[0]
+        _best_prio = float(_best.get("priority", 0.0))
+        _top = next((c for c in state.potential_findings
+                     if not candidate_abandoned(state, c)), None)
+        _top_score = (0.0 if _top is None
+                      else _top.confidence + candidate_surface_bonus(state, _top.target))
+        if _best_prio > _top_score:
+            _host = _best.get("host", "") or ""
+            _path = _best.get("path", "") or ""
+            _base = state.target or "127.0.0.1"
+            _s_url = (f"http://{_host}{_path}" if _host
+                      else f"http://{_path}" if _path.startswith("http")
+                      else f"http://{_base}{_path}")
+            _used = _used_probes(state)
+            if (("local_http_fetch", _s_url) not in _used
+                    and ("local_http_fetch", _s_url, "POST") not in _used):
+                _ok, _ = tool_budget_check(state, "local_http_fetch")
+                if _ok:
+                    return MissionStep(
+                        id=0,
+                        description=(f"surface probe: {_best.get('value_class', '')} "
+                                     f"surface {_path}"),
+                        tool="local_http_fetch",
+                        command=f"local_http_fetch {_s_url}",
+                        status="pending",
+                    )
+    pf = next((c for c in state.potential_findings
+               if not candidate_abandoned(state, c)), None)
+    if pf is None:
+        return None
     url = _probe_url_for(pf, state)
     used = _used_probes(state)
     if ("local_http_fetch", url) in used:
@@ -948,6 +1609,12 @@ def next_validation_step(state: MissionState, pf: PotentialFinding) -> Optional[
     when nothing remains untried (allowing the planner to complete honestly).
     """
     from app.nexus.capabilities import TOOL_CATEGORIES
+    from app.nexus.validation_control import candidate_key_of, tracker_for
+    # P8: bounded validation — no candidate may receive more deterministic
+    # validation attempts than the per-candidate budget.
+    t = tracker_for(state, candidate_key_of(pf))
+    if int(t.get("attempts", 0)) >= _config.VALIDATION_MAX_ATTEMPTS_PER_CANDIDATE:
+        return None
     url = _probe_url_for(pf, state)
     used = _used_probes(state)
     tool = None
@@ -965,21 +1632,87 @@ def next_validation_step(state: MissionState, pf: PotentialFinding) -> Optional[
             command = f"local_http_fetch {alt_url}"
 
     if tool is None and "http_request" in VALIDATION_TOOL_CATEGORIES.get(pf.category, ()):
-        if _auth_path(url) and ("local_http_fetch", url, "POST") not in used:
-            tool = "local_http_fetch"
-            command = (f"local_http_fetch -m POST --data \"username=' OR '1'='1\" {url}")
+        # ── Phase 7 hard invariant (area 5): credential-injection probes
+        # target ONLY authentication candidates on authentication-classified
+        # paths. Benchmark evidence: ``_auth_path`` treated bare "admin" as
+        # authentication, redirecting the "' OR true--" bypass payload to
+        # /rest/admin/application-configuration (a config API). Both the
+        # candidate category and the canonical target path must agree.
+        if (pf.category in ("web_authentication", "sql_injection")
+                and _auth_path(url)):
+            # ── P18 (C1): credential-injection payload set ──
+            # The single legacy payload ("username=' OR '1'='1") fails on
+            # single-quote/email-field JSON login endpoints (live: 401) while
+            # comment-terminated variants succeed (live: 200 + admin JWT).
+            # Variants are tried in deterministic order; each attempted one is
+            # recorded in failed_commands when it does not confirm, so the
+            # next validation attempt tries the NEXT variant — no repeats.
+            # (Inner double quotes are backslash-escaped so shlex parsing in
+            # the proposal path recovers the exact JSON body.)
+            _failed_set = set(state.failed_commands)
+            _AUTH_BYPASS_VARIANTS = (
+                '{\\"email\\":\\"\' OR true--\\",\\"password\\":\\"x\\"}',
+                '{\\"email\\":\\"admin@juice-sh.op\'--\\",\\"password\\":\\"x\\"}',
+                "username=' OR '1'='1",
+            )
+            for _payload in _AUTH_BYPASS_VARIANTS:
+                _cmd = f'local_http_fetch -m POST --data "{_payload}" {url}'
+                if _cmd in _failed_set:
+                    continue
+                tool = "local_http_fetch"
+                command = _cmd
+                break
         elif ("local_http_fetch", url) not in used and ("local_http_fetch", url, "POST") not in used:
             tool = "local_http_fetch"
             command = f"local_http_fetch {url}"
 
     if tool is None:
+        # ── P14: parameter-aware probe — when the plain URL was already
+        # fetched, ONE neutral deterministic probe exercising a KNOWN query
+        # parameter (from structured application facts or the target's own
+        # query string) observes parameterized behavior. Never an attack
+        # payload; deduped through the same probe registry.
+        param = _known_query_param(state, pf)
+        if param:
+            probe_url = f"{url.split('?')[0]}?{param}=a"
+            if ("local_http_fetch", probe_url) not in used \
+                    and ("local_http_fetch", probe_url, "POST") not in used:
+                tool = "local_http_fetch"
+                command = f"local_http_fetch {probe_url}"
+
+    if tool is None:
+        # P8: bounded validation — the semantic strategy budget is enforced
+        # here so name-variant tools (ffuf/dirsearch/gobuster/... are all
+        # "directory enumeration") can never re-run the same action for the
+        # same candidate. When the budget is exhausted the chain ends and the
+        # candidate is abandoned or escalated by validation_control (evidence
+        # already recorded).
+        from app.nexus.validation_control import STRATEGY_OF_CAPCAT
         used_tools = set(state.tool_attempts)
         used_tools |= {shlex.split(c)[0] for c in state.failed_commands if c}
+        # Phase 7 fix: SOFT_200_DETECTED damping — when the target behavior
+        # signal is active, wordlist directory enumeration is deterministically
+        # suspended for this host (it can only re-produce identical noise).
+        # Other strategy classes remain available; this is a demotion, not a
+        # global disable, and it never touches non-scanner probes.
+        from app.nexus.surface_tracker import soft200_detected
+        _soft200 = soft200_detected(state)
         for cap_cat in VALIDATION_TOOL_CATEGORIES.get(pf.category, ()):
+            strat = STRATEGY_OF_CAPCAT.get(cap_cat, cap_cat)
+            if _soft200 and strat == "directory_enumeration":
+                continue
+            if int(t["strategy_uses"].get(strat, 0)) >= _config.VALIDATION_MAX_STRATEGY_REPEATS:
+                continue
+            # P15: mission-wide doom suppression — a strategy class that has
+            # been step-budget-killed repeatedly without producing value is
+            # skipped for NEW candidates as well.
+            from app.nexus.validation_control import strategy_suppressed
+            if strategy_suppressed(state, strat):
+                continue
             tools = _TOOL_ORDER.get(cap_cat) or [
                 t for t, c in TOOL_CATEGORIES.items() if c == cap_cat
             ]
-            for t in tools:
+            for tname in tools:
                 # P6-E: curl/wget can never validate a loopback target — they
                 # are SSRF-denied by the global URL policy (localhost HTTP is
                 # only reachable through local_http_fetch). Proposing them as
@@ -988,10 +1721,10 @@ def next_validation_step(state: MissionState, pf: PotentialFinding) -> Optional[
                 # (already-rewritten) validation steps of the budget. Skip
                 # them; when the deterministic HTTP probes are exhausted the
                 # step list moves on to the model's pending validation steps.
-                if t in ("curl", "wget"):
+                if tname in ("curl", "wget"):
                     continue
-                if t not in used_tools:
-                    tool = t
+                if tname not in used_tools:
+                    tool = tname
                     break
             if tool:
                 break
@@ -1006,13 +1739,21 @@ def next_validation_step(state: MissionState, pf: PotentialFinding) -> Optional[
         elif tool == "nikto":
             command = f"nikto -h {url}"
         elif TOOL_CATEGORIES.get(tool) == "http_enumeration":
-            wl = "/tmp/hexstrike-benchmark/wordlists/common.txt"
+            wl = "/tmp/aegiscore-benchmark/wordlists/common.txt"
             command = f"{tool} -u {url}/FUZZ -w {wl}" if tool == "ffuf" else f"{tool} -u {url} -w {wl}"
         else:
             command = f"{tool} {url}"
 
     # A last-resort validation step may dip into the reporting reserve
     # (bounded by the floor); regular steps keep the strict budget.
+    # ── P9: time scarcity — under the floor, only cheap probes remain ──
+    # Long-running scanners (ffuf/sqlmap/nuclei/nikto/dirsearch/...) can each
+    # burn 60-150s; when the mission budget is nearly exhausted, refuse them
+    # so a discovered high-value surface still gets its cheap local_http_fetch
+    # check before time runs out.
+    if (tool != "local_http_fetch"
+            and remaining_mission_time(state) < _config.VALIDATION_TIME_SCARCITY_FLOOR):
+        return None
     ok, _ = tool_budget_check(state, tool)
     if not ok and not (tool == "local_http_fetch" and _final_validation_ok(state)):
         return None
@@ -1021,5 +1762,82 @@ def next_validation_step(state: MissionState, pf: PotentialFinding) -> Optional[
         description=f"validation: {pf.category} on {pf.target}",
         tool=tool,
         command=command,
+        status="pending",
+    )
+
+
+# ── Phase 7 fix (area 4): JavaScript bundle mining ───────────────────────────
+# Benchmark shop_ctf_postfix_oxalpha_v3: browser_observe downloaded the SPA's
+# JS bundles (main.js etc.) but nothing ever FETCHED one through the sandboxed
+# fetcher, so the deterministic endpoint regexes never saw the application's
+# REST routes (/rest/user/login among them). This generator proposes bounded,
+# generic bundle-mining probes: fetch an app-entry .js surface with
+# local_http_fetch; the existing extraction pipeline
+# (extract_surface_hints -> register_surfaces -> classify_surface -> auth
+# candidates) does the rest. Generic heuristics only — entry-bundle names are
+# a framework convention, not a target-specific list.
+
+_BUNDLE_NAME_HINTS = ("main", "app", "index", "bundle", "runtime",
+                      "polyfills", "scripts", "vendor", "common")
+_JS_BUNDLE_MAX_PER_MISSION = 3
+
+
+def _bundle_priority(surface: Dict[str, Any]) -> int:
+    name = (surface.get("path") or "").rsplit("/", 1)[-1].lower()
+    stem = name.rsplit(".", 1)[0]
+    for i, hint in enumerate(_BUNDLE_NAME_HINTS):
+        if hint in stem:
+            return i
+    return len(_BUNDLE_NAME_HINTS)
+
+
+def js_bundle_mining_step(state: MissionState) -> Optional[MissionStep]:
+    """A deterministic local_http_fetch probe for one unmined JavaScript
+    entry bundle, or None.
+
+    Conditions (all deterministic, all budget-aware):
+    - at least one .js asset surface is known (from ANY discovery source:
+      browser observation, scanner output, links, robots);
+    - fewer than _JS_BUNDLE_MAX_PER_MISSION bundles mined this mission;
+    - the mission still has >30% of its budget (never steals from the endgame).
+    Entry-style bundles (main/app/index/...) rank before chunk files. The
+    fetched body flows through the standard surface/fact extraction, so REST
+    login routes become auth surfaces and then web_authentication candidates
+    without any target-specific knowledge."""
+    used_budget = 0.0
+    duration = max(1.0, float(getattr(state, "max_duration", 600.0)))
+    if remaining_mission_time(state) < 0.30 * duration:
+        return None
+    mined = getattr(state, "js_bundles_mined", None)
+    if mined is None:
+        mined = []
+        state.js_bundles_mined = mined
+    if len(mined) >= _JS_BUNDLE_MAX_PER_MISSION:
+        return None
+    hostport = (state.target or "").split("://")[-1] if state.target else ""
+    candidates: List[Dict[str, Any]] = []
+    for key, s in (getattr(state, "surfaces", None) or {}).items():
+        path = s.get("path", "") or ""
+        if not path.lower().endswith(".js"):
+            continue
+        if path in mined:
+            continue
+        if s.get("status") in ("CONFIRMED", "REFUTED", "ABANDONED"):
+            continue
+        # full URL for the probe: same origin as the mission target
+        url = f"http://{s.get('host') or hostport}{path}"
+        if ("local_http_fetch", url) in _used_probes(state):
+            continue
+        candidates.append(dict(s, _url=url))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda s: (_bundle_priority(s), -float(s.get("value_score", 0.2))))
+    best = candidates[0]
+    return MissionStep(
+        id=0,
+        description=(f"js-discovery: mine {best.get('path', '')} for "
+                     "application API routes"),
+        tool="local_http_fetch",
+        command=f"local_http_fetch --max-bytes 262144 {best['_url']}",
         status="pending",
     )

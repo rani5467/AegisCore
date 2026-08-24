@@ -32,7 +32,7 @@ from app.core import security
 from app.db.session import SessionLocal as _SessionLocal
 _bootstrap_db = _SessionLocal()
 from app.db import models as _m
-if _bootstrap_db.query(_m.User).count() == 0 and "hexstrike_test_" not in config.DATABASE_URL:
+if _bootstrap_db.query(_m.User).count() == 0 and "aegiscore_test_" not in config.DATABASE_URL and "hexstrike_test_" not in config.DATABASE_URL:
     _admin_pass = os.environ.get("DEFAULT_ADMIN_PASSWORD", "")
     if not _admin_pass:
         import secrets

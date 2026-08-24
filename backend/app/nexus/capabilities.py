@@ -60,6 +60,7 @@ TOOL_CATEGORIES: Dict[str, str] = {
     "curl": "http_request",
     "wget": "http_request",
     "local_http_fetch": "http_request",
+    "browser_observe": "http_fingerprinting",
     "http_request": "http_request",
     "gobuster": "http_enumeration",
     "ffuf": "http_enumeration",
@@ -127,7 +128,7 @@ FORBIDDEN_TOOLS: Set[str] = {
     "python3", "python", "perl", "ruby", "bash", "sh", "zsh", "node", "php", "lua",
 }
 
-BUILTIN_TOOLS: Set[str] = {"local_http_fetch", "http_request"}
+BUILTIN_TOOLS: Set[str] = {"local_http_fetch", "http_request", "browser_observe"}
 
 # Per-tool usage summaries (what the tool does + valid invocation shape).
 USAGE: Dict[str, str] = {
@@ -144,14 +145,15 @@ USAGE: Dict[str, str] = {
     "wpscan": "WordPress scan: wpscan --url <url> --enumerate",
     "curl": "HTTP client (SSRF policy applies): curl -s <url>",
     "wget": "HTTP client (SSRF policy applies): wget -q -O - <url>",
-    "local_http_fetch": "loopback HTTP fetch (lab/test only): local_http_fetch <http://127.0.0.1:PORT/path> [--max-bytes N] [--timeout N]; POST form: -m POST --data 'k=v&k2=v2' <url>",
+    "local_http_fetch": "loopback HTTP fetch (lab/test only): local_http_fetch <http://127.0.0.1:PORT/path> [--max-bytes N] [--timeout N]; POST form: -m POST --data 'k=v&k2=v2' <url>; JSON API: -m POST --data '{\"email\":\"a@b.c\",\"password\":\"x\"}' <url> (auto application/json)",
+    "browser_observe": "observe ONE in-scope page (mission host only): browser_observe <http://HOST:PORT/path>; returns links/forms/inputs/scripts/API requests/security headers/cookie+storage METADATA (never values)/console/technologies; bounded+redacted, no JS execution",
     "http_request": "policy-controlled HTTP request (server-side, SSRF policy applies): http_request [-m GET|POST|HEAD] [--data 'k=v&k2=v2'] <url>",
-    "gobuster": "dir bruteforce: gobuster dir -u <url> -w /tmp/hexstrike-benchmark/wordlists/common.txt",
-    "ffuf": "fuzz dirs: ffuf -w /tmp/hexstrike-benchmark/wordlists/common.txt -u <url>/FUZZ",
-    "dirb": "dir bruteforce: dirb <url> /tmp/hexstrike-benchmark/wordlists/common.txt",
-    "dirsearch": "dir bruteforce: dirsearch -u <url> -w /tmp/hexstrike-benchmark/wordlists/common.txt",
-    "feroxbuster": "dir bruteforce: feroxbuster -u <url> -w /tmp/hexstrike-benchmark/wordlists/common.txt",
-    "wfuzz": "fuzz: wfuzz -w /tmp/hexstrike-benchmark/wordlists/common.txt -u <url>/FUZZ",
+    "gobuster": "dir bruteforce: gobuster dir -u <url> -w /tmp/aegiscore-benchmark/wordlists/common.txt",
+    "ffuf": "fuzz dirs: ffuf -w /tmp/aegiscore-benchmark/wordlists/common.txt -u <url>/FUZZ",
+    "dirb": "dir bruteforce: dirb <url> /tmp/aegiscore-benchmark/wordlists/common.txt",
+    "dirsearch": "dir bruteforce: dirsearch -u <url> -w /tmp/aegiscore-benchmark/wordlists/common.txt",
+    "feroxbuster": "dir bruteforce: feroxbuster -u <url> -w /tmp/aegiscore-benchmark/wordlists/common.txt",
+    "wfuzz": "fuzz: wfuzz -w /tmp/aegiscore-benchmark/wordlists/common.txt -u <url>/FUZZ",
     "httpx": "HTTP probe: httpx -u <url> -sc -title",
     "katana": "crawl: katana -u <url> -d 2",
     "dig": "DNS query: dig <domain> +short",

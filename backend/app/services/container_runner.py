@@ -7,8 +7,8 @@ from typing import Optional, Callable
 
 logger = logging.getLogger("nexus.container")
 
-CONTAINER_IMAGE = "hexstrike-runner"
-CONTAINER_NAME_PREFIX = "hexstrike-mission-"
+CONTAINER_IMAGE = "aegiscore-runner"
+CONTAINER_NAME_PREFIX = "aegiscore-mission-"
 
 async def ensure_image():
     proc = await asyncio.create_subprocess_exec(

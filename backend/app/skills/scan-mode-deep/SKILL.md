@@ -11,7 +11,7 @@ tags:
 - enumeration
 - vulnerability-scanning
 version: 1.0.0
-author: hexstrike-strix
+author: aegiscore-strix
 license: MIT
 ---
 # Deep Scan Mode

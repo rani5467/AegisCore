@@ -1,6 +1,6 @@
 """
-HexStrike MCP Bridge v2.0
-Integrates 100+ security tools from HexStrike AI into the CyberAI FastAPI backend.
+AegisCore MCP Bridge v2.0
+Integrates 100+ security tools from AegisCore into the CyberAI FastAPI backend.
 All tools run as real Kali Linux shell commands via asyncio subprocess.
 Results are broadcast over WebSocket and logged to evidence_log.md.
 """
@@ -16,7 +16,7 @@ from app.nexus import memory
 from app.services import task_manager, kali
 import shlex
 
-mcp = FastMCP("HexStrike-Kali-Bridge")
+mcp = FastMCP("AegisCore-Kali-Bridge")
 
 EVIDENCE_LOG = os.path.join(os.path.dirname(__file__), "..", "..", "..", "evidence_log.md")
 
@@ -1723,6 +1723,6 @@ async def list_mcp_tools() -> list[dict]:
         return []
 
 def mount_mcp(app: FastAPI):
-    """Mount the HexStrike MCP server into the existing FastAPI app."""
+    """Mount the AegisCore MCP server into the existing FastAPI app."""
     mcp_app = mcp.http_app(path="/mcp")
     app.mount("/mcp", mcp_app)

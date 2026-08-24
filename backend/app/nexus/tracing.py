@@ -53,5 +53,25 @@ class NexusTracer:
             # Fallback if file system fails, don't crash the agent
             print(f"[TRACING ERROR] Failed to write trace log: {e}")
 
+    @staticmethod
+    def log_model_call(record: dict):
+        """Phase 7 fix: structured per-LLM-call telemetry for the
+        generate_validated() path (previously completely invisible — the
+        benchmark could not tell which model made a decision).
+
+        Records metadata ONLY: timestamps, ids, model names, latency, token
+        counts, failure categories. Never secrets, JWTs, passwords,
+        authentication tokens, or raw prompt/response bodies."""
+        rec = {
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "agent": "ModelCall",
+            **record,
+        }
+        try:
+            with open(TRACE_FILE, "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec) + "\n")
+        except Exception:
+            pass
+
 # Global instance for easy imports
 tracer = NexusTracer()

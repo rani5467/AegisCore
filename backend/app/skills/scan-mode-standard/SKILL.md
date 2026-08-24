@@ -11,7 +11,7 @@ tags:
 - nmap
 - enumeration
 version: 1.0.0
-author: hexstrike-strix
+author: aegiscore-strix
 license: MIT
 ---
 # Standard Scan Mode

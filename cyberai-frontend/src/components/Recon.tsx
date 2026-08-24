@@ -46,7 +46,7 @@ export default function Recon({ call, backendOnline, onAsk }: ReconProps) {
     if (pipeline.phase !== 'idle' && pipeline.phase !== 'error') {
       timer = setInterval(async () => {
         try {
-          const res = await call(`/api/red/status?target=${target}`, 'GET');
+          const res = await call(`/api/v1/red/status?target=${target}`, 'GET');
           if (res) {
             setPipeline(res);
             if (res.phase === 'idle') clearInterval(timer);

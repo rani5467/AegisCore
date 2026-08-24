@@ -130,5 +130,44 @@ class SkillsLoader:
             summary += f"- [{s.name}] ({s.domain}/{s.subdomain}): {s.description[:200]}...\n"
         return summary
 
+    def strip_command_lines(self, text: str) -> str:
+        """Remove concrete command invocations from a methodology snippet so the
+        planner receives methodology prose only (no scanner command chains that
+        cause scanner fixation)."""
+        if not text:
+            return text
+        lines = []
+        for line in text.splitlines():
+            stripped = line.strip()
+            # Skip fenced code blocks entirely
+            if stripped.startswith("```"):
+                continue
+            # Drop any line that embeds a tool command inside backticks
+            # (e.g. "1. **Full TCP** — `nmap -sT -p- ...`"), table rows, or
+            # lines that start with a tool invocation.
+            if _TOOL_CMD_ANYWHERE_RE.search(line):
+                continue
+            if _TOOL_CMD_RE.match(stripped):
+                continue
+            lines.append(line)
+        cleaned = "\n".join(lines).strip()
+        if not cleaned:
+            return ("Adaptive reconnaissance: use broad discovery only when it "
+                    "provides useful information; prefer targeted testing over "
+                    "repeated scanning.")
+        return cleaned
+
+
+_TOOL_CMD_RE = re.compile(
+    r"^\s*(nmap|ffuf|gobuster|dirb|dirsearch|feroxbuster|wfuzz|dirbuster|katana|"
+    r"nuclei|nikto|whatweb|dalfox|wpscan|testssl|searchsploit|sqlmap|hydra|"
+    r"hashcat|john|hcxpcapngtool|run_tshark)\b", re.I)
+
+_TOOL_CMD_ANYWHERE_RE = re.compile(
+    r"`(nmap|ffuf|gobuster|dirb|dirsearch|feroxbuster|wfuzz|dirbuster|katana|"
+    r"nuclei|nikto|whatweb|dalfox|wpscan|testssl|searchsploit|sqlmap|hydra|"
+    r"hashcat|john|hcxpcapngtool)\b", re.I)
+
+
 # Singleton instance
 skills_loader = SkillsLoader()

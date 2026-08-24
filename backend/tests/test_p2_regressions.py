@@ -1,8 +1,11 @@
 """P2 regressions: WS header-only auth, MCP gate routing, rate limits,
 startup bootstrap behavior, baseline test repair coverage."""
 import asyncio
+from pathlib import Path
 
 import pytest
+
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 # ── P2-4: WebSocket token via Sec-WebSocket-Protocol header only ──────────────
@@ -55,7 +58,7 @@ def test_mcp_run_tool_gated(monkeypatch):
 
 def test_strix_routes_rate_limited():
     import re
-    src = open("app/api/strix_api.py").read()
+    src = (_BACKEND_DIR / "app/api/strix_api.py").read_text()
     posts = re.findall(r'@router\.post\("([^"]+)"\)', src)
     limited = re.findall(r'@router\.post\("([^"]+)"\)\s*\n\s*@limiter\.limit', src)
     assert len(posts) == len(limited), (len(posts), len(limited))
@@ -63,7 +66,7 @@ def test_strix_routes_rate_limited():
 
 def test_process_routes_rate_limited():
     import re
-    src = open("app/api/process_api.py").read()
+    src = (_BACKEND_DIR / "app/api/process_api.py").read_text()
     calls = re.findall(r'@router\.(post|get)\("([^"]+)"\)', src)
     limited = re.findall(r'@router\.(post|get)\("([^"]+)"\)\s*\n\s*@limiter\.limit', src)
     assert len(calls) == len(limited), (len(calls), len(limited))

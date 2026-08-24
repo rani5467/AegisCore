@@ -6,6 +6,7 @@ import time
 import asyncio
 import json
 from app.services.kali import run_kali_tool
+from app.services.subprocess_runner import _child_env
 from app.api.terminal import ALLOWED_COMMANDS
 from app.nexus.models import ExecutionResult
 from app.services.tcp_client import generate_interact_command
@@ -13,7 +14,9 @@ from app.nexus.error_handler import handle_command_failure, classify_error
 
 from typing import Optional, Callable
 
-CONTAINER_ENABLED = os.environ.get("HEXSTRIKE_CONTAINER_ISOLATION", "").lower() in ("1", "true", "yes")
+CONTAINER_ENABLED = os.environ.get(
+    "AEGISCORE_CONTAINER_ISOLATION",
+    os.environ.get("HEXSTRIKE_CONTAINER_ISOLATION", "")).lower() in ("1", "true", "yes")
 _mission_container_id: Optional[str] = None
 _mission_target: Optional[str] = None
 
@@ -646,6 +649,7 @@ async def _run_pipeline(commands: list, timeout: int, callback: Optional[Callabl
         stderr_dest = asyncio.subprocess.DEVNULL if not is_last else asyncio.subprocess.PIPE
         proc = await asyncio.create_subprocess_exec(
             *parts, stdin=stdin_fd, stdout=stdout_fd, stderr=stderr_dest,
+            env=_child_env(os.environ.copy()),
         )
         processes.append(proc)
         if not is_last:

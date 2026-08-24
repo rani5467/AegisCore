@@ -257,7 +257,7 @@ export default function ReportModal({ open, onClose, onGenerate, chatMessages })
         </div>
 
         <div className="bg-black/40 p-2 text-center">
-           <span className="text-[8px] font-black text-slate-700 uppercase tracking-[0.5em]">HexStrike Intelligence Report Engine v4.0</span>
+           <span className="text-[8px] font-black text-slate-700 uppercase tracking-[0.5em]">AegisCore Intelligence Report Engine v4.0</span>
         </div>
       </div>
     </div>

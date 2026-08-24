@@ -1,4 +1,4 @@
-# HEXSTRIKE NEW AGENT ONBOARDING
+# AEGISCORE NEW AGENT ONBOARDING
 
 > Read-only architecture onboarding. Source code is authoritative; documentation
 > is supporting evidence. Working tree state: verified against
@@ -51,7 +51,7 @@ runbook exists: `docs/P2_OPT_CYBERAI_DECOMMISSION.md`). The current backend is
 
 ## 2. Project mission and long-term vision
 
-HexStrike is positioned as an **autonomous cybersecurity platform** with planned
+AegisCore is positioned as an **autonomous cybersecurity platform** with planned
 workflows beyond pentesting: Red Team, Blue Team, SOC operations, CTF analysis,
 vulnerability/security analysis, forensics/binary work. **Pentesting through the
 NEXUS agent is the only deep, benchmarked capability.** The other domains exist
@@ -153,7 +153,7 @@ advertised feature surface with agent-integrated capability.
   correction prompt for structured-output failures; raises the **last real
   provider error** when everything fails (loud, never silent).
 - Planning/reflection/observation all go through these two entry points; model
-  choice is config-driven (`HEXSTRIKE_PRIMARY_MODEL`/`HEXSTRIKE_FALLBACK_MODEL`
+  choice is config-driven (`AEGISCORE_PRIMARY_MODEL`/`AEGISCORE_FALLBACK_MODEL`
   in `core/config.py`).
 
 ## 9. Provider Router (P4-D1)
@@ -187,7 +187,7 @@ advertised feature surface with agent-integrated capability.
   `FORBIDDEN_TOOLS` (interpreters). `preflight_steps` rejects unknown/phantom/
   interpreter/uninstalled/scope-denied steps before execution; `nearby_capabilities`
   gives same-category alternatives for reflection.
-- Key distinction: **"installed on Kali" ≠ "usable through HexStrike"** — a tool
+- Key distinction: **"installed on Kali" ≠ "usable through AegisCore"** — a tool
   must also be in `TOOL_SPECS`, not forbidden, in an allowed category, and
   policy-allowed for the current scope (e.g. `local_http_fetch` is loopback-only).
 - The reflection prompt receives `<available-capabilities>` only; unknown tools
@@ -215,7 +215,7 @@ Hardened specifics observed in source:
   `GateDenied` in `validate_exec_request`.
 - `local_http_fetch` allowed only when target scope permits localhost, plus its
   own loopback-only/port-allowlist enforcement (`core/local_http_fetch.py`,
-  `HEXSTRIKE_LOCAL_HTTP_PORTS`).
+  `AEGISCORE_LOCAL_HTTP_PORTS`).
 - curl: `--config`, `@file` reads (`-d/-F/-T/--key/--cert/--cacert`) blocked;
   wget `-i`/`--post-file` blocked; sqlmap os-shell/file/eval blocked; socat
   `EXEC:/SYSTEM:/OPENSSL:` blocked; ssh `-o` ProxyCommand/LocalCommand/IdentityFile
@@ -250,7 +250,7 @@ Hardened specifics observed in source:
   PRIVILEGED, DESTRUCTIVE` — only `SAFE_READ` skips HITL.
 - Two approval points in a mission: the **plan** (all steps) and each **step**
   (`exec_gate` requests HITL per command). Plan approval gated by
-  `HITL_APPROVAL_REQUIRED`; `HEXSTRIKE_UNRESTRICTED_MODE=true` bypasses HITL and
+  `HITL_APPROVAL_REQUIRED`; `AEGISCORE_UNRESTRICTED_MODE=true` bypasses HITL and
   guardrails entirely (semantics must never change casually).
 - Sudo/SSH credential stores are per-user with TTL; sudo is additionally
   rejected locally (no-new-privs) unless remote via sshpass.
@@ -484,7 +484,7 @@ Live-model behavior is validated only by the manual benchmark runs (§24).
 - Legacy `shell_exec` + skill-script raw subprocess + blue-team raw subprocess
   weaken the "ONE boundary" claim at the edges; each is gated by its own
   (different) control.
-- `HEXSTRIKE_UNRESTRICTED_MODE` bypasses HITL, guardrails, and verifier — its
+- `AEGISCORE_UNRESTRICTED_MODE` bypasses HITL, guardrails, and verifier — its
   semantics must remain explicit and default-off.
 - The 180 s `max_duration` is a hard budget in `run_mission`; with slow
   providers, VALIDATION can still be reached but not completed (measured in
@@ -513,7 +513,7 @@ Live-model behavior is validated only by the manual benchmark runs (§24).
 7. Fixed `MissionContext` scope; the model cannot expand it.
 8. Per-user credential isolation; redacted audit.
 9. Provider failure is loud (`plan_source=fallback`, `ai_error`, provider_events).
-10. `HEXSTRIKE_UNRESTRICTED_MODE` semantics preserved.
+10. `AEGISCORE_UNRESTRICTED_MODE` semantics preserved.
 
 ## 30. Files that are RED / YELLOW / GREEN
 
@@ -548,7 +548,7 @@ Live-model behavior is validated only by the manual benchmark runs (§24).
 Condensed from `docs/P4D_ARCHITECTURE_FIT.md` (grounded in CAI arXiv 2504.06017,
 Pentest-R1 arXiv 2508.07382, and a 2026 comparative study of 39+ agents; README
 claims treated as unverified). Filter applied to every idea: **does it solve a
-measured HexStrike problem?**
+measured AegisCore problem?**
 
 - **KEEP**: nothing new needed — tracing and HITL already exceed reference
   implementations.
@@ -583,9 +583,9 @@ measured HexStrike problem?**
 
 ---
 
-## HEXSTRIKE IN 30 SENTENCES
+## AEGISCORE IN 30 SENTENCES
 
-1. HexStrike is an autonomous cybersecurity agent platform with a FastAPI
+1. AegisCore is an autonomous cybersecurity agent platform with a FastAPI
    backend, a React/TypeScript frontend, and a single Python agent engine called
    NEXUS.
 2. It executes security tools on a Kali-style host through exactly one
@@ -700,7 +700,7 @@ One exact, source-backed sequence (Target-B style mission, `backend/app`):
    broadcast over `/ws/{client_id}` to the frontend, where `AIChat` /
    `MissionStatusBar` render it.
 
-## WHAT HEXSTRIKE IS NOT
+## WHAT AEGISCORE IS NOT
 
 - It is not a fully autonomous system: every non-trivial execution requires HITL
   approval, and the benchmark harness automates that approval — the agent does

@@ -49,6 +49,7 @@ from app.nexus.execution_outcome import (
     MissionContext,
     outcome_from_denial,
     outcome_from_result,
+    _target_key,
 )
 from app.nexus.memory_compressor import MemoryCompressor
 from app.nexus.models import MissionState, MissionStep
@@ -66,6 +67,7 @@ from app.nexus.validation import (
     budget_status_render,
     candidate_render,
     capture_flags,
+    capture_retrieved_credentials,
     cheap_validation_probe,
     confirmed_vulnerability,
     estimated_next_step_cost,
@@ -129,12 +131,12 @@ def _generate_fallback_plan(goal: str, target: str) -> List[Dict[str, Any]]:
     import os as _os
 
     if not ssh_host:
-        ssh_host = _os.environ.get("HEXSTRIKE_FALLBACK_SSH_HOST")
+        ssh_host = _os.environ.get("AEGISCORE_FALLBACK_SSH_HOST") or _os.environ.get("HEXSTRIKE_FALLBACK_SSH_HOST")
     if not ssh_user:
-        ssh_user = _os.environ.get("HEXSTRIKE_FALLBACK_SSH_USER")
+        ssh_user = _os.environ.get("AEGISCORE_FALLBACK_SSH_USER") or _os.environ.get("HEXSTRIKE_FALLBACK_SSH_USER")
     if not ssh_pass:
-        ssh_pass = _os.environ.get("HEXSTRIKE_FALLBACK_SSH_PASS")
-    ssh_port = _os.environ.get("HEXSTRIKE_FALLBACK_SSH_PORT", "22")
+        ssh_pass = _os.environ.get("AEGISCORE_FALLBACK_SSH_PASS") or _os.environ.get("HEXSTRIKE_FALLBACK_SSH_PASS")
+    ssh_port = _os.environ.get("AEGISCORE_FALLBACK_SSH_PORT") or _os.environ.get("HEXSTRIKE_FALLBACK_SSH_PORT", "22")
 
     if ssh_port != "22":
         port_match = re.search(r"Port\s*(\d{4,5})", goal)
@@ -234,6 +236,78 @@ DIAGNOSTIC_KEYWORDS = [
 
 # ── Module-level helpers (P4-C / P5-C / P6-F contracts) ──────────────────────
 
+_SSHPASS_PLACEHOLDERS = ("None", "<PASSWORD>", "YOUR_PASSWORD", "PASSWORD",
+                         "password", "CHANGE_ME")
+
+# "The password you are looking for is: <cred>" — the canonical CTF readme
+# phrasing for a retrieved credential. Only 8-64 alphanumeric tokens match.
+_PASSWORD_EXTRACT_RE = re.compile(
+    r"[Pp]assword[^\n]{0,80}?(?:is|:|=)\s+([A-Za-z0-9]{8,64})")
+
+_SSHPASS_P_VALUE_RE = re.compile(r"(sshpass\s+-p\s+)(['\"]?)([^\s'\"]+)(\2)")
+
+
+def _extract_ssh_password_candidates(text: str) -> List[str]:
+    """Deterministic credential candidates from observed mission text.
+
+    Only matches the canonical \"password ... is: <token>\" phrasing so a
+    random word in tool output can never be mistaken for a credential.
+    """
+    if not text:
+        return []
+    return list(dict.fromkeys(_PASSWORD_EXTRACT_RE.findall(text)))
+
+
+def _rewrite_unobtained_sshpass_password(step: MissionStep, state: MissionState) -> None:
+    """Rewrite placeholder or unobtained passwords in sshpass commands with
+    available credentials.
+
+    Two deterministic sources, in order:
+      1. AEGISCORE_FALLBACK_SSH_PASS (legacy HEXSTRIKE_FALLBACK_SSH_PASS) —
+         substitutes placeholder tokens only.
+      2. Evidence-grounded candidates — when the step's password was NEVER
+         user-provided (goal) NOR observed in mission outputs/evidence, and
+         the observed text contains a retrieved credential, the step is
+         rewritten to that credential. This never overrides a credential the
+         user supplied or one the agent has already seen.
+    """
+    if not step or not step.command or "sshpass" not in step.command:
+        return
+    m = _SSHPASS_P_VALUE_RE.search(step.command)
+    if not m:
+        return
+    current = (m.group(3) or "").strip("'\"")
+    goal_lower = (state.goal or "").lower()
+    observed = "\n".join(
+        [s.output or "" for s in state.steps] + list(state.evidence))
+
+    import os as _os
+    ssh_pass = _os.environ.get("AEGISCORE_FALLBACK_SSH_PASS") or _os.environ.get("HEXSTRIKE_FALLBACK_SSH_PASS")
+    if (not current or current in _SSHPASS_PLACEHOLDERS) and ssh_pass:
+        step.command = _SSHPASS_P_VALUE_RE.sub(
+            lambda mm: f"{mm.group(1)}{mm.group(2)}{ssh_pass}{mm.group(4)}",
+            step.command)
+        return
+
+    candidates = _extract_ssh_password_candidates(observed)
+    if not candidates:
+        return
+    if current.lower() in goal_lower:
+        return
+    if current in observed and current.lower() != candidates[0].lower():
+        return
+    step.command = _SSHPASS_P_VALUE_RE.sub(
+        lambda mm: f"{mm.group(1)}{mm.group(2)}{candidates[0]}{mm.group(4)}",
+        step.command)
+
+
+def _redact_sshpass_passwords(text: str) -> str:
+    """Scrub raw passwords from sshpass command strings for model prompts, logs, and callbacks."""
+    from app.core.secret_redaction import redact_sshpass_commands
+    return redact_sshpass_commands(text)
+
+
+
 def _apply_mission_context(state: MissionState, target: Optional[str]) -> None:
     """Record the target's operational context (scope, network mode) on the
     state without clobbering an existing context (P6-F blackbox contract)."""
@@ -284,14 +358,221 @@ def _mission_scope_allowed(step: MissionStep, state: MissionState) -> Tuple[bool
 def _pending_validation(state: MissionState) -> Optional[MissionStep]:
     """The next deterministic validation step: an already-queued probe or
     validation step is authoritative; otherwise generate one for the top
-    pending candidate (P4-C.2)."""
+    pending candidate (P4-C.2).
+
+    P14 fallthrough: when the top candidate cannot produce a step (e.g. its
+    single validation class is exhausted on an already-fetched asset), the
+    chain advances to the next actionable candidates instead of stalling —
+    this is what previously starved API endpoints behind static-asset
+    candidates. Bounded by VALIDATION_FALLTHROUGH_CANDIDATES."""
     queued = queued_validation_step(state)
     if queued is not None:
         return queued
+    # ── Phase 7 fix (area 4): JS entry-bundle mining runs BEFORE generic
+    # candidate validation. The fetched body flows through the deterministic
+    # surface/fact extraction, so REST login routes become auth surfaces and
+    # web_authentication candidates without any LLM involvement. Bounded
+    # (max 3/mission, >30% budget required) and budget-aware.
+    try:
+        from app.nexus.validation import js_bundle_mining_step
+        mine = js_bundle_mining_step(state)
+        if mine is not None:
+            return mine
+    except Exception:
+        pass
     pending = pending_validation_candidates(state)
     if not pending:
         return None
-    return next_validation_step(state, pending[0])
+    from app.core import config as _cfg
+    for pf in pending[: max(1, int(getattr(_cfg, "VALIDATION_FALLTHROUGH_CANDIDATES", 8)))]:
+        step = next_validation_step(state, pf)
+        if step is not None:
+            return step
+    return None
+
+
+def _mission_hostport(state: MissionState) -> str:
+    """Host:port of the mission target (for the surface registry)."""
+    t = getattr(state, "target", "") or ""
+    if "://" in t:
+        from urllib.parse import urlsplit
+        return urlsplit(t).netloc
+    return t
+
+
+def _step_target_path(step: MissionStep) -> str:
+    """Path the step acted on (for surface activity tracking). Derives from
+    the first http(s) URL in the command, else the first path-like token."""
+    cmd = step.command or ""
+    m = re.search(r"https?://\S+", cmd)
+    if m:
+        from urllib.parse import urlsplit
+        try:
+            u = urlsplit(m.group(0).strip("\"'"))
+            return (u.path or "/") + (f"?{u.query}" if u.query else "")
+        except Exception:
+            pass
+    m = re.search(r"(?:^|\s)(/[a-zA-Z0-9_][a-zA-Z0-9_./\-]*)?", cmd)
+    return m.group(1) if m and m.group(1) else "/"
+
+
+def _step_target_of(state: MissionState, step: MissionStep) -> str:
+    """Full target URL/path of a step (for discovery-depth threading)."""
+    cmd = step.command or ""
+    m = re.search(r"https?://\S+", cmd)
+    if m:
+        return m.group(0).strip("\"'")
+    m = re.search(r"(?:^|\s)(/[a-zA-Z0-9_][a-zA-Z0-9_./\-]*)?", cmd)
+    if m and m.group(1):
+        return m.group(1)
+    return state.target or ""
+
+
+# P15: semantic classes whose tools legitimately need long scan windows
+# (killing them produced neither evidence nor a verdict).
+_SCANNER_STRATEGIES = ("directory_enumeration", "vuln_scanning",
+                       "service_discovery")
+
+
+# ── P17: session token vault ─────────────────────────────────────────────────
+
+_VAULT_TOKEN_RE = re.compile(
+    r"(?:\"access_token\"|\"token\")\s*:\s*\"([A-Za-z0-9_\-\.]{16,2000})\"")
+_VAULT_COOKIE_RE = re.compile(
+    r"set-cookie:\s*([A-Za-z0-9_\-]+=[^;\r\n]{8,200})", re.I)
+
+
+def _vault_host_of(url_or_target: str) -> str:
+    from urllib.parse import urlsplit
+    t = url_or_target or ""
+    if "://" in t:
+        return urlsplit(t).netloc.lower()
+    return t.split("/")[0].lower() if t else ""
+
+
+def vault_capture(state: MissionState, url: str, output: str,
+                  status_code: int) -> bool:
+    """Capture session material from a successful auth-style response into
+    the same-host vault. Deterministic patterns only; values live in an
+    exclude=True field and are never serialized. Returns True on capture."""
+    if not output or int(status_code or 0) // 100 != 2:
+        return False
+    host = _vault_host_of(url)
+    if not host:
+        return False
+    m = _VAULT_TOKEN_RE.search(output)
+    if m:
+        vault = getattr(state, "token_vault", None)
+        if vault is None:
+            vault = {}
+            state.token_vault = vault
+        vault.setdefault(host, {})["Authorization"] = f"Bearer {m.group(1)}"
+        return True
+    c = _VAULT_COOKIE_RE.search(output)
+    if c:
+        vault = getattr(state, "token_vault", None)
+        if vault is None:
+            vault = {}
+            state.token_vault = vault
+        vault.setdefault(host, {})["Cookie"] = c.group(1)
+        return True
+    return False
+
+
+def vault_headers_for(state: MissionState, argv: List[str],
+                      target: str) -> Optional[Dict[str, str]]:
+    """Same-host vaulted headers for a local_http_fetch request (None when
+    the vault is empty, the tool differs, or the host differs)."""
+    if not argv or argv[0] != "local_http_fetch":
+        return None
+    vault = getattr(state, "token_vault", None) or {}
+    if not vault:
+        return None
+    url = next((a for a in argv[1:] if a.startswith("http")), "") or target
+    host = _vault_host_of(url)
+    return vault.get(host)
+
+
+def _tool_path_key(argv: List[str]) -> str:
+    try:
+        path = _step_target_path(MissionStep(id=0, description="",
+                                             command=" ".join(argv)))
+    except Exception:
+        path = ""
+    return f"{argv[0] if argv else '?'}|{(path or '/').split('?')[0]}"
+
+
+def _adaptive_suppressed(state: MissionState, argv: List[str]) -> bool:
+    """P16: True when the same tool+path already produced
+    ADAPTIVE_SUPPRESS_THRESHOLD consecutive valueless results."""
+    from app.core import config as _c
+    key = _tool_path_key(argv)
+    entry = (getattr(state, "tool_path_results", None) or {}).get(key)
+    if not entry:
+        return False
+    return int(entry.get("streak", 0)) >= int(_c.ADAPTIVE_SUPPRESS_THRESHOLD)
+
+
+def _record_tool_path_result(state: MissionState, argv: List[str],
+                             valuable: bool) -> None:
+    """Update the bounded per-(tool,path) streak after execution. A valuable
+    result (net-new evidence) resets the streak; cap keeps the map small."""
+    from app.core import config as _c
+    m = getattr(state, "tool_path_results", None)
+    if m is None:
+        m = {}
+        state.tool_path_results = m
+    if len(m) >= 400:
+        # evict the coldest half (deterministic)
+        for k in sorted(m, key=lambda k: float(m[k].get("last_ts", 0)))[:200]:
+            m.pop(k, None)
+    key = _tool_path_key(argv)
+    e = m.setdefault(key, {"streak": 0, "last_ts": 0.0})
+    if valuable:
+        e["streak"] = 0
+    else:
+        e["streak"] = int(e.get("streak", 0)) + 1
+    e["last_ts"] = time.time()
+
+
+# P15: tools whose installed CLI requires a MODE SUBCOMMAND but whose
+# documented legacy shape omits it. The gate spec accepts both shapes; the
+# rewrite keeps older (still-proposed) invocations executable.
+_MODE_SUBCOMMAND_DEFAULTS: Dict[str, str] = {"gobuster": "dir"}
+
+
+def _normalize_mode_subcommand_argv(argv: List[str]) -> List[str]:
+    """Deterministic argv normalization: `gobuster -u X -w Y` becomes
+    `gobuster dir -u X -w Y`. Only fires when the second token is NOT
+    already a mode word — never alters anything else."""
+    if not argv or len(argv) < 2:
+        return argv
+    mode = _MODE_SUBCOMMAND_DEFAULTS.get(argv[0])
+    if not mode:
+        return argv
+    if argv[1].startswith("-"):
+        return [argv[0], mode] + list(argv[1:])
+    return argv
+
+
+def _step_budget_seconds(state: MissionState, tool: Optional[str]) -> int:
+    """Per-class step budget: wordlist scanners get the scanner budget,
+    everything else the default; both clamped to NEXUS_STEP_TIMEOUT and to
+    half the mission's remaining time (so a single step can never consume
+    the whole budget). Pure arithmetic over config + mission telemetry."""
+    from app.core import config as _c
+    budget = float(_c.TOOL_TIMEOUT_DEFAULT)
+    try:
+        from app.nexus.validation_control import strategy_for
+        if strategy_for(tool or "") in _SCANNER_STRATEGIES:
+            budget = float(_c.TOOL_TIMEOUT_SCANNERS)
+    except Exception:
+        pass
+    budget = min(budget, float(_c.NEXUS_STEP_TIMEOUT))
+    remaining = remaining_mission_time(state)
+    if remaining > 0:
+        budget = min(budget, max(60.0, remaining * 0.5))
+    return max(30, int(budget))
 
 
 def plateau_stop_triggered(state: MissionState,
@@ -299,6 +580,97 @@ def plateau_stop_triggered(state: MissionState,
     """Stop when the mission is stuck producing no new evidence."""
     return int(getattr(state, "plateau_streak", 0)) >= 3 and int(
         getattr(state, "iteration", 0)) >= min_iterations
+
+
+async def _evaluate_objective(planner: "Planner", state: MissionState) -> None:
+    """Phase 4: deterministic objective evaluation after every executed step.
+    Pure state update + bounded redacted WS telemetry; never execution."""
+    try:
+        from app.nexus.ctf_objective import evaluate_objective
+        for ev in evaluate_objective(state):
+            await planner._emit("objective", ev)
+    except Exception:
+        pass
+
+
+def _candidate_key_of_step(state: MissionState, step: MissionStep) -> Optional[str]:
+    """The candidate key ("category|target") a deterministic validation step
+    validates, parsed from its description ("validation: <cat> on <target>").
+    Returns None for probe steps and unknown descriptions (no control)."""
+    desc = (step.description or "")
+    if not desc.startswith("validation:"):
+        return None
+    body = desc[len("validation:"):].strip()
+    if " on " not in body:
+        return None
+    category, _, target = body.partition(" on ")
+    category = category.strip()
+    target = (target or "").strip()
+    from app.nexus.validation_control import candidate_key
+    return candidate_key(category, target)
+
+
+def _apply_chain_control(planner: "Planner", state: MissionState,
+                         pf_key: str, step: MissionStep,
+                         n_before: int, elapsed: float) -> Optional[Dict]:
+    """P8: classify one deterministic validation attempt, apply the result to
+    the candidate tracker, record telemetry (state + WS), and return the
+    redactable event payload (None when the step did not map to a candidate)."""
+    from app.nexus.validation_control import apply_validation_control
+    pf = next((c for c in state.potential_findings
+               if f"{c.category}|{c.target}" == pf_key), None)
+    if pf is None:
+        return None
+    outcome = getattr(step, "outcome", None) or {}
+    success = bool(outcome.get("success"))
+    output = getattr(step, "output", None) or ""
+    event = apply_validation_control(
+        state, pf, getattr(step, "tool", None) or "",
+        success, len(state.evidence_items) - n_before, output,
+        elapsed=elapsed, outcome=outcome)
+    # P15: mission-wide strategy health (cross-candidate doom detection)
+    try:
+        from app.nexus.validation_control import record_strategy_outcome
+        record_strategy_outcome(state, str(event.get("strategy") or ""),
+                                str(event.get("result_class") or ""),
+                                int(event.get("new_evidence") or 0))
+    except Exception as e:
+        logger.warning(f"strategy health update failed: {e}")
+    # P9 telemetry: candidate score + surface state + selection reason, so
+    # the trace shows WHY this candidate was chosen over the alternatives
+    # (e.g. "untested high-value surface ... outranks stale candidate").
+    from app.nexus.surface_tracker import (
+        candidate_surface_bonus,
+        selection_reason,
+        surface_status_for_target,
+        untested_high_value_surfaces,
+    )
+    event["candidate_score"] = round(
+        float(event.get("confidence_before", 0.0))
+        + candidate_surface_bonus(state, pf.target), 3)
+    _ss = surface_status_for_target(state, pf.target)
+    event["surface_priority"] = _ss["surface_priority"]
+    event["surface_status"] = ("tested" if _ss["surface_tested"]
+                               else "untested")
+    event["surface_value_class"] = _ss["surface_value_class"]
+    event["surface_failed_tests"] = _ss["surface_failed_tests"]
+    event["selection_reason"] = selection_reason(
+        state, pf.target, float(event.get("confidence_before", 0.0)))
+    if untested_high_value_surfaces(state):
+        event["untested_high_value_surfaces"] = len(
+            untested_high_value_surfaces(state))
+    # ── P16 telemetry linkage: evidence_id → objective_id → chain_id ──
+    # Enough context to reconstruct WHY this validation ran and WHAT it fed.
+    event["objective_id"] = pf.id
+    event["evidence_ids"] = list((pf.evidence_refs or [])[:6])
+    event["chain_id"] = ""
+    for _c in getattr(state, "attack_chains", None) or []:
+        if any(nid == f"candidate:{pf.category}|{pf.target}"
+               for nid in _c.node_ids):
+            event["chain_id"] = _c.chain_id
+            break
+    state.validation_events.append(dict(event))
+    return event
 
 
 def finalize_mission_status(state: MissionState) -> None:
@@ -336,7 +708,9 @@ class Planner:
     # ── callback plumbing (supports sync and async callbacks) ────────────────
     async def _emit(self, event: str, payload: dict):
         try:
-            res = self.callback(event, payload)
+            from app.core.secret_redaction import deep_redact
+            sanitized_payload = deep_redact(payload)
+            res = self.callback(event, sanitized_payload)
             if inspect.isawaitable(res):
                 await res
         except Exception:
@@ -347,6 +721,52 @@ class Planner:
         if message:
             payload["message"] = message
         await self._emit("status", payload)
+
+    @staticmethod
+    def _redact_mission_text(text: str, state: MissionState) -> str:
+        """Redact retrieved CTF credential/answer values from a string before
+        it crosses a serialization boundary (WS event, report, audit). The
+        in-memory state keeps the raw values for the objective gate and the
+        credential handoff."""
+        from app.core.secret_redaction import (
+            redact_retrieved_credentials,
+            redact_known_values,
+        )
+        values = [r.get("value") for r in
+                  getattr(state, "credential_results", None) or []]
+        text = redact_retrieved_credentials(text)
+        return redact_known_values(text, values)
+
+    @staticmethod
+    def _redact_outcome_payload(outcome: Optional[dict],
+                                state: MissionState) -> Optional[dict]:
+        """Redact retrieved credential material embedded in an execution
+        outcome payload (executor stdout/stderr may carry the retrieval
+        phrase or the bare token) before it is broadcast."""
+        if not outcome:
+            return outcome
+        from app.core.secret_redaction import (
+            redact_mission_payload,
+            redact_known_values,
+            redact_retrieved_credentials,
+        )
+        known = [r.get("value") for r in
+                 getattr(state, "credential_results", None) or []]
+        known += list(getattr(state, "flags_captured", None) or [])
+
+        def _scrub(o):
+            if isinstance(o, str):
+                return redact_known_values(
+                    redact_retrieved_credentials(o), known)
+            if isinstance(o, dict):
+                return {k: _scrub(v) for k, v in o.items()}
+            if isinstance(o, list):
+                return [_scrub(v) for v in o]
+            if isinstance(o, tuple):
+                return tuple(_scrub(v) for v in o)
+            return o
+
+        return redact_mission_payload(_scrub(outcome))
 
     # ── plan generation ───────────────────────────────────────────────────────
     async def create_initial_plan(self, goal: str, target: str) -> MissionState:
@@ -374,19 +794,6 @@ class Planner:
                         f"{', '.join(recommendations['tools'])}\n"
                         f"Strategy: {recommendations['strategy']}")
 
-            skill_summaries = ""
-            try:
-                from app.nexus.skills_loader import skills_loader
-                skill_summaries = skills_loader.get_skill_summaries(goal)
-            except Exception:
-                pass
-            script_suggestions = ""
-            try:
-                from app.nexus.skill_dispatcher import get_script_suggestions
-                script_suggestions = get_script_suggestions(goal, target)
-            except Exception:
-                pass
-
             goal_lower = goal.lower()
             _scan_mode_section = ""
             if any(kw in goal_lower for kw in
@@ -402,6 +809,9 @@ class Planner:
                     scan_playbook = skills_loader.extract_playbook_section(
                         f"scan-mode-{_scan_mode}", "## Methodology")
                     if scan_playbook:
+                        # Methodology-only guidance; strip concrete scanner
+                        # command chains that would cause scanner fixation.
+                        scan_playbook = skills_loader.strip_command_lines(scan_playbook)
                         _scan_mode_section = (f"\n\n--- SCAN MODE: {_scan_mode.upper()} ---\n"
                                               f"Follow this methodology:\n{scan_playbook}\n")
                 except Exception:
@@ -415,6 +825,8 @@ class Planner:
                 pass
 
             ai_analysis = get_ai_analysis()
+            from app.core.secret_redaction import redact_sshpass_commands
+            ai_analysis = redact_sshpass_commands(ai_analysis)
             analysis_section = (f"\n\nPRELIMINARY AI ANALYSIS (use this to understand "
                                 f"the vulnerability):\n{ai_analysis[:2000]}\n"
                                 if ai_analysis else "")
@@ -426,12 +838,28 @@ class Planner:
                 "  - Use `tcp_interact <host> <port> '<steps_json>' [timeout]`\n"
                 "  - Each step: send data, then wait for 'expect' string before proceeding.\n"
                 "  - Wrap JSON in single quotes so it stays as one argument.\n"
-                "  - For simple send-receive, use python3 -c one-liners.\n"
+                "  - For simple send-receive, use `ncat`, `socat`, or `nc`.\n"
             )
 
-            prompt = (f"Goal: {goal}\nTarget: {target}{rec_text}\n\n"
-                      f"{skill_summaries}\n{script_suggestions}{analysis_section}"
-                      f"{_past_techniques}{_tcp_guidance}{_scan_mode_section}\n\n"
+            _tool_discipline = (
+                "\n\nTOOL DISCIPLINE:\n"
+                "- Propose only tools from the approved capability inventory.\n"
+                "- Never propose interpreters, helper routines, or file paths "
+                "you have not confirmed to exist.\n"
+                "- If a command is denied by policy or fails with an environment "
+                "error (connection refused, timeout, unreachable), do NOT retry "
+                "it with the same arguments and do NOT cycle through every "
+                "similar tool in inventory. Probe reachability once with a "
+                "minimal tool, then STOP that line of attack and pivot.\n"
+            )
+
+            prompt = (f"Goal: {redact_sshpass_commands(goal)}\n"
+                      f"Target: {redact_sshpass_commands(target)}"
+                      f"{redact_sshpass_commands(rec_text)}\n\n"
+                      f"{_tool_discipline}"
+                      f"{analysis_section}"
+                      f"{redact_sshpass_commands(_past_techniques)}"
+                      f"{_tcp_guidance}{_scan_mode_section}\n\n"
                       "Generate a plan with the tools available. Use the AI analysis "
                       "above to understand the vulnerability before generating steps.")
 
@@ -495,10 +923,13 @@ class Planner:
                                  failure_type=FailureType.UNKNOWN_FAILURE)
         if not self.failed_memory.repeat_of_any(probe):
             return None
+        step_target_key = _target_key(list(argv or []))
         for key, entry in reversed(list(self.failed_memory._entries.items())):
             if entry.get("retryable"):
                 continue
-            if key[0] == tool and (key[2] == target or key[2] == "" or target == ""):
+            if key[0] == tool and (key[2] == step_target_key
+                                   or (not key[2] and not step_target_key)
+                                   or not step_target_key):
                 ftype = entry.get("failure_type", "UNKNOWN_FAILURE")
                 return ExecutionOutcome(
                     tool=tool, argv=list(argv or []),
@@ -563,6 +994,7 @@ class Planner:
                 "command": step.command})
             return
 
+        argv = _normalize_mode_subcommand_argv(argv)
         tool = argv[0]
         if tool != step.tool:
             step.tool = tool
@@ -597,6 +1029,23 @@ class Planner:
                        f"vs per-tool cap {TOOL_MAX_EXECUTION_SECONDS:.0f}s")
             return
 
+        # ── 3b) P5 browser budget guard (pure arithmetic on mission telemetry) ──
+        if tool == "browser_observe":
+            from app.nexus.browser_intelligence import browser_budget_exhausted
+            if browser_budget_exhausted(state):
+                outcome = ExecutionOutcome(
+                    tool=tool, argv=list(argv), target=state.target or "",
+                    success=False, decision="denied",
+                    failure_type=FailureType.POLICY_DENIED,
+                    policy_rule="BROWSER_BUDGET", retryable=False,
+                    alternatives=ALTERNATIVES.get(FailureType.POLICY_DENIED.value, []))
+                self.failed_memory.remember(outcome)
+                await self._fail_step(
+                    step, state, outcome,
+                    prefix="[BROWSER BUDGET] per-mission browser observation "
+                           "budget exhausted")
+                return
+
         # ── 4) P3-B strategy-memory preflight (hard block before the gate) ──
         blocked = self._memory_blocked(tool, argv, state.target or "")
         if blocked is not None:
@@ -606,11 +1055,31 @@ class Planner:
                 prefix="[STRATEGY BLOCKED] repeat of a previously failed strategy")
             return
 
+        # ── 4b) P16 adaptive suppression preflight ──
+        # The same tool against the same path that keeps producing NO value
+        # (NO_SIGNAL / DENIED / ERROR) is refused deterministically — this is
+        # what previously allowed e.g. an identical failing GET to be
+        # proposed three times in a row.
+        if _adaptive_suppressed(state, argv):
+            outcome = ExecutionOutcome(
+                tool=tool, argv=list(argv), target=state.target or "",
+                success=False, decision="denied",
+                failure_type=FailureType.POLICY_DENIED,
+                policy_rule="ADAPTIVE_SUPPRESSED", retryable=False,
+                alternatives=["this surface returned no new information from "
+                              "this tool recently — pick a different surface "
+                              "or a different tool class"])
+            await self._fail_step(step, state, outcome,
+                                  prefix="[ADAPTIVE] repeated no-information "
+                                         "action on this path")
+            return
+
         exec_request = ExecRequest(
             argv=argv, source="planner", user="planner",
             target=state.target or "",
             reason=step.description or f"mission step {step.id}",
-            timeout=120,
+            timeout=_step_budget_seconds(state, tool),
+            vault_headers=vault_headers_for(state, argv, state.target or ""),
         )
 
         # ── 5) typed-argv validation (CommandProposal path) ──
@@ -631,7 +1100,51 @@ class Planner:
         result: Dict[str, Any] = {}
         outcome: Optional[ExecutionOutcome] = None
         try:
-            result = await exec_gate(exec_request, callback=self.callback)
+            async def _tool_stream_cb(event: str, payload: dict) -> None:
+                # live output chunks cross a WS boundary BEFORE the capture
+                # pass runs for this step — apply the same guards here
+                if event == "tool_output":
+                    chunk = (payload or {}).get("output", "")
+                    from app.nexus.validation import retrieval_step_kind
+                    if retrieval_step_kind(state, str(chunk).strip(),
+                                           step.description or ""):
+                        payload = {"output": "***REDACTED***"}
+                    else:
+                        payload = {"output": self._redact_mission_text(
+                            str(chunk), state)}
+                await self._emit(event, payload)
+            # ── Phase 2: surface lifecycle (DISCOVERED -> IN_PROGRESS) ──
+            # Deterministic, telemetry-only: marks the surface being tested
+            # as IN_PROGRESS before execution (no-op for unknown surfaces;
+            # never weakens the gate — the step still runs exec_gate below).
+            try:
+                from app.nexus.surface_tracker import mark_surface_in_progress
+                mark_surface_in_progress(state, _step_target_path(step), tool,
+                                         host=_mission_hostport(state))
+            except Exception:
+                pass
+            # P17: liveness heartbeat — long silent tools (full-port nmap,
+            # java scanners) previously produced WS gaps long enough for any
+            # supervisor keepalive to kill the session. A status frame every
+            # 60 s keeps the channel provably alive during execution.
+            async def _step_heartbeat():
+                import asyncio as _aio
+                _t0 = time.monotonic()
+                while True:
+                    await _aio.sleep(60)
+                    try:
+                        await self._emit("status", {
+                            "status": "executing",
+                            "message": f"step {step.id} ({tool}) still running "
+                                       f"{int(time.monotonic() - _t0)}s"})
+                    except Exception:
+                        pass
+
+            _hb = asyncio.create_task(_step_heartbeat())
+            try:
+                result = await exec_gate(exec_request, callback=_tool_stream_cb)
+            finally:
+                _hb.cancel()
             result = result or {}
             outcome = outcome_from_result(result, argv=argv,
                                           target=state.target or "",
@@ -669,23 +1182,55 @@ class Planner:
 
         # probe/validation dedup bookkeeping
         if outcome.success and tool == "local_http_fetch":
+            from app.nexus.validation_control import canonical_target as _canon_u
             url = argv[-1] if argv else ""
             if "POST" in argv and ("-m" in argv or "--method" in argv):
-                entry = f"POST:{url}"
+                entry = f"POST:{_canon_u(url)}"
             else:
-                entry = url
+                entry = _canon_u(url)
             if entry not in state.probed_urls:
                 state.probed_urls.append(entry)
+            # Phase 7 fix: a completed fetch of a .js entry bundle counts as
+            # mined (bounded per mission) regardless of outcome — no refetch.
+            if url.lower().endswith(".js") and url not in getattr(
+                    state, "js_bundles_mined", []):
+                state.js_bundles_mined.append(url)
 
         exec_time = float(result.get("execution_time") or result.get("duration") or 0.0)
+        # P17: vault capture from successful auth-style responses (same-host
+        # session material; excluded from all serialization).
+        try:
+            if tool == "local_http_fetch" and outcome.success:
+                _cap_url = next((a for a in argv[1:] if a.startswith("http")),
+                                state.target or "")
+                _cap_status = int(result.get("http_status")
+                                  or result.get("status_code") or 0)
+                if vault_capture(state, _cap_url, output, _cap_status):
+                    await self._emit_status(
+                        "objective", "Session token captured into vault "
+                        "(same-host authenticated requests enabled)")
+        except Exception as e:
+            logger.warning(f"vault capture failed: {e}")
         state.tool_attempts[tool] = state.tool_attempts.get(tool, 0) + 1
         state.tool_durations[tool] = state.tool_durations.get(tool, 0.0) + exec_time
         state.phase_times[state.objective_phase] = (
             state.phase_times.get(state.objective_phase, 0.0) + exec_time)
 
+        # capture retrieved credentials BEFORE any event may serialize the
+        # output, so every boundary (step_end, findings, outcome) redacts the
+        # just-retrieved value
+        retrieved = capture_retrieved_credentials(
+            state, output, step.id, tool,
+            step_description=step.description or "")
+        if retrieved:
+            await self._emit_status(
+                "objective", f"Retrieved {retrieved} credential/answer value(s)")
+
         await self._emit("step_end", {
-            "step_id": step.id, "status": step.status, "output": step.output,
-            "command": step.command, "outcome": step.outcome})
+            "step_id": step.id, "status": step.status,
+            "output": self._redact_mission_text(step.output, state),
+            "command": step.command,
+            "outcome": self._redact_outcome_payload(step.outcome, state)})
 
         # ── 7) observe + evidence + findings ──
         state.status = "observing"
@@ -697,17 +1242,124 @@ class Planner:
                                           outcome) or [])
             step.findings = findings
             state.evidence.extend(findings)
-            await self._emit("findings", {"step_id": step.id, "findings": findings})
+            await self._emit("findings", {
+                "step_id": step.id,
+                "findings": [self._redact_mission_text(f, state)
+                             for f in findings]})
 
         observations = list(findings)
         observations.extend(extract_endpoint_facts(output, tool))
+        # P15: the deterministic injected-credential login POST is the one
+        # probe whose differential response can constitute structural proof
+        # (200 + credential material where anonymous access was refused).
+        # P18 (C2): recognize ANY injected-credential POST to an auth path —
+        # the previous predicate matched only the legacy "1'='1" payload, so
+        # correct bypass probes (e.g. "' OR true--") were never verified.
+        try:
+            from app.nexus.validation import _auth_path as _is_auth_path
+            _probe_url = next((a for a in argv if a.startswith("http")), "")
+            _auth_probe = bool(
+                tool == "local_http_fetch" and argv
+                and ("-m" in argv or "--method" in argv) and "--data" in argv
+                and _is_auth_path(_probe_url))
+        except Exception:
+            _auth_probe = bool(
+                tool == "local_http_fetch" and argv
+                and ("-m" in argv or "--method" in argv) and "--data" in argv
+                and any("1'='1" in a for a in argv))
         for rec in validation_result_facts(output, tool,
-                                           evidence_ref=str(step.id)):
+                                           evidence_ref=str(step.id),
+                                           auth_bypass_probe=_auth_probe):
             state.validation_results.append(rec)
             observations.append(rec.get("fact", ""))
+        # P15: sensitive-artifact milestone (progress only — never proof)
+        try:
+            from app.nexus.validation import artifact_retrieval_record
+            _art = artifact_retrieval_record(
+                argv[-1] if argv else "",
+                int((result or {}).get("http_status")
+                    or (result or {}).get("status_code") or 0),
+                output)
+            if _art is not None:
+                state.validation_results.append(_art)
+                observations.append(_art["fact"])
+        except Exception as e:
+            logger.warning(f"artifact record failed: {e}")
         new_items, new_facts = self.evidence_store.add(
             str(step.id), tool, state.target or "", observations)
         sync_state_evidence(state, self.evidence_store)
+
+        # ── P9: surface registry + structured application facts ──
+        # Deterministic extraction (no LLM): every link/form/robots path/
+        # header hint/scanner result in the tool output registers surfaces,
+        # and the structured application facts feed the P6-B/P6-LFI candidate
+        # branches (previously never populated — dead code). Surface state is
+        # emitted as telemetry on change only (bounded).
+        from app.nexus.application_facts import extract_application_facts
+        from app.nexus.surface_tracker import (
+            extract_surface_hints,
+            mark_surface_activity,
+            register_surfaces,
+            render_surface_inventory,
+            surface_key,
+        )
+        _af = extract_application_facts(output, tool)
+        if _af.to_dict():
+            # P9: key by the EVIDENCE ITEM id (e.g. "e1"), which is what the
+            # candidate-generation consumers look up — keying by the step id
+            # made the P6-B/P6-LFI structural branches unreachable.
+            for _ni in new_items:
+                state.application_facts[_ni.id] = _af.to_dict()
+        # ── Phase 7 fix: SOFT_200_DETECTED behavioral signal ──
+        # Wordlist-scanner output dominated by one identical
+        # (status, size) fingerprint is recorded once on the state; the
+        # validation chain then suspends directory enumeration for this host
+        # and the reflection prompt steers the LLM to structure-aware
+        # discovery (JS bundles, API routes, auth surfaces).
+        try:
+            from app.nexus.surface_tracker import record_soft200_signal
+            if record_soft200_signal(state, output, tool,
+                                     host=_mission_hostport(state)):
+                await self._emit_status(
+                    "objective",
+                    "SOFT_200_DETECTED: wordlist scanners suspended for this "
+                    "target (uniform responses); switching to structure-aware "
+                    "discovery")
+        except Exception as e:
+            logger.warning(f"soft-200 signal recording failed: {e}")
+        # ── Phase 1: incremental evidence-derived target profile ──
+        # Deterministic, provenance-bound, mission-isolated (no I/O, no LLM,
+        # no execution path). Merges only the newly added evidence items and
+        # their structured application facts into the cached profile.
+        from app.nexus.target_profile import update_target_profile
+        update_target_profile(state, new_items)
+        _before = set(state.surfaces.keys())
+        _new_surfaces = register_surfaces(
+            state, extract_surface_hints(output, tool), tool,
+            evidence_ref=str(step.id), host=_mission_hostport(state),
+            parent_path=_step_target_of(state, step))
+        _rc = ("DENIED" if not outcome.success and (
+                   getattr(outcome, "decision", "") in ("denied", "blocked")
+                   or getattr(outcome, "policy_rule", "UNKNOWN") != "UNKNOWN"
+                   or not getattr(outcome, "retryable", True))
+               else "ERROR" if not outcome.success
+               else "INFORMATIVE" if new_facts > 0 else "NO_SIGNAL")
+        # P16: feed the adaptive per-(tool,path) suppression streak — a
+        # valuable (net-new-evidence) result resets it.
+        try:
+            _record_tool_path_result(state, argv, valuable=(_rc == "INFORMATIVE"))
+        except Exception as e:
+            logger.warning(f"adaptive streak update failed: {e}")
+        mark_surface_activity(state, _step_target_path(step), tool, _rc,
+                              host=_mission_hostport(state))
+        if _new_surfaces or set(state.surfaces.keys()) != _before:
+            await self._emit("surface_updated", {
+                "step_id": step.id,
+                "new_surfaces": _new_surfaces,
+                "surface_count": len(state.surfaces),
+                "inventory": self._redact_mission_text(
+                    render_surface_inventory(state), state),
+            })
 
         captured = capture_flags(state, output)
         if captured:
@@ -717,6 +1369,14 @@ class Planner:
             state.plateau_streak += 1
         else:
             state.plateau_streak = 0
+
+        # ── 8) P5 browser observation ingestion (budget + telemetry) ──
+        if tool == "browser_observe":
+            try:
+                from app.nexus.browser_intelligence import ingest_browser_step
+                ingest_browser_step(state, step)
+            except Exception:
+                pass
 
         update_potential_findings(state)
         update_objective_phase(state)
@@ -769,6 +1429,10 @@ class Planner:
         last_step = state.steps[state.current_step]
         evidence_list = state.evidence[-10:] if len(state.evidence) > 10 else state.evidence
         evidence_text = "\n".join(evidence_list) if evidence_list else "None"
+        # Credential values are not needed in reflection: redact them from the
+        # prompt so the model only ever saw them in the raw step output that
+        # retrieved them (necessary context), never in synthesized prompts.
+        evidence_text = self._redact_mission_text(evidence_text, state)
         if len(evidence_text) > 4000:
             try:
                 evidence_text = self.memory_compressor.compress_text(
@@ -784,25 +1448,131 @@ class Planner:
         failed_history = ""
         if state.failed_commands:
             failed_history = ("\nFAILED COMMAND HISTORY:\n"
-                              + "\n".join(state.failed_commands[-5:]))
-
-        try:
-            from app.nexus.skill_dispatcher import get_script_suggestions
-            reflection_scripts = get_script_suggestions(state.goal)
-        except Exception:
-            reflection_scripts = ""
+                              + _redact_sshpass_passwords("\n".join(state.failed_commands[-5:])))
 
         prompt = REFLECTION_PROMPT.format(
             goal=state.goal,
-            evidence=evidence_text + failed_history + reflection_scripts,
+            evidence=_redact_sshpass_passwords(evidence_text) + failed_history,
             step_id=last_step.id,
-            output=output_snippet,
+            output=_redact_sshpass_passwords(output_snippet),
         )
 
         prompt += f"\n\nCURRENT OBJECTIVE PHASE: {state.objective_phase}"
 
         pending_candidates = pending_validation_candidates(state)
         prompt += "\n\nPOTENTIAL FINDINGS:\n" + candidate_render(state)
+
+        # ── P9: surface inventory (generic, deterministic) ──
+        from app.nexus.surface_tracker import (
+            render_surface_inventory,
+            untested_high_value_surfaces,
+        )
+        _surf_block = render_surface_inventory(state)
+        if _surf_block:
+            prompt += "\n\n" + _surf_block
+            _un = untested_high_value_surfaces(state)
+            if _un:
+                prompt += (
+                    "\nSURFACE-FIRST RULE: while an untested high-value surface "
+                    f"exists (top: {_un[0].get('path', '')}), prefer probing it "
+                    "with a cheap local_http_fetch over re-validating a "
+                    "low-confidence candidate that already has a tested surface.")
+
+        # ── Phase 1: evidence-derived target profile (deterministic) ──
+        from app.nexus.target_profile import profile_render
+        _profile_block = profile_render(state)
+        if _profile_block:
+            prompt += "\n\n" + _profile_block
+
+        # ── Phase 3: deterministic strategy directive (authoritative) ──
+        from app.nexus.strategy_engine import (
+            record_strategy_events,
+            strategy_directive_render,
+        )
+        _directive = strategy_directive_render(state)
+        if _directive:
+            prompt += "\n\n" + _directive
+        # ── Phase 7 fix: SOFT_200_DETECTED behavioral directive ──
+        try:
+            from app.nexus.surface_tracker import render_soft200_directive
+            _s2 = render_soft200_directive(state)
+            if _s2:
+                prompt += "\n\n" + _s2
+        except Exception:
+            pass
+        try:
+            await self._emit("strategy",
+                             {"strategies": record_strategy_events(state)})
+        except Exception:
+            pass
+
+        # ── Phase 6/7: deterministic chain + investigation directives ──
+        # The chain ranking explains WHY the top investigations matter to
+        # the broader path; CHAIN NEXT ACTIONS makes the graph operational
+        # (what each top chain wants next). Neither proposes tools.
+        try:
+            from app.nexus.attack_chain import (
+                chain_directive_render,
+                chain_next_action_render,
+                update_attack_chains,
+            )
+            update_attack_chains(state)
+            _chain_block = chain_directive_render(state)
+            if _chain_block:
+                prompt += "\n\n" + _chain_block
+            _nab = chain_next_action_render(state)
+            if _nab:
+                prompt += "\n\n" + _nab
+            _evs = [ev for ev in getattr(state, "attack_chain_events", None) or []
+                    if ev.get("_emitted") is not True]
+            for _ev in _evs:
+                _ev["_emitted"] = True
+                try:
+                    await self._emit("attack_chain",
+                                     {k: v for k, v in _ev.items()
+                                      if k != "_emitted"})
+                except Exception as e:
+                    logger.warning(f"Failed to emit attack_chain event: {e}")
+        except Exception as e:
+            logger.warning(f"Failed to update attack chains in reflect: {e}")
+
+        # ── Phase 7: state-aware investigation frontier ──
+        try:
+            from app.nexus.investigation import (
+                frontier_render,
+                investigation_summary,
+                record_event,
+                update_investigation_state,
+            )
+            update_investigation_state(state)
+            _fr = frontier_render(state)
+            if _fr:
+                prompt += "\n\n" + _fr
+            record_event(state, "investigation_cycle_completed",
+                         reason="reflection cycle finished",
+                         summary=investigation_summary(state))
+            try:
+                await self._emit(
+                    "investigation",
+                    {"summary": investigation_summary(state)})
+            except Exception as e:
+                logger.warning(f"Failed to emit investigation event: {e}")
+        except Exception as e:
+            logger.warning(f"Investigation state update failed: {e}")
+
+        # ── Phase 4: deterministic objective status (authoritative) ──
+        try:
+            from app.nexus.ctf_objective import (
+                evaluate_objective,
+                objective_block_render,
+            )
+            _obj_block = objective_block_render(state)
+            if _obj_block:
+                prompt += "\n\n" + _obj_block
+            for _ev in evaluate_objective(state):
+                await self._emit("objective", _ev)
+        except Exception:
+            pass
 
         prompt += "\n\nBUDGET STATUS:\n" + budget_status_render(state)
 
@@ -868,20 +1638,35 @@ class Planner:
         model_decision = route_task("evaluate mission complete and plan update")
         model_name = get_model_name(model_decision.model)
 
-        raw: Dict[str, Any] = {}
-        try:
-            res = await generate_ai_response(model_name, prompt, format_type="json")
-            if res:
-                raw = json.loads(extract_json(res))
-        except Exception:
-            raw = {}
-
+        # ── P17: single-call reflection ──
+        # Previously EVERY reflection made two provider calls (raw JSON +
+        # instructor-validated). Under a slow reasoning model that doubled
+        # the dominant wall-time cost. Now: validated call first; the raw
+        # call runs only as fallback, and its output is wrapped into the
+        # same attribute shape the downstream code expects.
         reflection = None
+        raw: Dict[str, Any] = {}
         try:
             reflection = await generate_validated(model_name, prompt,
                                                   ReflectionResult, max_retries=1)
         except Exception:
             reflection = None
+        if reflection is None:
+            try:
+                res = await generate_ai_response(model_name, prompt, format_type="json")
+                if res:
+                    raw = json.loads(extract_json(res))
+            except Exception:
+                raw = {}
+            if raw:
+                from types import SimpleNamespace as _NS
+                reflection = _NS(
+                    mission_complete=bool(raw.get("mission_complete", False)),
+                    new_steps=list(raw.get("new_steps", []) or []),
+                    next_capability=raw.get("next_capability"),
+                    arguments=raw.get("arguments"),
+                    decision=str(raw.get("decision", "continue")),
+                )
 
         mission_complete = bool(getattr(reflection, "mission_complete", False))
         new_steps = list(getattr(reflection, "new_steps", []) or [])
@@ -983,11 +1768,25 @@ async def run_mission(goal: str, target: str = None,
 
     if not state.max_duration or state.max_duration <= 0:
         state.max_duration = 180.0
+    # P15-experiment: explicit operator override for unrestricted benchmark
+    # runs (AEGISCORE_UNRESTRICTED_MODE companion). 0 = no override.
+    if float(getattr(_config, "NEXUS_MISSION_DURATION", 0) or 0) > 0:
+        state.max_duration = float(_config.NEXUS_MISSION_DURATION)
+
+    # ── Phase 4: deterministic CTF objective (never an execution path) ──
+    try:
+        from app.nexus.ctf_objective import ensure_objective, evaluate_objective
+        ensure_objective(state)
+        for ev in evaluate_objective(state):
+            await planner._emit("objective", ev)
+    except Exception:
+        pass
 
     # ── HITL: Plan Approval ──
     from app.nexus.enterprise.gate import approval_store
-    plan_summary = "\n".join(
-        [f"Step {s.id}: {s.description} ({s.command})" for s in state.steps])
+    from app.core.secret_redaction import deep_redact
+    plan_summary = deep_redact("\n".join(
+        [f"Step {s.id}: {s.description} ({s.command})" for s in state.steps]))
 
     from app.api import ws as _ws
     await _ws.broadcast("nexus_update", {
@@ -1028,7 +1827,16 @@ async def run_mission(goal: str, target: str = None,
 
             state.iteration += 1
             if state.iteration > NEXUS_MAX_ITERATIONS:
-                break
+                # P14: while DETERMINISTIC validation work remains actionable
+                # the loop may extend past the reflection-cycle cap (bounded
+                # by NEXUS_ITERATION_EXTENSION, so termination is guaranteed).
+                # This is what previously starved freshly discovered API
+                # surfaces: the cap broke the loop with validation steps and
+                # LLM-proposed work still queued.
+                _ext = max(1, int(getattr(_config, "NEXUS_ITERATION_EXTENSION", 2)))
+                if state.iteration > NEXUS_MAX_ITERATIONS * _ext \
+                        or _pending_validation(state) is None:
+                    break
 
             # P5-C scope preflight for the queued step
             if state.current_step < len(state.steps):
@@ -1057,22 +1865,75 @@ async def run_mission(goal: str, target: str = None,
 
             # loop-top cheap probe (budget-gated, once per URL)
             probe = cheap_validation_probe(state)
+            if probe is None:
+                # ── P16 Fix 3: attack-chain-driven planning ──
+                # When no pending-candidate probe applies, the top active
+                # chain's next unprobed surface gets the cheap deterministic
+                # probe instead of generic reconnaissance.
+                try:
+                    from app.nexus.attack_chain import chain_probe_step
+                    probe = chain_probe_step(state)
+                except Exception as e:
+                    logger.warning(f"chain probe failed: {e}")
             if probe is not None:
                 await planner._insert_probe(state, probe)
 
             # ── P4-C.2: deterministic validation chain (no reflection between) ──
             confirmed_break = False
+            chain_steps = 0
             while True:
                 pv = _pending_validation(state)
                 if pv is None:
                     break
+                # P8: hard invariant — the chain may never run more than
+                # VALIDATION_CHAIN_MAX_STEPS consecutive steps per loop-top;
+                # reflection always regains control afterwards.
+                chain_steps += 1
+                if chain_steps > _config.VALIDATION_CHAIN_MAX_STEPS:
+                    break
                 if state.current_step >= len(state.steps) or pv is not state.steps[state.current_step]:
                     await planner._insert_probe(state, pv)
+                pf_key = _candidate_key_of_step(state, pv)
+                n_before = len(state.evidence_items)
+                t_before = time.monotonic()
                 await planner.execute_step(pv, state)
                 state.current_step += 1
+                elapsed = time.monotonic() - t_before
                 synthesize_findings(state)
                 update_potential_findings(state)
                 update_objective_phase(state)
+                await _evaluate_objective(planner, state)
+                # Phase 6/7: reconcile chains + investigation state with the
+                # newly executed step (pure planning state, no execution).
+                try:
+                    from app.nexus.attack_chain import update_attack_chains
+                    from app.nexus.investigation import (
+                        record_event,
+                        update_investigation_state,
+                    )
+                    update_attack_chains(state)
+                    update_investigation_state(state)
+                    record_event(
+                        state, "validation_completed",
+                        reason="deterministic validation step finished",
+                        tool=getattr(pv, "tool", "") or "",
+                        candidate_id=(pf_key or "").split("|")[0],
+                        target_key=_step_target_path(pv)[:60])
+                except Exception as e:
+                    logger.warning(f"Failed to update attack chains in validation loop: {e}")
+                if pf_key is not None:
+                    vc_event = _apply_chain_control(
+                        planner, state, pf_key, pv, n_before, elapsed)
+                    if vc_event is not None:
+                        await planner._emit("validation_decision", vc_event)
+                        if vc_event.get("decision") in ("ABANDON", "ESCALATE",
+                                                        "REFUTED", "CONFIRMED"):
+                            # candidate resolved — reflection decides next
+                            if vc_event.get("decision") == "CONFIRMED":
+                                state.status = "complete"
+                                state.stopped_reason = "vulnerability_confirmed"
+                                confirmed_break = True
+                            break
                 if confirmed_vulnerability(state) is not None:
                     state.status = "complete"
                     state.stopped_reason = "vulnerability_confirmed"
@@ -1094,6 +1955,45 @@ async def run_mission(goal: str, target: str = None,
                 synthesize_findings(state)
                 update_potential_findings(state)
                 update_objective_phase(state)
+                await _evaluate_objective(planner, state)
+
+                # P8: EXPLOITATION-phase regular steps count against the
+                # escalated candidates' lifetime so escalation terminates.
+                try:
+                    from app.nexus.validation_control import apply_escalation_step
+                    if apply_escalation_step(state):
+                        update_objective_phase(state)
+                except Exception:
+                    pass
+
+                # Phase 6/7: reconcile chains + investigation after this step.
+                try:
+                    from app.nexus.attack_chain import update_attack_chains
+                    from app.nexus.investigation import (
+                        record_event,
+                        update_investigation_state,
+                    )
+                    update_attack_chains(state)
+                    update_investigation_state(state)
+                    record_event(
+                        state, "surface_explored",
+                        reason="step executed",
+                        tool=getattr(step, "tool", "") or "",
+                        target_key=_step_target_path(step)[:60])
+                except Exception as e:
+                    logger.warning(f"Failed to update attack chains in step loop: {e}")
+
+                # V5.1 CTF/flag objective gate: stop as soon as a declared
+                # flag/answer/credential objective is evidence-satisfied — no
+                # unnecessary steps execute afterward. Vulnerability
+                # objectives keep their existing confirmation semantics.
+                ctf_reqs = [r for r in objective_requirements(state)
+                            if r in ("capture_flag", "retrieve_answer",
+                                     "retrieve_credential")]
+                if ctf_reqs and objective_requirements_met(state):
+                    state.status = "complete"
+                    state.stopped_reason = "objective_achieved"
+                    break
                 if confirmed_vulnerability(state) is not None:
                     state.status = "complete"
                     state.stopped_reason = "vulnerability_confirmed"
@@ -1115,6 +2015,22 @@ async def run_mission(goal: str, target: str = None,
         state.status = "failed"
         await planner._emit("error", {"error": "Mission execution crashed"})
 
+    # Phase 6: final chain reconciliation (no chain may remain IN_PROGRESS).
+    try:
+        from app.nexus.attack_chain import finalize_chains, update_attack_chains
+        update_attack_chains(state)
+        finalize_chains(state)
+    except Exception:
+        pass
+
+    # P16: emit the full causal investigation trace before serialization.
+    try:
+        from app.nexus.investigation import investigation_trace
+        await planner._emit("investigation_trace",
+                            {"trace": investigation_trace(state)})
+    except Exception as e:
+        logger.warning(f"investigation trace emit failed: {e}")
+
     finalize_mission_status(state)
 
     # Evidence-backed report.
@@ -1124,23 +2040,27 @@ async def run_mission(goal: str, target: str = None,
             state.report = build_mission_report(state)
         except Exception:
             state.report = ""
+    state.report = planner._redact_mission_text(state.report, state)
 
     # Store technique in cross-mission memory if a flag was captured.
     if state.flags_captured and state.status == "complete":
         try:
             from app.nexus import memory
+            from app.core.secret_redaction import deep_redact
             memory.store_technique(
                 challenge_name=goal[:100],
                 vulnerability_type="unknown",
                 tools_used=list(set(s.tool or "" for s in state.steps if s.tool)),
                 exploit_pattern=f"Completed mission using {len(state.steps)} steps",
-                commands=[s.command or "" for s in state.steps if s.command],
+                commands=deep_redact([s.command or "" for s in state.steps if s.command]),
                 success=True,
             )
         except Exception:
             pass
 
     final_state = state.model_dump()
+    from app.core.secret_redaction import redact_mission_payload
+    final_state = redact_mission_payload(final_state)
     await planner._emit("mission_complete", {"state": final_state})
     try:
         await _ws.broadcast("nexus_update", {

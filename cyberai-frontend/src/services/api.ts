@@ -263,7 +263,7 @@ export async function getCVEFeed(): Promise<any> {
 }
 
 export async function checkIOC(indicator: string): Promise<any> {
-  return authFetch(`/api/threat/ioc-check/${encodeURIComponent(indicator)}`);
+  return authFetch(`${API_PREFIX}/threat/ioc-check/${encodeURIComponent(indicator)}`);
 }
 
 export async function sendChat(message: string, model = 'claude'): Promise<any> {

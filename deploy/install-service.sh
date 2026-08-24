@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install HexStrike CyberAI systemd service for auto-start on boot
+# Install AegisCore systemd service for auto-start on boot
 # Requires: sudo
 
 set -e

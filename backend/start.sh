@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HexStrike CyberAI — Start Script
+# AegisCore — Start Script
 # Usage: ./start.sh [production|dev]
 #   production: starts backend on port 8005 (serves built frontend)
 #   dev:        starts backend + frontend dev server
@@ -26,13 +26,13 @@ kill_existing() {
 
 case "$MODE" in
     production)
-        echo "[*] Starting HexStrike in PRODUCTION mode..."
+        echo "[*] Starting AegisCore in PRODUCTION mode..."
         kill_existing
         cd "$BACKEND_DIR"
         exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8005
         ;;
     dev)
-        echo "[*] Starting HexStrike in DEV mode..."
+        echo "[*] Starting AegisCore in DEV mode..."
         kill_existing
         # Start backend with reload
         cd "$BACKEND_DIR"

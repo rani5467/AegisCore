@@ -1,6 +1,6 @@
-# gitleaks configuration — HexStrike CyberAI
+# gitleaks configuration — AegisCore
 # Usage: gitleaks detect --source . --config .gitleaks.toml
-title = "HexStrike CyberAI gitleaks config"
+title = "AegisCore gitleaks config"
 
 [extend]
 useDefault = true

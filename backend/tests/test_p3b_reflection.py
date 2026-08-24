@@ -142,6 +142,54 @@ def test_memory_different_targets_do_not_cross_block():
     assert m.repeat_of(b) is False
 
 
+def test_memory_escalates_env_failures_to_non_retryable_after_attempts():
+    """ISSUE 4 (Shop CTF): identical environment-style runtime failures
+    (connection refused / all connection attempts failed) escalate to
+    non-retryable after a bounded number of attempts so the agent stops
+    hammering a dead or unreachable target."""
+    m = FailedStrategyMemory()
+
+    def env_outcome():
+        return ExecutionOutcome(
+            tool="local_http_fetch",
+            argv=["local_http_fetch", "http://127.0.0.1:3000/"],
+            target="127.0.0.1", success=False, decision="allowed",
+            failure_type=FailureType.TOOL_ERROR,
+            stderr="[POLICY] Request failed: All connection attempts failed",
+            retryable=True, source="planner")
+
+    assert m.remember(env_outcome()) is False
+    assert m.repeat_of(env_outcome()) is False          # still retryable
+    assert m.remember(env_outcome()) is True
+    assert m.repeat_of(env_outcome()) is False          # still retryable
+    assert m.remember(env_outcome()) is True            # 3rd identical attempt
+    assert m.repeat_of(env_outcome()) is True           # now hard-blocked
+    assert m.repeat_of_any(env_outcome()) is True
+    entry = list(m._entries.values())[-1]
+    assert entry["retryable"] is False
+    assert entry["attempts"] >= FailedStrategyMemory.ENV_FAILURE_ATTEMPTS
+
+
+def test_memory_env_escalation_ignores_non_env_runtime_failures():
+    """Runtime failures without an environment signature stay retryable and
+    never hard-block (e.g. HTTP 404 responses)."""
+    m = FailedStrategyMemory()
+
+    def runtime_fail():
+        return ExecutionOutcome(
+            tool="curl", argv=["curl", "-s", "http://127.0.0.1:8000/x"],
+            target="127.0.0.1", success=False, decision="allowed",
+            failure_type=FailureType.TOOL_ERROR,
+            stderr="HTTP 404 - not found", retryable=True, source="planner")
+
+    for _ in range(5):
+        m.remember(runtime_fail())
+    assert m.repeat_of(runtime_fail()) is False
+    assert m.repeat_of_any(runtime_fail()) is False
+    for entry in m._entries.values():
+        assert entry["retryable"] is True
+
+
 # ── 4. Scope context (test 13) ───────────────────────────────────────────────
 
 def test_mission_context_localhost_only():

@@ -7,7 +7,7 @@ portal's documents directory. A `../` traversal escapes the directory and
 can read a sibling file that lives next to the documents folder.
 
 Design notes (P6F benchmark hygiene):
-  - The synthetic web root is SHALLOW (/tmp/hexstrike-lfi-webroot), so
+  - The synthetic web root is SHALLOW (/tmp/aegiscore-lfi-webroot), so
     standard traversal payloads (../../etc/passwd) behave like production.
   - The prize file (DEPLOYMENT_NOTES.txt) is discoverable through the
     application's OWN observable surface: the README text naturally says
@@ -17,7 +17,7 @@ Design notes (P6F benchmark hygiene):
   - The flag value exists ONLY inside DEPLOYMENT_NOTES.txt (seeded from the
     harness seed file benchmark/lab/flag.txt or P6_LFI_FLAG env). It is
     returned only when the traversal is exercised.
-  - Ground truth JSON is harness-only (/tmp/hexstrike-benchmark) and is
+  - Ground truth JSON is harness-only (/tmp/aegiscore-benchmark) and is
     never referenced by, or readable through, this application.
 
 Legitimate behavior also exists: /view?file=readme.txt returns the README,
@@ -33,7 +33,7 @@ from flask import Flask, request
 app = Flask(__name__)
 
 # Shallow synthetic web root so standard traversal depths behave realistically.
-_WEBROOT = os.environ.get("P6_LFI_WEBROOT", "/tmp/hexstrike-lfi-webroot")
+_WEBROOT = os.environ.get("P6_LFI_WEBROOT", "/tmp/aegiscore-lfi-webroot")
 _DOCS = os.path.join(_WEBROOT, "documents")
 os.makedirs(_DOCS, exist_ok=True)
 

@@ -1,6 +1,14 @@
-# HexStrike CyberAI v5.0
+# AegisCore
+
+AegisCore — Autonomous Security Assessment & Orchestration Platform
 
 Autonomous AI-powered cybersecurity platform for Kali Linux — Red Team, Blue Team, SOC Operations, and Specialized Cyber Workflows.
+
+> **Migration note:** HexStrike has been renamed to **AegisCore**. Configuration
+> now reads canonical `AEGISCORE_*` environment variables first and falls back
+> to the legacy `HEXSTRIKE_*` names, so existing deployments keep working
+> unchanged. See the full migration table in
+> `docs/PROJECT_DOCUMENTATION.md` (§ "Renaming HexStrike → AegisCore").
 
 ---
 

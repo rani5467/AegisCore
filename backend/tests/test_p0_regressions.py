@@ -6,9 +6,13 @@ All execution paths are mocked — nothing is actually run.
 """
 import asyncio
 import sys
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-sys.path.insert(0, "../backend")
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
+_ROOT_DIR = _BACKEND_DIR.parent
+
+sys.path.insert(0, str(_BACKEND_DIR))
 
 import pytest
 
@@ -34,20 +38,22 @@ def test_register_forces_analyst_role():
 
 def test_seed_admin_requires_password():
     import subprocess
-    proc = subprocess.run([sys.executable, "../seed_admin.py"], capture_output=True, text=True)
+    proc = subprocess.run(
+        [sys.executable, str(_ROOT_DIR / "seed_admin.py")],
+        capture_output=True, text=True, cwd=str(_ROOT_DIR))
     assert proc.returncode == 1, "seed_admin without a password must exit(1)"
     assert "password" in (proc.stderr or "").lower()
 
 
 def test_ci_uses_secrets():
-    workflow = open("../.github/workflows/ci.yml").read()
+    workflow = (_ROOT_DIR / ".github/workflows/ci.yml").read_text()
     assert "admin123" not in workflow, "CI must not hardcode credentials"
     assert "secrets.CI_ADMIN_PASSWORD" in workflow
 
 
 def test_env_permissions():
     import os
-    mode = os.stat("../.env").st_mode & 0o777
+    mode = os.stat(_ROOT_DIR / ".env").st_mode & 0o777
     assert mode == 0o600, f".env must be 600, got {oct(mode)}"
 
 
@@ -69,7 +75,7 @@ def test_router_has_auth_dependency(router_name):
 
 def test_mcp_mount_requires_token():
     from app.main import app
-    src = open("app/main.py").read()
+    src = (_BACKEND_DIR / "app/main.py").read_text()
     assert "validate_token(token)" in src, "MCP mount must validate a JWT"
     assert "MCP requires authentication" in src
 
@@ -77,19 +83,19 @@ def test_mcp_mount_requires_token():
 # ── P0-3: RCE surfaces removed ────────────────────────────────────────────────
 
 def test_strix_python_exec_routes_removed():
-    src = open("app/api/strix_api.py").read()
+    src = (_BACKEND_DIR / "app/api/strix_api.py").read_text()
     assert "python_execute_code" not in src, "strix python exec must be removed"
     assert "proxy_send_request" not in src, "strix SSRF send must be removed"
     assert "proxy_repeat_request" not in src, "strix SSRF repeat must be removed"
 
 
 def test_process_execute_async_removed():
-    src = open("app/api/process_api.py").read()
+    src = (_BACKEND_DIR / "app/api/process_api.py").read_text()
     assert "execute_command_async" not in src, "process execute-async must be removed"
 
 
 def test_mcp_run_command_removed():
-    src = open("app/services/mcp_bridge.py").read()
+    src = (_BACKEND_DIR / "app/services/mcp_bridge.py").read_text()
     for tool in ("async def run_command(", "async def execute_command_async(",
                  "async def run_strix_python_execute(", "async def run_strix_proxy_send_request("):
         assert tool not in src, f"MCP tool {tool!r} must be removed"

@@ -33,6 +33,9 @@ class FailureType(str, Enum):
     HITL_TIMEOUT = "HITL_TIMEOUT"
     TOOL_NOT_INSTALLED = "TOOL_NOT_INSTALLED"
     TIMEOUT = "TIMEOUT"
+    # P15: the target itself authoritatively refused the request
+    # (HTTP 4xx from the application, not a transport/tool failure).
+    TARGET_REFUSED = "TARGET_REFUSED"
     PROVIDER_ERROR = "PROVIDER_ERROR"
     UNKNOWN_FAILURE = "UNKNOWN_FAILURE"
 
@@ -42,6 +45,13 @@ class FailureType(str, Enum):
 ALTERNATIVES: Dict[FailureType, List[str]] = {
     FailureType.SSRF_DENIED: [
         "use an approved network enumeration tool",
+        # P18: loopback HTTP attacks are fully executable through the
+        # sandboxed fetcher — tell the model HOW to replay its own request
+        # (curl/wget are denied for loopback; local_http_fetch is the
+        # sanctioned transport with identical semantics).
+        "replay the SAME request through the sandboxed fetcher: "
+        "local_http_fetch -m POST --data '<your body>' <http://127.0.0.1:PORT/path> "
+        "(JSON bodies are sent verbatim)",
         "inspect already-collected evidence",
         "use a permitted local artifact",
     ],
@@ -116,6 +126,9 @@ _DENIAL_RULES: List[Tuple[FailureType, str, bool, re.Pattern]] = [
      re.compile(r"command not found|No such file or directory", re.I)),
     (FailureType.POLICY_DENIED, "TOOL_FORBIDDEN_ARG", False,
      re.compile(r"not allowed", re.I)),
+    # P15: authoritative application-level refusal carried on the outcome
+    (FailureType.TARGET_REFUSED, "TARGET_HTTP_REFUSED", True,
+     re.compile(r"HTTP 4\d\d", re.I)),
 ]
 
 _DEFAULT_DENIAL = (FailureType.POLICY_DENIED, "POLICY_UNKNOWN", False)
@@ -140,14 +153,48 @@ def classify_result(
     result: Dict[str, Any], timed_out: bool = False
 ) -> Tuple[FailureType, str, bool]:
     """Classify an executed tool result."""
-    if timed_out:
+    # P15: the executor marks step-budget kills explicitly. A killed scan is
+    # NOT a tool crash — it must never be labeled TOOL_RUNTIME (which fed
+    # the validation engine's ERROR/abandon cascade).
+    if timed_out or result.get("timed_out") \
+            or result.get("status") == "timeout":
         return FailureType.TIMEOUT, "EXEC_TIMEOUT", True
     rc = result.get("returncode", -1)
     if rc == 127:
         return FailureType.TOOL_NOT_INSTALLED, "TOOL_MISSING", False
+    # P15: an HTTP status carried by a completed local_http_fetch is the
+    # TARGET's answer, not a tool crash — 4xx = authoritative refusal.
+    http_status = result.get("http_status")
+    if http_status is None and isinstance(rc, int) and 400 <= rc < 500 \
+            and result.get("status_code") == rc:
+        http_status = rc
+    if http_status is not None and 400 <= int(http_status) < 500:
+        return FailureType.TARGET_REFUSED, f"HTTP_{http_status}", True
     if rc != 0:
         return FailureType.TOOL_ERROR, "TOOL_RUNTIME", True
     return FailureType.SUCCESS, "TOOL_OK", True
+
+
+# P17: scanners that exit non-zero when they find NOTHING above their
+# thresholds — rc=1 with a completed run is "no matches", not a crash.
+_SCANNER_NO_MATCH_TOOLS = {"gobuster", "nuclei", "nikto", "dirb", "wfuzz"}
+
+
+def classify_scanner_rc(result: Dict[str, Any], tool: str) -> Optional[str]:
+    """Return 'SCANNER_NO_MATCH' when a known scanner exited 1 after a
+    completed run (banner present, no fatal error text). None otherwise."""
+    if tool not in _SCANNER_NO_MATCH_TOOLS:
+        return None
+    if result.get("returncode") != 1 or result.get("timed_out"):
+        return None
+    text = (result.get("stdout") or "") + (result.get("stderr") or "")
+    if not text.strip():
+        return None
+    low = text[:2000].lower()
+    if any(k in low for k in ("error", "incorrect usage", "not found",
+                              "traceback", "exception")):
+        return None
+    return "SCANNER_NO_MATCH"
 
 
 def _target_key(argv: List[str]) -> str:
@@ -160,6 +207,9 @@ def _target_key(argv: List[str]) -> str:
         m = re.search(r"localhost(?::\d+)?", tok, re.I)
         if m:
             return "localhost"
+        m = re.search(r"(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?", tok, re.I)
+        if m:
+            return m.group(0).split(":")[0]
     return ""
 
 
@@ -235,7 +285,7 @@ class ExecutionOutcome:
             "policy_rule": self.policy_rule,
             "target": _target_key(self.argv),
             "retryable": self.retryable,
-            "reason": (self.denial_reason or "")[:200],
+            "reason": (self.denial_reason or self.stderr or "")[:200],
         }
 
 
@@ -264,6 +314,12 @@ def outcome_from_result(result: Dict[str, Any], *, argv: List[str], target: str 
                         timed_out: bool = False) -> ExecutionOutcome:
     """Build an ExecutionOutcome from an executed tool result dict."""
     ftype, rule, retryable = classify_result(result, timed_out=timed_out)
+    # P17: a completed scanner run that simply matched nothing is a valid
+    # negative result, not a tool crash.
+    if ftype == FailureType.TOOL_ERROR and argv:
+        no_match = classify_scanner_rc(result, argv[0])
+        if no_match:
+            ftype, rule = FailureType.SUCCESS, no_match
     rc = result.get("returncode")
     return ExecutionOutcome(
         tool=argv[0] if argv else "unknown",
@@ -363,15 +419,39 @@ class MissionContext:
         return "\n".join(lines)
 
 
+_ENV_FAILURE_PATTERNS = (
+    "all connection attempts failed",
+    "connection refused",
+    "connection reset",
+    "connection timed out",
+    "timed out",
+    "timeout",
+    "network is unreachable",
+    "no route to host",
+    "address already in use",
+    "temporary failure in name resolution",
+)
+
+
+def _looks_like_env_failure(reason: str) -> bool:
+    lowered = (reason or "").lower()
+    return any(p in lowered for p in _ENV_FAILURE_PATTERNS)
+
+
 class FailedStrategyMemory:
     """Bounded per-mission memory of failed strategies.
 
     Keyed by (tool, failure_type, target). Non-retryable entries hard-block
     identical re-proposals in the planner preflight; the duplicate counter is
     the P3-B hard invariant (duplicate_after_policy_denial == 0).
+
+    Environment-style failures (connection refused, timeout, unreachable) are
+    escalated to non-retryable after a bounded number of identical attempts so
+    the agent stops hammering a dead or unreachable target (liveness stop).
     """
 
     MAX_ENTRIES = 24
+    ENV_FAILURE_ATTEMPTS = 3
 
     def __init__(self, max_entries: int = MAX_ENTRIES) -> None:
         self._entries: "OrderedDict[Tuple[str, str, str], Dict[str, Any]]" = OrderedDict()
@@ -392,6 +472,9 @@ class FailedStrategyMemory:
         else:
             entry["attempts"] = 1
             self._entries[key] = entry
+        if (self._entries[key].get("attempts", 1) >= self.ENV_FAILURE_ATTEMPTS
+                and _looks_like_env_failure(self._entries[key].get("reason", ""))):
+            self._entries[key]["retryable"] = False
         while len(self._entries) > self.max_entries:
             self._entries.popitem(last=False)
         return existed

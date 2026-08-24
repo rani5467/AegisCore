@@ -5,6 +5,7 @@ import logging
 import chromadb
 from chromadb.config import Settings
 from app.core import config
+from app.core.secret_redaction import deep_redact
 from typing import Optional, List
 
 logger = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ def store_technique(
         "vuln_type": vulnerability_type,
         "tools": tools_used,
         "pattern": exploit_pattern,
-        "commands": commands[:5],  # Keep top 5 commands
+        "commands": deep_redact(commands[:5]),  # Keep top 5 commands (redacted)
         "arch": target_arch,
     })
     tech_id = f"tech_{vulnerability_type}_{int(time.time())}"
@@ -136,9 +137,14 @@ def store_evidence(step_id: int, findings: list[str]):
         return
     ids = [f"step_{step_id}_{i}" for i in range(len(findings))]
     metadatas = [{"step_id": step_id} for _ in findings]
+    from app.core.secret_redaction import (
+        deep_redact,
+        redact_retrieved_credentials,
+    )
     mission_memory.upsert(
         ids=ids,
-        documents=findings,
+        documents=[redact_retrieved_credentials(d)
+                   for d in deep_redact(findings)],
         metadatas=metadatas
     )
 
@@ -152,11 +158,15 @@ def store_tool_output(step_id: str, tool: str, command: str, output: str, missio
     if len(output) > 2000:
         sanitized_output = output[:1997] + "..."
     
+    from app.core.secret_redaction import (
+        deep_redact,
+        redact_retrieved_credentials,
+    )
     collection = get_mission_collection(mission_id)
     collection.upsert(
         ids=[f"output_{step_id}_{int(time.time())}"],
-        documents=[sanitized_output],
-        metadatas=[{"step_id": str(step_id), "tool": tool, "command": command}]
+        documents=[redact_retrieved_credentials(deep_redact(sanitized_output))],
+        metadatas=[{"step_id": str(step_id), "tool": tool, "command": deep_redact(command)}]
     )
 
 def get_recent_evidence() -> list[str]:

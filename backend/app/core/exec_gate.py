@@ -119,7 +119,14 @@ class ValueRule:
             if not _is_url_or_hostport(value):
                 return f"value not a URL or host:port: {value[:40]!r}"
         elif self.kind == "host":
-            if not _is_host(value):
+            # P17: models consistently write the mission target with its
+            # scheme ("http://127.0.0.1:3000"); tolerate a URL-shaped host by
+            # extracting the netloc — the value must STILL be a bare host.
+            v = value
+            if "://" in v:
+                from urllib.parse import urlsplit
+                v = urlsplit(v).netloc or v
+            if not _is_host(v):
                 return f"value not a host: {value[:40]!r}"
         elif self.kind == "sshhost":
             if not _is_ssh_target(value):
@@ -190,8 +197,9 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
     # ==== network scanners (HITL: NETWORK) ====
     "nmap": ToolSpec(
         risk=RiskClass.NETWORK,
-        flags={**_flags("-sV", "-sU", "-sS", "-sT", "-sC", "-A", "-O", "-Pn", "-n", "-p",
-                        "-T", "-oX", "-oN", "-oG", "--open", "-v", "--top-ports", "--min-rate",
+        flags={**_flags("-sV", "-sU", "-sS", "-sT", "-sC", "-sn", "-A", "-O", "-Pn", "-n",
+                        "-p", "-p-", "-T", "-oX", "-oN", "-oG", "--open", "-v",
+                        "--top-ports", "--min-rate",
                         "-f", "-D", "-e", "-F", "-sF", "-sX", "-sA", "-T4", "-T2"),
                "--script": FlagSpec(takes_value=True, value_rule=_NMAP_SCRIPT_ARG),
                "--script-args": FlagSpec(takes_value=True, value_rule=ValueRule("flagtext")),
@@ -264,7 +272,9 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
                "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW)},
         max_positional=1),
     "dirb": ToolSpec(risk=RiskClass.NETWORK,
-        flags={**_flags("-r", "-z"), "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
+        flags={**_flags("-r", "-z"),
+               "-u": FlagSpec(takes_value=True, value_rule=_URL_RAW),
+               "-w": FlagSpec(takes_value=True, value_rule=_PATH_READ_ARG)},
         positional=(_URL_ARG,), max_positional=1),
     "dirbuster": ToolSpec(risk=RiskClass.NETWORK, max_positional=1),
     "feroxbuster": ToolSpec(risk=RiskClass.NETWORK,
@@ -571,6 +581,11 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
         positional=(_URL_ARG,),
         max_positional=1,
     ),
+    "browser_observe": ToolSpec(
+        risk=RiskClass.SAFE_READ,
+        positional=(_URL_RAW,),
+        max_positional=1,
+    ),
 }
 
 # Tools absent from specs (rare) fall back to a conservative generic spec:
@@ -704,6 +719,7 @@ class ValidatedExecRequest:
     require_hitl: bool = False
     no_hitl: bool = False  # policy-locked invocations (e.g. authorized ssh) skip per-step HITL
     original_command: str = ""  # for display/audit only — never executed
+    vault_headers: Optional[Dict[str, str]] = None
 
     @property
     def hitl_required(self) -> bool:
@@ -722,6 +738,10 @@ class ExecRequest:
     timeout: int = 300
     require_hitl: bool = False
     tags: Dict[str, Any] = field(default_factory=dict)
+    # P17: vaulted session headers (Authorization/Cookie) captured earlier in
+    # the mission. Attached by the planner for same-host authenticated steps
+    # ONLY; values never enter argv, audit text, or any serialization.
+    vault_headers: Optional[Dict[str, str]] = None
 
     @classmethod
     def from_string(cls, command: str, **kw) -> "ExecRequest":
@@ -827,6 +847,22 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
     argv = req.argv
     tool = argv[0]
 
+    # ── Deployment mode: AEGISCORE_UNRESTRICTED_MODE ──
+    # Explicit operator switch (default OFF). When enabled, typed flag/scope
+    # validation is skipped so authorized benchmark experiments can measure
+    # what the agent does without tool restrictions. Auditing continues and
+    # HITL handling honors the same flag downstream. local_http_fetch's
+    # transport policy (loopback pinning, response byte bound) remains in
+    # force inside its executor regardless of this switch.
+    from app.core.config import HEXSTRIKE_UNRESTRICTED_MODE as _unrestricted
+    if _unrestricted:
+        return ValidatedExecRequest(
+            argv=tuple(argv), tool=tool, risk=RiskClass.SAFE_READ,
+            user=req.user or "system", source=req.source, target=req.target,
+            reason=req.reason, require_hitl=False,
+            original_command=shlex.join(argv),
+        )
+
     spec = TOOL_SPECS.get(tool)
     if spec is None:
         spec = ToolSpec(risk=_GENERIC_RISK.get(tool, _GENERIC.risk),
@@ -910,6 +946,14 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
                 i += 1
                 continue
             fs = spec.flags.get(arg)
+            # P17: `--flag=value` attached-value form — normalize to
+            # (`--flag`, `value`) so spec lookup and value rules apply.
+            if fs is None and "=" in arg and arg.startswith("--"):
+                eq_name, eq_val = arg.split("=", 1)
+                fs = spec.flags.get(eq_name)
+                if fs is not None:
+                    rest[i:i + 1] = [eq_name, eq_val]
+                    continue
             if fs is None and spec.allow_unknown_args:
                 # Pass-through tokens (e.g. sshpass wrapping `ssh ...`): the
                 # wrapped sub-command is revalidated on its own after this walk.
@@ -1014,6 +1058,29 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
                 raise GateDenied(
                     f"local_http_fetch target {_req_target!r} does not permit localhost access")
 
+    if tool == "browser_observe":
+        # P5 scope: browser navigation is clamped to the mission target's own
+        # host (scheme + host + port equality). Stricter than the SSRF policy
+        # alone: the driver also intercepts every request (incl. redirects
+        # and subresources) and aborts anything that leaves this host.
+        _req_target = (req.target or "").strip()
+        if not _req_target:
+            raise GateDenied("browser_observe requires a mission target")
+        _argv_url = next((a for a in (argv or []) if a.startswith(("http://", "https://"))), "")
+        if not _argv_url:
+            raise GateDenied("browser_observe requires an http(s) URL argument")
+        from urllib.parse import urlsplit
+        _th = (urlsplit(_req_target).hostname or "").lower().rstrip(".")
+        _uh = (urlsplit(_argv_url).hostname or "").lower().rstrip(".")
+        if not _th or not _uh or _uh != _th:
+            raise GateDenied(
+                f"browser_observe URL {_argv_url[:60]!r} is not on the mission target host")
+        _tp = urlsplit(_req_target).port
+        _up = urlsplit(_argv_url).port
+        if _tp is not None and _up is not None and _tp != _up:
+            raise GateDenied(
+                f"browser_observe URL port {_up} differs from mission target port {_tp}")
+
     if tool == "iptables":
         # Blue-team firewall actions are typed and audited: chain/target/source/
         # interface are validated here; -F/-P and unknown chains are denied.
@@ -1060,6 +1127,7 @@ def validate_exec_request(req: ExecRequest) -> ValidatedExecRequest:
         require_hitl=req.require_hitl,
         no_hitl=bool(_ssh_authorized_dest),
         original_command=shlex.join(argv),
+        vault_headers=getattr(req, "vault_headers", None),
     )
 
 
@@ -1100,7 +1168,8 @@ def audit_exec_event(vreq: ValidatedExecRequest, *, decision: str,
 
 # ── Executor ──────────────────────────────────────────────────────────────────
 
-async def _exec_local_http_fetch(argv: List[str], timeout: int = 120) -> Dict[str, Any]:
+async def _exec_local_http_fetch(argv: List[str], timeout: int = 120,
+                                 vault_headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Real execution for the typed ``local_http_fetch`` capability: an
     SSRF-policy-enforcing HTTP client. Never spawns a subprocess."""
     from app.core.url_policy import fetch_with_policy, SSRFError
@@ -1110,6 +1179,17 @@ async def _exec_local_http_fetch(argv: List[str], timeout: int = 120) -> Dict[st
     headers = None
     max_bytes = 300_000
     fetch_timeout = min(int(timeout or 30), 30)
+    # P17: vaulted session headers (Authorization/Cookie only) — captured
+    # earlier in the mission for this same host. Values never appear in
+    # argv, audit text, or any serialization; only the fact of injection is
+    # recorded on the result.
+    _vault_injected = False
+    if vault_headers:
+        headers = dict(headers or {})
+        for _hk, _hv in vault_headers.items():
+            if _hk in ("Authorization", "Cookie") and isinstance(_hv, str) and _hv:
+                headers[_hk] = _hv
+                _vault_injected = True
     url = ""
     i = 0
     while i < len(args):
@@ -1152,12 +1232,20 @@ async def _exec_local_http_fetch(argv: List[str], timeout: int = 120) -> Dict[st
                 "output": "local_http_fetch: no URL provided"}
     try:
         headers = dict(headers or {})
-        _has_form_ct = any(str(k).lower() == "content-type" for k in headers)
-        if body is not None and method.upper() in ("POST", "PUT", "PATCH") and not _has_form_ct:
-            from urllib.parse import urlencode
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
-            body = urlencode({part.split("=", 1)[0]: part.split("=", 1)[1] if "=" in part else ""
-                              for part in body.split("&")})
+        _has_ct = any(str(k).lower() == "content-type" for k in headers)
+        if body is not None and method.upper() in ("POST", "PUT", "PATCH") \
+                and not _has_ct:
+            # P17: JSON-looking bodies pass through raw with the JSON content
+            # type — JSON-API probing (NoSQLi operators, REST logins) no
+            # longer requires the caller to know the --headers trick. Any
+            # other body keeps the classic form encoding.
+            if body.lstrip().startswith(("{", "[")):
+                headers["Content-Type"] = "application/json"
+            else:
+                from urllib.parse import urlencode
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+                body = urlencode({part.split("=", 1)[0]: part.split("=", 1)[1] if "=" in part else ""
+                                  for part in body.split("&")})
         resp = await fetch_with_policy(url, method=method, body=body,
                                        headers=headers, timeout=fetch_timeout,
                                        max_bytes=max_bytes, allow_loopback=True)
@@ -1165,6 +1253,12 @@ async def _exec_local_http_fetch(argv: List[str], timeout: int = 120) -> Dict[st
         ok = 200 <= status < 400
         return {
             "returncode": 0 if ok else (status if status else 1),
+            # P15: explicit target HTTP status — lets downstream
+            # classification distinguish an authoritative application
+            # refusal from a tool crash.
+            "http_status": status,
+            # P17: fact of vault injection (never the value)
+            "vault_injected": _vault_injected,
             "stdout": resp.get("body", "") if ok else "",
             "stderr": "" if ok else f"HTTP {status}",
             "output": resp.get("body", ""),
@@ -1177,11 +1271,50 @@ async def _exec_local_http_fetch(argv: List[str], timeout: int = 120) -> Dict[st
         return {"returncode": 1, "stdout": "", "stderr": str(e), "output": str(e)}
 
 
+async def _exec_browser_observe(argv: List[str], timeout: int = 120) -> Dict[str, Any]:
+    """Real execution for the typed ``browser_observe`` capability: one
+    bounded, metadata-first observation of a single in-scope page via the
+    CDP driver (app/services/browser_agent.py). The step was already
+    validated: host equality with the mission target, URL policy, no shell
+    operators. The driver re-applies URL policy and clamps redirects and
+    subresources to the observed host; cookie values never leave the
+    browser."""
+    url = argv[-1] if argv else ""
+    if not url:
+        return {"returncode": 1, "stdout": "", "stderr": "browser_observe: no URL provided",
+                "output": "browser_observe: no URL provided"}
+    t0 = time.time()
+    try:
+        from app.services.browser_agent import observe_mission_page
+        from app.nexus.browser_intelligence import (
+            BROWSER_MAX_SECONDS, BROWSER_PAGE_TIMEOUT_MS)
+        _page_ms = min(BROWSER_PAGE_TIMEOUT_MS, timeout * 1000)
+        dump = await observe_mission_page(
+            url, timeout_ms=_page_ms,
+            max_requests=min(60, int(BROWSER_MAX_SECONDS * 2)))
+        return {
+            "returncode": 0,
+            "stdout": dump,
+            "output": dump,
+            "stderr": "",
+            "execution_time": round(time.time() - t0, 2),
+        }
+    except Exception as e:
+        return {"returncode": 1, "stdout": "",
+                "stderr": f"[browser] error {e}",
+                "output": f"[browser] error {e}",
+                "execution_time": round(time.time() - t0, 2)}
+
+
 async def _run_argv(argv: List[str], timeout: int,
-                    callback: Optional[Callable] = None) -> Dict[str, Any]:
+                    callback: Optional[Callable] = None,
+                    vault_headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Launch argv without a shell (create_subprocess_exec form)."""
     if argv and argv[0] == "local_http_fetch":
-        return await _exec_local_http_fetch(argv, timeout=timeout)
+        return await _exec_local_http_fetch(argv, timeout=timeout,
+                                            vault_headers=vault_headers)
+    if argv and argv[0] == "browser_observe":
+        return await _exec_browser_observe(argv, timeout=timeout)
     from app.services.kali import run_kali_tool
     if callback is None:
         return await run_kali_tool(argv, timeout=timeout)
@@ -1230,7 +1363,15 @@ async def exec_gate(req: ExecRequest, *, callback: Optional[Callable] = None,
                 audit_exec_event(vreq, decision="deny", hitl=hitl_result, error="HITL denied")
             raise GateDenied(f"Execution denied: HITL approval not granted for {vreq.original_command!r}")
 
-    result = await _run_argv(list(vreq.argv), timeout=req.timeout, callback=callback)
+    # P17: vault headers are passed only when present, so legacy _run_argv
+    # implementations (and test doubles) with the original signature keep
+    # working unchanged.
+    _vault_headers = getattr(vreq, "vault_headers", None)
+    if _vault_headers:
+        result = await _run_argv(list(vreq.argv), timeout=req.timeout,
+                                 callback=callback, vault_headers=_vault_headers)
+    else:
+        result = await _run_argv(list(vreq.argv), timeout=req.timeout, callback=callback)
     result["gated"] = True
     result["source"] = vreq.source
     result["risk_class"] = vreq.risk.value
