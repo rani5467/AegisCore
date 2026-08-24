@@ -2,9 +2,13 @@ from app.core.rate_limiter import limiter
 from fastapi import APIRouter, Request, Request, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
-from app.core.deps import require_user
+from app.core.deps import require_user, require_admin
 
 router = APIRouter(dependencies=[Depends(require_user)])
+
+# D-9: process lifecycle control (terminate/pause/resume) is admin-only —
+# these endpoints map 1:1 onto signals against service-spawned PIDs.
+_signal_router = APIRouter(dependencies=[Depends(require_admin)])
 
 class CommandRequest(BaseModel):
     command: str
@@ -38,19 +42,19 @@ async def process_status(pid: int, request: Request):
         return {"error": f"Process {pid} not found"}
     return result
 
-@router.post("/processes/terminate/{pid}")
+@_signal_router.post("/processes/terminate/{pid}")
 @limiter.limit("60/minute")
 async def terminate_process(pid: int, request: Request):
     from app.services.process_manager_service import terminate_process
     return terminate_process(pid)
 
-@router.post("/processes/pause/{pid}")
+@_signal_router.post("/processes/pause/{pid}")
 @limiter.limit("60/minute")
 async def pause_process(pid: int, request: Request):
     from app.services.process_manager_service import pause_process
     return pause_process(pid)
 
-@router.post("/processes/resume/{pid}")
+@_signal_router.post("/processes/resume/{pid}")
 @limiter.limit("60/minute")
 async def resume_process(pid: int, request: Request):
     from app.services.process_manager_service import resume_process
@@ -106,7 +110,7 @@ async def performance_dashboard(request: Request):
     from app.services.process_manager_service import get_performance_dashboard
     return get_performance_dashboard()
 
-@router.post("/process/terminate-gracefully/{pid}")
+@_signal_router.post("/process/terminate-gracefully/{pid}")
 @limiter.limit("60/minute")
 async def terminate_gracefully(pid: int, request: Request):
     from app.services.process_manager_service import terminate_process_gracefully

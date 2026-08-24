@@ -122,25 +122,35 @@ def list_active_processes() -> list:
         return results
 
 
+def _registry_member(pid: int) -> Optional[dict]:
+    """D-9 guard: signals may only target processes THIS service spawned.
+    Arbitrary-PID SIGSTOP/SIGCONT was a one-request DoS primitive against
+    any process owned by the service user (including PID 1)."""
+    with _registry_lock:
+        return _active_processes.get(pid)
+
+
 def pause_process(pid: int) -> dict:
+    entry = _registry_member(pid)
+    if not entry:
+        return {"error": f"Process {pid} is not a managed process"}
     try:
         os.kill(pid, signal.SIGSTOP)
         with _registry_lock:
-            entry = _active_processes.get(pid)
-            if entry:
-                entry["status"] = "paused"
+            entry["status"] = "paused"
         return {"success": True, "pid": pid, "status": "paused"}
     except Exception as e:
         return {"error": str(e)}
 
 
 def resume_process(pid: int) -> dict:
+    entry = _registry_member(pid)
+    if not entry:
+        return {"error": f"Process {pid} is not a managed process"}
     try:
         os.kill(pid, signal.SIGCONT)
         with _registry_lock:
-            entry = _active_processes.get(pid)
-            if entry:
-                entry["status"] = "running"
+            entry["status"] = "running"
         return {"success": True, "pid": pid, "status": "running"}
     except Exception as e:
         return {"error": str(e)}
@@ -223,6 +233,10 @@ class ResourceMonitor:
         return self.sample()
 
     def get_process_usage(self, pid: int) -> dict:
+        # D-9 guard: usage introspection is limited to managed processes —
+        # psutil on an arbitrary PID leaks system activity to any caller.
+        if pid not in _active_processes:
+            return {"pid": pid, "error": "Not a managed process"}
         try:
             import psutil
             p = psutil.Process(pid)
