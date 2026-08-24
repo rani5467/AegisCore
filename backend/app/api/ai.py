@@ -158,6 +158,8 @@ async def ai_chat(request: Request, req: ChatRequest, user=Depends(get_current_u
                     MISSION_REGISTRY[user.username].cancel()
 
             async def mission_wrapper():
+                _mid = None
+                _reconcile = lambda *a, **k: None
                 try:
                     logger.info("Starting mission wrapper for goal: %s", req.message[:100])
 
@@ -182,6 +184,16 @@ async def ai_chat(request: Request, req: ChatRequest, user=Depends(get_current_u
 
                     _hb = _aio.create_task(_mission_heartbeat())
                     try:
+                        # F-9: the mission leaves a trace from LAUNCH — a
+                        # status=running row reconciled on every exit path.
+                        try:
+                            from app.services.mission_persistence import mark_running, reconcile_interrupted
+                            _mid = mark_running(user.username, req.message, req.target)
+                            _reconcile = lambda s="interrupted", r="": reconcile_interrupted(_mid, s, r)
+                        except Exception:
+                            logger.error("Mission launch-record crashed", exc_info=True)
+                            _reconcile = lambda *a, **k: None
+
                         # P0-5: persistent red banner into the mission trace
                         # whenever unrestricted mode is active — the mode is
                         # never silent in a mission's recorded evidence.
@@ -205,17 +217,25 @@ async def ai_chat(request: Request, req: ChatRequest, user=Depends(get_current_u
                         # P0-2: the final MissionState is persisted — never discarded.
                         try:
                             from app.services.mission_persistence import persist_final_state
-                            _mid = persist_final_state(user.username, _final_state)
-                            if _mid:
-                                logger.info("Mission persisted: %s", _mid)
+                            _mid2 = persist_final_state(user.username, _final_state,
+                                                        mission_id=_mid)
+                            if _mid2:
+                                logger.info("Mission persisted: %s", _mid2)
                         except Exception:
                             logger.error("Mission persistence crashed", exc_info=True)
                     finally:
                         _hb.cancel()
                     logger.info("Mission wrapper completed successfully.")
+                except asyncio.CancelledError:
+                    _reconcile("cancelled", "supervisor_stop")
+                    raise
                 except Exception as e:
                     import traceback
                     logger.error("MISSION WRAPPER CRASHED: %s", e, exc_info=True)
+                    try:
+                        _reconcile("failed", str(e)[:200])
+                    except Exception:
+                        pass
                 finally:
                     async with _mission_lock:
                         if MISSION_REGISTRY.get(user.username) == task:

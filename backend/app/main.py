@@ -34,6 +34,16 @@ if not getattr(config, "HEXSTRIKE_UNRESTRICTED_MODE", False):
 # Auto-create tables on first run as fallback
 Base.metadata.create_all(bind=engine)
 
+# F-9: missions left 'running' by a previous process are reconciled as
+# interrupted at boot — a restart never silently erases mission state.
+try:
+    from app.services.mission_persistence import reconcile_stale_running
+    _stale = reconcile_stale_running()
+    if _stale:
+        logger.warning("Reconciled %d mission(s) left running by a previous process", _stale)
+except Exception:
+    logger.error("Stale-mission reconciliation crashed", exc_info=True)
+
 # Bootstrap admin user if none exists
 # (skipped for the disposable test database — conftest seeds its own admin)
 from app.core import security

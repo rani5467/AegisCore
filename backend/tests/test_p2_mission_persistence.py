@@ -128,10 +128,10 @@ class TestMissionWrapperPersists:
         captured = {}
         real_persist = mission_persistence.persist_final_state
 
-        def spy_persist(username, final_state):
+        def spy_persist(username, final_state, mission_id=None):
             captured["username"] = username
             captured["state"] = final_state
-            return real_persist(username, final_state)
+            return real_persist(username, final_state, mission_id=mission_id)
 
         from unittest.mock import patch
         # dedicated portal so the background mission task survives across
@@ -210,3 +210,87 @@ class TestMissionAPI:
 
         allowed = client.get("/api/v1/missions/all", headers=auth_headers).json()
         assert allowed["count"] == 2
+
+
+from unittest.mock import patch
+
+
+class TestF9RunningRowReconciliation:
+    """F-9: every mission leaves a trace — a status=running row at launch,
+    reconciled to its terminal state on success, cancellation, crash, or
+    process restart."""
+
+    def test_mark_running_creates_row(self):
+        from app.services.mission_persistence import mark_running, get_mission
+        mid = mark_running("admin", "long recon", "10.0.0.11:3000")
+        row = get_mission(mid)
+        assert row["status"] == "running"
+        assert row["username"] == "admin"
+
+    def test_success_updates_same_row_no_duplicate(self):
+        from app.services.mission_persistence import (
+            mark_running, persist_final_state, get_mission)
+        mid = mark_running("admin", "goal-x", None)
+        returned = persist_final_state("admin", _final_state(), mission_id=mid)
+        assert returned == mid
+        assert len(mission_persistence.list_missions(username="admin")) == 1
+        assert get_mission(mid)["status"] == "complete"
+
+    def test_reconcile_interrupted_and_cancelled(self):
+        from app.services.mission_persistence import (
+            mark_running, reconcile_interrupted, get_mission)
+        m1 = mark_running("admin", "g1", None)
+        reconcile_interrupted(m1, "cancelled", "supervisor_stop")
+        assert get_mission(m1)["status"] == "cancelled"
+        assert get_mission(m1)["stopped_reason"] == "supervisor_stop"
+        # only transitions FROM running (idempotent-ish guard)
+        reconcile_interrupted(m1, "failed", "x")
+        assert get_mission(m1)["status"] == "cancelled"
+
+    def test_boot_sweep_reconciles_stale_running(self):
+        from app.services.mission_persistence import (
+            mark_running, reconcile_stale_running, get_mission)
+        m1 = mark_running("admin", "dead-process", None)
+        n = reconcile_stale_running()
+        assert n >= 1
+        assert get_mission(m1)["status"] == "interrupted"
+        assert get_mission(m1)["stopped_reason"] == "process_restart"
+
+    def test_cancelled_mission_via_api_leaves_row(self, client, auth_headers):
+        """The exact defect: /ai/stop used to leave NO trace."""
+        from app.api import ai as ai_mod
+        from app.nexus import planner as planner_mod
+
+        async def fake_llm(*a, **k):
+            return {"response": "ok", "thought": "t"}
+
+        class FP:
+            def __init__(self, callback=None):
+                pass
+            async def create_initial_plan(self, g, t):
+                return MissionState(goal=g, target=t)
+
+        async def hang(*a, **k):
+            await asyncio.sleep(600)
+
+        with TestClient(app) as wc:
+            with patch.object(ai_mod, "call_litellm", fake_llm), \
+                 patch.object(ai_mod, "run_mission", hang), \
+                 patch.object(planner_mod, "Planner", FP), \
+                 patch.dict("app.api.ai.MISSION_REGISTRY", {}):
+                resp = wc.post("/api/v1/ai/chat", json={
+                    "message": "scan 10.0.0.11 open ports and exploit",
+                    "target": "10.0.0.11:3000", "mode": "mission"},
+                    headers=auth_headers)
+                assert resp.json()["status"] == "mission_started"
+                time.sleep(0.4)
+                stop = wc.post("/api/v1/ai/stop", headers=auth_headers).json()
+                assert stop["status"] == "success"
+                for _ in range(100):
+                    if not ai_mod.MISSION_REGISTRY:
+                        break
+                    time.sleep(0.05)
+
+        rows = client.get("/api/v1/missions", headers=auth_headers).json()["missions"]
+        cancelled = [m for m in rows if m["status"] == "cancelled"]
+        assert cancelled, f"no cancelled row among {[m['status'] for m in rows]}"
