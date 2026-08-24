@@ -29,14 +29,14 @@ case "$MODE" in
         echo "[*] Starting AegisCore in PRODUCTION mode..."
         kill_existing
         cd "$BACKEND_DIR"
-        exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8005
+        exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8005
         ;;
     dev)
         echo "[*] Starting AegisCore in DEV mode..."
         kill_existing
         # Start backend with reload
         cd "$BACKEND_DIR"
-        python -m uvicorn app.main:app --host 0.0.0.0 --port 8005 --reload &
+        python -m uvicorn app.main:app --host 127.0.0.1 --port 8005 --reload &
         BACKEND_PID=$!
         # Start frontend dev server
         cd "$FRONTEND_DIR"

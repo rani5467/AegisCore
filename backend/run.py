@@ -22,5 +22,5 @@ if __name__ == "__main__":
     time.sleep(1.5)
     
     logging.getLogger(__name__).info("Starting %s on port %d...", config.TITLE, PORT)
-    uvicorn.run("app.main:app", host="0.0.0.0", port=PORT, reload=True)
+    uvicorn.run("app.main:app", host="127.0.0.1", port=PORT, reload=True)
 
