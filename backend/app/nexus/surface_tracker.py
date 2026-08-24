@@ -24,6 +24,7 @@ step still passes CommandProposal -> exec_gate -> HITL -> executor -> audit.
 """
 from __future__ import annotations
 
+import copy
 import re
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
@@ -546,7 +547,13 @@ def register_surfaces(state: MissionState, hints: List[Tuple[str, Optional[int]]
         key = surface_key(path, host)
         s = reg.get(key)
         if s is None:
-            s = dict(_EMPTY_SURFACE)
+            # Phase 8 fix: deep-copy the template. A shallow dict() copy
+            # aliases the template's evidence_refs/test_history/
+            # evidence_item_refs lists, so the first mission appending
+            # evidence corrupted _EMPTY_SURFACE itself — every later mission
+            # then inherited phantom evidence (order-dependent confidence
+            # inflation, cross-mission state leak).
+            s = copy.deepcopy(_EMPTY_SURFACE)
             s["path"] = normalize_path(path)
             s["host"] = host or ""
             s["value_class"], s["value_score"] = classify_surface(path)

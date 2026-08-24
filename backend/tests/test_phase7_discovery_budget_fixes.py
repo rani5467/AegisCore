@@ -485,3 +485,47 @@ def json_keys(obj, acc=None):
         for x in obj:
             json_keys(x, acc)
     return acc
+
+
+class TestSurfaceTemplateIsolation:
+    """Phase 8: register_surfaces must deep-copy the _EMPTY_SURFACE template.
+
+    Regression: the shallow dict() copy aliased the template's
+    evidence_refs/test_history/evidence_item_refs lists, so the first
+    mission's evidence leaked into every later mission in the same process —
+    surfacing as the order-dependent failure of
+    TestAuthSurfaceBinding::test_login_surface_creates_auth_candidate
+    (phantom evidence inflated n_src and pushed candidate confidence to the
+    0.9 proof cap).
+    """
+
+    def test_register_surfaces_never_mutates_template(self):
+        from app.nexus import surface_tracker
+        from app.nexus.models import MissionState
+        before = repr(surface_tracker._EMPTY_SURFACE)
+        st = MissionState(goal="g", target="http://127.0.0.1:3000")
+        surface_tracker.register_surfaces(
+            st, [("/login", None)], source_tool="browser_observe",
+            evidence_ref="e7", host="127.0.0.1:3000")
+        assert repr(surface_tracker._EMPTY_SURFACE) == before
+
+    def test_second_mission_inherits_no_phantom_evidence(self):
+        from app.nexus import surface_tracker
+        from app.nexus.models import MissionState
+
+        def fresh():
+            return MissionState(goal="g", target="http://127.0.0.1:3000")
+
+        a = fresh()
+        surface_tracker.register_surfaces(a, [("/login", None)],
+                                          source_tool="browser_observe",
+                                          evidence_ref=["a1", "a2"],
+                                          host="127.0.0.1:3000")
+        b = fresh()
+        surface_tracker.register_surfaces(b, [("/login", None)],
+                                          source_tool="browser_observe",
+                                          evidence_ref="b1",
+                                          host="127.0.0.1:3000")
+        s = surface_tracker.get_surface(b, "/login", "127.0.0.1:3000")
+        assert s["evidence_refs"] == ["b1"]
+        assert s["test_history"] == []
