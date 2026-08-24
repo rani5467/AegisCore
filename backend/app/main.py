@@ -142,6 +142,10 @@ app.include_router(process_api.router, prefix=API_PREFIX, tags=["Process Managem
 app.include_router(process_api._signal_router, prefix=API_PREFIX, tags=["Process Management"])
 app.include_router(strix_api.router, prefix=API_PREFIX, tags=["Strix Tools"])
 
+# P0-2: durable mission records
+from app.api import mission_api
+app.include_router(mission_api.router, prefix=API_PREFIX, tags=["Missions"])
+
 # WebSocket routes (not versioned)
 app.include_router(ws.router)
 app.include_router(nexus_ws.router)

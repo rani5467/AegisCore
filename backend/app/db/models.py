@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, JSON, ForeignKey, Boolean
+from sqlalchemy import Column, Integer, String, Float, DateTime, JSON, ForeignKey, Boolean, Text
 from sqlalchemy.orm import relationship
 import datetime
 from app.db.session import Base
@@ -96,4 +96,36 @@ class AuditLog(Base):
     command = Column(String, nullable=True)
     status = Column(String)
     timestamp = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
+
+
+class Mission(Base):
+    """P0-2: durable record of every completed mission run.
+
+    Stores the final (redacted) MissionState dump so missions survive
+    process restarts and are auditable/retrievable per user.
+    """
+
+    __tablename__ = "missions"
+
+    id = Column(String, primary_key=True, index=True)
+    goal = Column(String, nullable=False)
+    target = Column(String, nullable=True)
+
+    username = Column(String, index=True, nullable=True)
+    status = Column(String, index=True, default="incomplete")
+    stopped_reason = Column(String, default="")
+    plan_source = Column(String, default="")
+    model_used = Column(String, default="")
+
+    iterations = Column(Integer, default=0)
+    steps_total = Column(Integer, default=0)
+    flags_captured = Column(JSON, default=list)
+    findings = Column(JSON, default=list)
+
+    report = Column(Text, nullable=True)
+    state_json = Column(JSON)
+
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc))
+    duration_seconds = Column(Float, default=0.0)
 

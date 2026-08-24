@@ -197,7 +197,19 @@ async def ai_chat(request: Request, req: ChatRequest, user=Depends(get_current_u
                         _state = await _planner.create_initial_plan(req.message, req.target or "127.0.0.1")
 
                         # Run full mission with the pre-generated plan (avoids double generation)
-                        await run_mission(goal=req.message, target=req.target, callback=nexus_ws_callback, ai_analysis=response_text, initial_state=_state, explicit_mission=explicit_mission)
+                        _final_state = await run_mission(
+                            goal=req.message, target=req.target,
+                            callback=nexus_ws_callback, ai_analysis=response_text,
+                            initial_state=_state, explicit_mission=explicit_mission)
+
+                        # P0-2: the final MissionState is persisted — never discarded.
+                        try:
+                            from app.services.mission_persistence import persist_final_state
+                            _mid = persist_final_state(user.username, _final_state)
+                            if _mid:
+                                logger.info("Mission persisted: %s", _mid)
+                        except Exception:
+                            logger.error("Mission persistence crashed", exc_info=True)
                     finally:
                         _hb.cancel()
                     logger.info("Mission wrapper completed successfully.")
