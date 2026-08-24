@@ -7,6 +7,7 @@ from app.api.auth import get_current_user
 from app.services import kali
 from app.services.audit import log_action
 from app.core.rate_limiter import limiter
+from app.api.ws import broadcast
 import shlex
 
 _logger = logging.getLogger(__name__)
@@ -95,7 +96,6 @@ async def terminal_exec(request: Request, body: dict, user=Depends(get_current_u
     log_action(user.username, "terminal_exec", command=command_str, status="started")
 
     if base_cmd not in ALLOWED_COMMANDS:
-        from app.api.ws import broadcast
         msg = f"⛔ Commande '{base_cmd}' non autorisée par la politique de sécurité NEXUS."
         await broadcast("terminal", {"type": "SPV_ALERT", "reason": msg, "command": command_str})
         return {"output": msg, "status": "blocked"}
@@ -118,7 +118,6 @@ async def terminal_exec(request: Request, body: dict, user=Depends(get_current_u
     # --- LIVE AI TACTICAL SUGGESTION (non-blocking) ---
     if result.get("status") != "blocked":
         from app.services import ai_service
-        from app.api.ws import broadcast
 
         async def _suggest():
             try:
