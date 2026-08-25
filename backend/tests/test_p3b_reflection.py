@@ -453,3 +453,70 @@ def test_mission_state_serializes_outcomes_and_context():
     assert data["mission_context"]["network_mode"] == "localhost-only"
     assert data["execution_outcomes"][0]["failure_type"] == "SSRF_DENIED"
     assert data["execution_outcomes"][0]["retryable"] is False
+
+# ── 10. Raw-JSON reflection fallback must not crash on dict new_steps ────────
+# Production incident (Juice Shop mission d4270818…): provider throttle failed
+# the validated call; the raw fallback returned new_steps as plain dicts and
+# reflect() crashed with AttributeError ('dict' has no model_dump), failing
+# the whole mission after one iteration.
+
+def test_reflect_accepts_raw_dict_new_steps(monkeypatch):
+    from app.nexus.planner import Planner as MissionPlanner, _default_callback
+    from app.nexus.models import MissionState, MissionStep
+    from app.nexus.execution_outcome import MissionContext
+
+    async def throttled(*a, **kw):
+        raise Exception("rate_limit: 429 Too Many Requests")
+    monkeypatch.setattr("app.nexus.planner.generate_validated", throttled)
+
+    async def raw_json(*a, **kw):
+        return ('{"mission_complete": false, "decision": "continue", '
+                '"new_steps": [{"id": 9, "description": "probe ftp dir", '
+                '"tool": "local_http_fetch", '
+                '"command": "local_http_fetch http://127.0.0.1:3000/ftp/"}]}')
+    monkeypatch.setattr("app.nexus.planner.generate_ai_response", raw_json)
+    monkeypatch.setattr("app.nexus.planner.route_task",
+                        lambda *a, **kw: type("D", (), {"model": "e2b"})())
+    monkeypatch.setattr("app.nexus.planner.get_model_name", lambda m: "test-model")
+
+    planner = MissionPlanner(callback=_default_callback)
+    st = MissionState(goal="pentest juice shop", target="127.0.0.1:3000",
+                      mission_context=MissionContext.from_target("127.0.0.1").to_dict())
+    st.steps.append(MissionStep(id=1, description="reachability",
+                                tool="local_http_fetch",
+                                command="local_http_fetch http://127.0.0.1:3000/",
+                                status="done"))
+    st.current_step = 0
+
+    done = _run(planner.reflect(st))          # must not raise
+    assert done is False                       # a new step was queued
+    appended = st.steps[-1]
+    assert len(st.steps) == 2
+    assert appended.description == "probe ftp dir"
+    assert appended.tool == "local_http_fetch"
+    assert appended.command == "local_http_fetch http://127.0.0.1:3000/ftp/"
+    assert appended.status == "pending"
+
+
+# ── 11. Fallback plan for http targets must be web-capable ───────────────────
+# Production incident: AI planning failed (provider throttle) and the generic
+# ping/ip fallback wasted the first two steps of a Juice Shop mission
+# (ping cannot resolve a URL; ip addr is irrelevant).
+
+def test_fallback_plan_for_http_target_is_web_capable():
+    from app.nexus.planner import _generate_fallback_plan
+    steps = _generate_fallback_plan(
+        "pentest the local juice shop", "http://127.0.0.1:3000")
+    assert steps, "fallback plan must not be empty"
+    tools = [s["tool"] for s in steps]
+    assert "ping" not in tools and "ip" not in tools
+    assert tools[0] == "local_http_fetch"
+    assert any("3000" in s["command"] for s in steps)
+    assert any("robots.txt" in s["command"] for s in steps)
+    assert all(len(s["command"]) < 400 for s in steps)
+
+
+def test_fallback_plan_non_http_unchanged():
+    from app.nexus.planner import _generate_fallback_plan
+    steps = _generate_fallback_plan("scan host", "192.168.1.7")
+    assert [s["tool"] for s in steps] == ["ping", "ip"]

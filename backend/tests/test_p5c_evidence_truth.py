@@ -435,3 +435,38 @@ def test_evidence_truth_report_has_no_confirmed_without_proof():
     assert not any(f.validation_status == "confirmed"
                    for f in st.findings if f.category == "vulnerability")
     assert "[CONFIRMED]" not in (report or "")
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Part G — negative-scan statements and prose "service" facts (Juice Shop run)
+# ════════════════════════════════════════════════════════════════════════════
+
+def test_negative_scan_result_never_becomes_vulnerability_finding():
+    """'sql injection scan result: negative — all tested parameters appear
+    non-injectable' was synthesized as a HIGH-severity suspected finding.
+    A negative statement asserts absence; it must produce no finding."""
+    from app.nexus.synthesis import synthesize_findings
+    st = _state_with_evidence([
+        ("sqlmap", "sql injection scan result: negative — all tested parameters appear non-injectable at default settings"),
+        ("observer", "no vulnerabilities confirmed in this scan pass"),
+    ])
+    vuln = [f for f in synthesize_findings(st) if f.category == "vulnerability"]
+    assert vuln == []
+
+
+def test_prose_service_word_does_not_create_identity_finding():
+    """Facts that merely contain the word 'service' ('ping failed ... name or
+    service not known') produced junk findings like 'Service identified:
+    not known'. Only real tech tokens (or an explicit numbered port) may name
+    a service-identity finding."""
+    from app.nexus.synthesis import _service_name
+    from app.nexus.evidence import EvidenceItem
+
+    def ev(fact):
+        return EvidenceItem(id="e1", source_tool="ping", target="127.0.0.1",
+                            observation=fact, normalized_fact=fact.lower())
+
+    assert _service_name(ev("ping failed with dns error: 'http://x' was passed as a url — name or service not known")) == ""
+    assert _service_name(ev("development server stack such as node or react likely")) == ""
+    # real identity still recognized
+    assert "nginx" in _service_name(ev("server: nginx 1.24 running on port 80"))

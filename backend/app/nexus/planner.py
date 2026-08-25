@@ -203,6 +203,31 @@ def _generate_fallback_plan(goal: str, target: str) -> List[Dict[str, Any]]:
 
     if steps:
         return steps
+
+    # Web-target fallback: when AI planning is unavailable the generic
+    # ping/ip plan wastes the mission's first steps (ping cannot resolve a
+    # URL; local interface data is irrelevant). For http(s) targets produce a
+    # minimal, capability-safe web reconnaissance plan instead.
+    url_m = re.search(r"https?://[^\s'\"]+", f"{goal} {target}")
+    if url_m:
+        from urllib.parse import urlsplit as _urlsplit
+        _u = _urlsplit(url_m.group(0))
+        _host = _u.hostname or "127.0.0.1"
+        _port = _u.port or (443 if _u.scheme == "https" else 80)
+        _base = f"{_u.scheme}://{_host}:{_port}"
+        return [
+            {"id": 1, "description": f"Fetch homepage of {_base} with headers",
+             "tool": "local_http_fetch", "command": f"local_http_fetch {_base}/"},
+            {"id": 2, "description": f"Fingerprint service on port {_port}",
+             "tool": "nmap", "command": f"nmap -sV -p {_port} --script=http-title,http-server-header {_host}"},
+            {"id": 3, "description": "Check robots.txt for hidden paths",
+             "tool": "local_http_fetch", "command": f"local_http_fetch {_base}/robots.txt"},
+            {"id": 4, "description": "Enumerate common web paths",
+             "tool": "gobuster",
+             "command": ("gobuster dir -u " + _base +
+                         " -w /usr/share/wordlists/dirb/common.txt -t 20 -b 404 --no-error")},
+        ]
+
     _tgt = " ".join(target.split()) if target else "127.0.0.1"
     return [
         {"id": 1, "description": "Basic reconnaissance: scan network/host",
@@ -1708,10 +1733,14 @@ class Planner:
 
         if new_steps:
             for s in new_steps:
-                sd = s.model_dump()
+                # Validated-path items are pydantic models; the raw-JSON
+                # reflection fallback yields plain dicts. Accept both —
+                # a malformed provider response must never kill the mission.
+                sd = s.model_dump() if hasattr(s, "model_dump") else (
+                    s if isinstance(s, dict) else {})
                 await self._append_step(state, MissionStep(
                     id=0,
-                    description=sd.get("description", ""),
+                    description=str(sd.get("description", "") or ""),
                     tool=sd.get("tool"),
                     command=sd.get("command"),
                     status="pending"))
@@ -2009,11 +2038,15 @@ async def run_mission(goal: str, target: str = None,
                 state.status = "incomplete"
                 state.stopped_reason = "plateau"
                 break
-    except Exception:
+    except Exception as _mission_crash:
         import traceback
         traceback.print_exc()
         state.status = "failed"
-        await planner._emit("error", {"error": "Mission execution crashed"})
+        # every mission leaves a trace: record WHY it crashed, never silently
+        state.stopped_reason = "execution_crashed"
+        await planner._emit("error", {
+            "error": "Mission execution crashed",
+            "exception": f"{type(_mission_crash).__name__}: {_mission_crash}"})
 
     # Phase 6: final chain reconciliation (no chain may remain IN_PROGRESS).
     try:

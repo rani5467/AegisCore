@@ -54,6 +54,17 @@ _KNOWN_SERVICES: Set[str] = {
     "kerberos", "vnc", "rdp", "docker",
 }
 
+# Web stacks/frameworks a service-identity finding may be named after. A
+# service finding requires at least one REAL tech token — bare words that
+# merely co-occur with "service" ("name or service not known") must never
+# become findings.
+_TECH_TOKENS: Set[str] = _KNOWN_SERVICES | {
+    "basehttpserver", "simplehttp", "werkzeug", "gunicorn", "flask",
+    "cherrypy", "tornado", "uvicorn", "hypercorn", "express", "node",
+    "nodejs", "tomcat", "jetty", "swagger", "angular", "react", "vue",
+    "http", "https",
+}
+
 # Strong verification markers: single-source evidence containing these is
 # treated as validated (exploit success, flag capture, explicit confirmation).
 _VERIFICATION_MARKERS: Tuple[str, ...] = (
@@ -117,29 +128,35 @@ def _asset_of(item: EvidenceItem) -> str:
 def _service_name(item: EvidenceItem) -> str:
     """Extract a clean service identity from an observation.
 
-    Junk leading tokens (``is open``, ``identifies as``, ``detected``) are
-    skipped; the first two meaningful tokens are kept. Returns "" when nothing
-    meaningful remains (no finding is created for that observation).
+    Deterministic: a service identity must contain a KNOWN technology token
+    (nginx, ssh, basehttpserver, express, …); optionally followed by a
+    version number, which is kept. Prose that merely contains the word
+    "service"/"server"/"running" yields "" (no finding). Facts without any
+    tech token but with an explicit numbered port fall back to "port N".
     """
-    m = re.search(
-        r"(?:running|server|service(?: identified)?[:\s]*|is (?:an? )?)"
-        r"\s*([a-z0-9][a-z0-9 .\-/:()]{1,60})",
-        item.normalized_fact,
-    )
-    if not m:
+    fact = item.normalized_fact or ""
+    # Speculative phrasing ("likely node", "such as react") is not detection.
+    if re.search(
+            r"\b(likely|probably|possibly|suggest\w*|such as|may be|might be)\b",
+            fact):
         return ""
-    raw = m.group(1)
-    keep: List[str] = []
-    for tok in re.split(r"\s+", raw):
-        clean = re.sub(r"[^a-z0-9./+-]", "", tok.lower())
-        if not clean:
-            continue
-        if clean in _JUNK_TOKENS:
-            continue
-        keep.append(clean)
-        if len(keep) >= 2:
-            break
-    return " ".join(keep)
+    for tok in sorted(_TECH_TOKENS, key=len, reverse=True):
+        for m in re.finditer(rf"\b{re.escape(tok)}\b", fact):
+            # "dns error" / "http failed" describes a failure, not a service
+            tail = fact[m.end():m.end() + 12].lstrip()
+            if re.match(r"(?:error|failed|failure)\b", tail):
+                continue
+            # failure context right before the token ("error: 'http://…'")
+            head = fact[max(0, m.start() - 24):m.start()]
+            if re.search(r"\b(?:failed|failure|refused|unable|denied|"
+                         r"not known)\b[^.]*$", head):
+                continue
+            vm = re.search(
+                rf"\b{re.escape(tok)}\s*/?\s*v?(?:version\s)?(\d+(?:\.\d+)*)",
+                fact)
+            return f"{tok} {vm.group(1)}" if vm else tok
+    pm = re.search(r"\bport\s+(\d{2,5})\b", fact)
+    return f"port {pm.group(1)}" if pm else ""
 
 
 def _core_service(name: str) -> str:
@@ -178,9 +195,19 @@ def synthesize_findings(state, force: bool = False) -> List[Finding]:
         return out
 
     # ── Vulnerability-flavored facts (from observer/validated observations) ──
+    # A NEGATIVE scan statement ("sql injection scan result: negative",
+    # "non-injectable", "no vulnerabilities found") contains vuln keywords but
+    # asserts their ABSENCE — it must never become a (high-severity) finding.
+    _neg = re.compile(
+        r"(scan result:\s*negative|negative\s*[—-]|non-?injectab|not vulnerable|"
+        r"not injectable|no vulnerabilit|were?( found| detected)?\s*:?\s*none\b)",
+        re.I,
+    )
     vuln_groups: Dict[str, List[EvidenceItem]] = {}
     for item in items:
         text = item.normalized_fact
+        if _neg.search(text):
+            continue
         # The deterministic validation-result fact (a captured flag token)
         # is itself vulnerability-flavored proof evidence — it must feed the
         # finding pipeline regardless of the LLM observer's wording.
