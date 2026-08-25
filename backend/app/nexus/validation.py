@@ -583,8 +583,18 @@ def _surface_candidate(state: MissionState, host: str, path: str,
         _scat = "web_file_access"
         _sbase = _BASE_CONFIDENCE.get("web_file_access", 0.50)
     elif _cls == "data" and _params_hint:
-        _scat = "sql_injection"
-        _sbase = _BASE_CONFIDENCE.get("sql_injection", 0.55)
+        # Stage 2 refinement: a parameterized data surface is an SQLi
+        # hypothesis ONLY with corroborating injection wording or a numeric
+        # identifier. Bare links like '/search?q=test' previously became
+        # the misattributed sql_injection cluster observed in every
+        # black-box run.
+        if re.search(r"(inject|sql|\berror\b)", text, re.I) \
+                or re.search(r"=\d", _ep_path):
+            _scat = "sql_injection"
+            _sbase = _BASE_CONFIDENCE.get("sql_injection", 0.55)
+        else:
+            _scat = "web_configuration"
+            _sbase = _BASE_CONFIDENCE.get("web_configuration", 0.40)
     else:
         _scat = "web_configuration"
         _sbase = _BASE_CONFIDENCE.get("web_configuration", 0.40)
@@ -723,11 +733,11 @@ def _candidate_from_item(item: EvidenceItem, fallback_target: str,
                                   item.source_tool, _n_src, counter)
     # ── Stage 1/2 (reasoning study §10): the STRUCTURED request binding is
     # authoritative for target selection. Free-text path mentions are only
-    # a fallback for legacy unbound items — prose must never re-bind a fact
-    # to an unrelated whitelisted path ("sql ... /backup" on an item whose
-    # request was GET /products?id=1 targets /products). Unbound items get
-    # a GENERIC path?query parse before the old whitelist fallback.
-    if _bound_ep:
+    # a fallback for legacy/unbound items — prose must never re-bind a fact
+    # to an unrelated whitelisted path. A ROOT binding ("/", i.e. "this was
+    # seen while browsing the homepage") does not override a SPECIFIC
+    # endpoint mentioned in the very same fact.
+    if _bound_ep and _bound_ep != "/":
         path = _bound_ep + (f"?{_bound_param}=" if _bound_param else "")
     else:
         m = _ENDPOINT_RE.search(text)
@@ -740,17 +750,28 @@ def _candidate_from_item(item: EvidenceItem, fallback_target: str,
             from app.nexus.evidence import parse_request_binding as _prb
             path = _prb(item.request_url)[0] or None
     category = _category_of(text, path)
-    # Stage 2 disambiguation: artifact wording ("credential database …") on
-    # a file-classified surface is FILE ACCESS — "database" alone must not
-    # mislabel it as injectable; explicit injection language still wins.
+    # Stage 2 disambiguation 1: artifact wording ("credential database …")
+    # on a file-classified surface is FILE ACCESS — "database" alone must
+    # not mislabel it as injectable; explicit injection language still wins.
     if category == "sql_injection" and path \
             and not re.search(r"\binject", text, re.I):
         from app.nexus.surface_tracker import classify_surface as _csf
         try:
-            if _csf(path.split("?")[0].lstrip("/"))[0] == "file":
+            _p_only = path.split("?")[0].lstrip("/")
+            if _csf(_p_only)[0] == "file" or re.search(
+                    r"\.(sql|bak|zip|dump|tar|gz|tgz|db|sqlite)([?#]|$)",
+                    _p_only, re.I):
                 category = "web_file_access"
         except Exception:
             pass
+    # Stage 2 disambiguation 2: a bare '.sql/.bak/.dump' EXTENSION token in
+    # prose names an artifact — without injection/error/syntax language it
+    # can never carry the sql_injection class by itself.
+    if category == "sql_injection" and re.search(
+            r"\.(?:sql|bak|dump|sqlite)\b", text, re.I) and not re.search(
+            r"(inject|\berror\b|syntax|union\s+select|\bor\s+1\s*=\s*1\b)",
+            text, re.I):
+        category = "web_file_access" if path else "web_configuration"
     if not category:
         return None
     if path:

@@ -194,7 +194,16 @@ def test_surface_candidate_category_follows_value_class():
     file_c = _surface_candidate(st, "127.0.0.1:3000", "/ftp", "endpoint '/ftp' found", "e2", "local_http_fetch", 1, counter)
     assert file_c.category == "web_file_access"
     data = _surface_candidate(st, "127.0.0.1:3000", "/search?q=x", "endpoint '/search' found", "e3", "local_http_fetch", 1, counter)
-    assert data.category == "sql_injection"
+    # Stage 2 fix (reasoning study §10/§12): a bare parameterized data
+    # surface is NO LONGER auto-labeled sql_injection — that heuristic
+    # produced the misattributed SQLi cluster in every black-box run. It
+    # stays web_configuration unless injection wording or a numeric
+    # identifier corroborates the class.
+    assert data.category == "web_configuration"
+    numeric = _surface_candidate(st, "127.0.0.1:3000", "/search?q=3",
+                                 "endpoint '/search?q=3' found", "e3b",
+                                 "local_http_fetch", 1, counter)
+    assert numeric.category == "sql_injection"
     api = _surface_candidate(st, "127.0.0.1:3000", "/rest/products", "endpoint '/rest/products' found", "e5", "local_http_fetch", 1, counter)
     assert api.category == "web_configuration"
     reg = _surface_candidate(st, "127.0.0.1:3000", "/zimbra", "endpoint '/zimbra' found", "e4", "local_http_fetch", 1, counter)

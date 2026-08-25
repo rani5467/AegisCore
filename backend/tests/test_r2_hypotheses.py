@@ -191,3 +191,67 @@ def test_r2_10_text_categories_recognize_ssrf_and_xss():
     assert _category_of("identified ssrf risk vector on host", None) == "ssrf"
     assert _category_of("input reflected in response without encoding",
                         None) == "xss"
+
+
+def test_r2_11_data_surface_needs_signal_for_sql_class():
+    """A bare data-surface link ('search?q=test') must NOT become an
+    sql_injection hypothesis without any injection-corroborating wording
+    or a numeric identifier; the misattributed-SQLi cluster came from this."""
+    from app.nexus.validation import generate_validation_candidates
+    st = _mission()
+    st.evidence_items = [EvidenceItem(
+        id="eS", source_tool="local_http_fetch", target=st.target,
+        observation="search results page rendered",
+        normalized_fact="search results page rendered for query",
+        timestamp=time.time(), endpoint="/search", method="GET",
+        parameter="q", request_url=f"{st.target}/search?q=test")]
+    cands = [c for c in generate_validation_candidates(st)
+             if "/search" in c.target]
+    assert cands
+    assert all(c.category != "sql_injection" for c in cands)
+
+
+def test_r2_12_numeric_or_injective_data_surfaces_stay_sql():
+    from app.nexus.validation import generate_validation_candidates
+    st = _mission()
+    st.evidence_items = [
+        EvidenceItem(id="eN", source_tool="local_http_fetch", target=st.target,
+                     normalized_fact="endpoint '/products?id=1' found in local_http_fetch output",
+                     timestamp=time.time()),
+        EvidenceItem(id="eI", source_tool="local_http_fetch", target=st.target,
+                     normalized_fact="database error observed on products listing while injecting quote",
+                     timestamp=time.time(), endpoint="/products"),
+    ]
+    cands = generate_validation_candidates(st)
+    sql_targets = [c.target for c in cands if c.category == "sql_injection"]
+    assert any("products?id=1" in t for t in sql_targets), \
+        f"numeric-id data surface should stay sql: {sql_targets}"
+    assert any(t.rstrip('/').endswith('/products') for t in sql_targets), \
+        f"explicit injection evidence should stay sql: {sql_targets}"
+
+
+def test_r2_13_sql_dump_extension_is_file_access():
+    from app.nexus.validation import generate_validation_candidates
+    st = _mission()
+    st.evidence_items = [EvidenceItem(
+        id="eQ", source_tool="local_http_fetch", target=st.target,
+        observation="robots.txt lists backup.sql",
+        normalized_fact="robots.txt disallows /backup.sql",
+        timestamp=time.time())]
+    cands = [c for c in generate_validation_candidates(st)
+             if "backup.sql" in c.target and "eQ" in c.evidence_refs]
+    assert all(c.category != "sql_injection" for c in cands), \
+        "a .sql artifact path must never be labeled injectable"
+
+
+def test_r2_14_unbound_search_link_not_sql_via_surface_route():
+    from app.nexus.validation import generate_validation_candidates
+    st = _mission()
+    st.evidence_items = [EvidenceItem(
+        id="eU", source_tool="local_http_fetch", target=st.target,
+        normalized_fact="endpoint '/search?q=test' found in local_http_fetch output",
+        timestamp=time.time())]
+    cands = [c for c in generate_validation_candidates(st)
+             if c.category == "sql_injection"]
+    assert not any("/search" in c.target for c in cands), (
+        "bare search link must not join the misattributed SQLi cluster")
