@@ -24,7 +24,7 @@ def _mock_provider(monkeypatch):
 
     calls = {"run_mission": [], "kwargs": None}
 
-    async def fake_run_mission(goal, target=None, callback=None, ai_analysis="", initial_state=None, explicit_mission=False):
+    async def fake_run_mission(goal, target=None, callback=None, ai_analysis="", initial_state=None, explicit_mission=False, mission_id=""):
         calls["run_mission"].append({"goal": goal, "target": target, "callback": callback, "explicit_mission": explicit_mission})
 
     monkeypatch.setattr("app.api.ai.call_litellm", fake_llm)

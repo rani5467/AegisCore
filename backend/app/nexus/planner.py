@@ -707,6 +707,24 @@ def note_iteration_cap_stop(state: MissionState) -> None:
     state.stopped_reason = "iteration_cap_reached"
 
 
+def _request_binding_from_argv(argv: List[str], tool: str) -> tuple:
+    """Stage 1: derive (request_url, http_method) from a step's argv.
+
+    Only local_http_fetch steps carry a direct request identity; other
+    tools bind to "" (their observations stay unbound rather than wrongly
+    scoped to the mission root)."""
+    if tool != "local_http_fetch" or not argv:
+        return "", ""
+    url = next((a for a in argv if isinstance(a, str)
+                and a.startswith("http")), "")
+    method = ""
+    for i, a in enumerate(argv):
+        if a in ("-m", "--method") and i + 1 < len(argv):
+            method = str(argv[i + 1]).upper()
+            break
+    return url, method
+
+
 def finalize_mission_status(state: MissionState) -> None:
     """Settle the final mission status when the loop ended without an explicit
     verdict: preserved failures/explicit-incompletes, never an unearned
@@ -1338,8 +1356,13 @@ class Planner:
                 observations.append(_art["fact"])
         except Exception as e:
             logger.warning(f"artifact record failed: {e}")
+        # Stage 1: bind observations to the REQUEST that produced them
+        # (reasoning study §10 LOST#1 — previously every fact inherited the
+        # mission-level target, collapsing all assets onto the root).
+        _req_url, _req_method = _request_binding_from_argv(argv, tool)
         new_items, new_facts = self.evidence_store.add(
-            str(step.id), tool, state.target or "", observations)
+            str(step.id), tool, state.target or "", observations,
+            request_url=_req_url, method=_req_method)
         sync_state_evidence(state, self.evidence_store)
 
         # ── P9: surface registry + structured application facts ──

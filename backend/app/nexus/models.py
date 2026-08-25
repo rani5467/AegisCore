@@ -55,6 +55,20 @@ class EvidenceItem(BaseModel):
     confidence: float = 0.5
     references: List[str] = Field(default_factory=list)
     sources: List[str] = Field(default_factory=list)     # distinct corroborating tools
+    # ── Stage 1: structured request binding (reasoning study §23) ──
+    # The observation is annotated with the REQUEST(S) that produced it.
+    # Empty on legacy items; candidate generation trusts these over
+    # free-text path mentions. endpoint is the PATH ONLY ("/products");
+    # parameter the first observed query-parameter NAME ("id").
+    # ``cells`` records EVERY distinct structural cell ("GET /products?id")
+    # this fact was observed on — evidence identity remains the fact text
+    # (P4-B corroboration), while target-binding becomes multi-cell.
+    endpoint: str = ""
+    method: str = ""
+    parameter: str = ""
+    request_url: str = ""
+    request_urls: List[str] = Field(default_factory=list)
+    cells: List[str] = Field(default_factory=list)
 
 
 class Finding(BaseModel):

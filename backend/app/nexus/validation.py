@@ -652,8 +652,21 @@ def _candidate_from_item(item: EvidenceItem, fallback_target: str,
         _n_src = len(getattr(item, "sources", None) or [item.source_tool])
         return _surface_candidate(state, _host, _ep_path, text, item.id,
                                   item.source_tool, _n_src, counter)
-    m = _ENDPOINT_RE.search(text)
-    path = m.group(1) if m else None
+    # ── Stage 1 (reasoning study §10): the STRUCTURED request binding is
+    # authoritative for target selection. Free-text path mentions are only
+    # a fallback for legacy unbound items — prose must never re-bind a fact
+    # to an unrelated whitelisted path ("sql ... /backup" on an item whose
+    # request was GET /products?id=1 targets /products).
+    _bound_ep = (getattr(item, "endpoint", "") or "").strip()
+    _bound_param = (getattr(item, "parameter", "") or "").strip()
+    if _bound_ep:
+        path = _bound_ep + (f"?{_bound_param}=" if _bound_param else "")
+    else:
+        m = _ENDPOINT_RE.search(text)
+        path = m.group(1) if m else None
+        if path is None and (getattr(item, "request_url", "") or ""):
+            from app.nexus.evidence import parse_request_binding as _prb
+            path = _prb(item.request_url)[0] or None
     category = _category_of(text, path)
     if not category:
         return None
