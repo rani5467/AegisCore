@@ -7,6 +7,37 @@
 
 Convention: **[FACT]** = verified directly in source or a cited document; **[INFER]** = my conclusion from facts; **[LIMITATION]** = source could not be accessed.
 
+## 0. IMPLEMENTATION STATUS (post-implementation update, 2026-08-25)
+
+Status of every recommendation in this study after the staged implementation recorded in `docs/REASONING_ARCHITECTURE_IMPLEMENTATION.md`:
+
+| Study recommendation | Status | Where |
+|---|---|---|
+| Stage-0 bug bundle: `_known_query_param` per-endpoint scoping; chain BLOCKED unblock; ENABLES host guard; honest terminal reasons; memory mission scoping; product/products semantics | **IMPLEMENTED** | commits `c7fe285`, `567aef3` |
+| Evidence normalizer (structured binding: endpoint/method/parameter/cells/request_urls) | **IMPLEMENTED** | `54b5aa5` |
+| Candidate generation trusts structure over prose; generic path?query parsing for unbound facts | **IMPLEMENTED** | `54b5aa5`, `cc06bf0`, `567aef3` |
+| SSRF as first-class hypothesis class + structured url-param rule | **IMPLEMENTED** | `cc06bf0` |
+| XSS hypothesis class + percent-encoded canary probe + reflection detector (marker-gated) | **IMPLEMENTED** (suspected-level confirmation semantics preserved) | `cc06bf0` |
+| SQL error-signature probe/detector (marker-gated) | **IMPLEMENTED** | `cc06bf0` |
+| Misattributed-SQLi kill: data-surface signal/numeric gating; `.sql` extension disambiguation; root-binding override fix | **IMPLEMENTED** | `567aef3` |
+| Canonical probe identity (METHOD+host+path+param+class) unifying novelty definitions | **IMPLEMENTED** (suppression + registry dedup; probed_urls exact-dedup retained by design) | `3e8cb87` |
+| Coverage controller snapshot + reflection COVERAGE GAPS block | **IMPLEMENTED** (projection only; not yet scheduler authority) | `3e8cb87` |
+| Contradiction-aware evidence relations | **IMPLEMENTED** | `2c2ce0a` |
+| Attack-chain fixes: BLOCKED dead-end, ENABLES host, target-aware CONFIRMED verification, VERIFIES host guard | **IMPLEMENTED** (flag-global verification intentionally kept — CTF semantics) | `c7fe285`, `90f5457` |
+| Honest failure taxonomy (`iteration_cap_reached`; cell-scoped suppression events) | **PARTIALLY IMPLEMENTED** (cap reason + cells done; full taxonomy incl. WRONG_TARGET/SURFACE_EXHAUSTED states deferred) | `c7fe285` |
+| F-15 plan-phase timeout | **NOT IMPLEMENTED HERE** (pre-existing backlog item; unchanged) | — |
+| Hypothesis ledger as single scheduling authority (Option 3 trigger) | **DEFERRED** (gate: §28 benchmark evidence) | — |
+| Investigation DAG / Plan-on-Graph | **REJECTED for now** (§32 rationale stands) | — |
+| Multi-agent specialization; judge-LLM; always-on RAG; new vector DB | **REJECTED** | §32 |
+| Structured reflection contract fields + decision compiler | **PARTIALLY IMPLEMENTED** (deterministic COVERAGE GAPS block + existing validated JSON contract; compiler fields deferred) | `3e8cb87` |
+| Provider routing split (reflection-model routing experiment) | **DEFERRED** (separate cheap experiment) | — |
+| UNION/traversal/POST-form validation strategies | **DEFERRED** (next validation-depth slice) | — |
+| Chroma `store_tool_output` cross-mission "default" leak | **IMPLEMENTED** (mission-scoped collections) | `c7fe285` |
+
+Reasoning-layer before/after measurements on the real black-box observation streams: see implementation doc §1/§16.
+
+---
+
 ---
 
 ## 1. EXECUTIVE SUMMARY
