@@ -504,4 +504,87 @@ def investigation_summary(state: MissionState) -> Dict[str, Any]:
     out["chains_completed"] = sum(1 for c in chains if c.status == "SUCCEEDED")
     out["chains_blocked"] = sum(1 for c in chains if c.status == "BLOCKED")
     out["chains_abandoned"] = sum(1 for c in chains if c.status == "ABANDONED")
+    try:
+        out["coverage"] = coverage_snapshot(state)
+    except Exception:
+        pass
     return out
+
+# ── Stage 3: coverage controller (reasoning study §26) ────────────────────────
+# Answers "what meaningful hypothesis has NOT been tested yet?" instead of
+# "what can I generate from the latest text?". Pure projection over existing
+# registries (surfaces, potential_findings, candidate_validation trackers) —
+# no new state, no I/O, no execution.
+
+_COVER_CLASS_CAP = 8
+_COVER_SURFACE_CAP = 8
+
+
+def coverage_snapshot(state: MissionState) -> Dict[str, Any]:
+    """Deterministic per-class validation coverage + unprobed high-value
+    surfaces + candidate surfaces whose hypothesis class has never had a
+    single validation attempt anywhere in the mission."""
+    classes: Dict[str, Dict[str, Any]] = {}
+    for pf in getattr(state, "potential_findings", None) or []:
+        cat = (pf.category or "unknown").strip() or "unknown"
+        entry = classes.setdefault(cat, {"candidates": 0, "tested": False})
+        entry["candidates"] += 1
+    trackers = getattr(state, "candidate_validation", None) or {}
+    for key, t in trackers.items():
+        cat = key.split("|", 1)[0] if isinstance(key, str) and "|" in key else ""
+        try:
+            attempts = int((t or {}).get("attempts", 0) or 0)
+        except Exception:
+            attempts = 0
+        if cat in classes and attempts > 0:
+            classes[cat]["tested"] = True
+    untested_class_surfaces: List[str] = []
+    seen: set = set()
+    for pf in getattr(state, "potential_findings", None) or []:
+        cat = (pf.category or "unknown").strip() or "unknown"
+        if classes.get(cat, {}).get("tested"):
+            continue
+        tgt = (pf.target or "").strip()
+        if tgt and tgt not in seen:
+            seen.add(tgt)
+            untested_class_surfaces.append(tgt)
+    unprobed_high_value: List[str] = []
+    reg = getattr(state, "surfaces", None) or {}
+    for key in sorted(reg):
+        s = reg.get(key) or {}
+        if s.get("probed"):
+            continue
+        try:
+            score = float(s.get("value_score", 0.0) or 0.0)
+        except Exception:
+            score = 0.0
+        if score >= 0.7 and len(unprobed_high_value) < _COVER_SURFACE_CAP:
+            unprobed_high_value.append(str(s.get("path") or key))
+    return {
+        "classes": classes,
+        "untested_class_surfaces": untested_class_surfaces[:_COVER_CLASS_CAP],
+        "unprobed_high_value": unprobed_high_value,
+        "cells_discovered": len(reg),
+        "cells_probed": sum(1 for s in reg.values() if (s or {}).get("probed")),
+    }
+
+
+def coverage_gaps_render(state: MissionState) -> str:
+    """Bounded deterministic reflection block naming the coverage gaps."""
+    snap = coverage_snapshot(state)
+    lines: List[str] = ["COVERAGE GAPS:"]
+    untested = sorted(c for c, v in snap["classes"].items()
+                      if not v["tested"])
+    if untested:
+        lines.append(
+            "UNTESTED HYPOTHESIS CLASSES (never validated this mission): "
+            + ", ".join(untested[:_COVER_CLASS_CAP]))
+    for tgt in snap["untested_class_surfaces"][:_COVER_SURFACE_CAP]:
+        lines.append(f"- class-untested surface awaiting first probe: {tgt}")
+    if snap["unprobed_high_value"]:
+        lines.append(
+            "UNPROBED HIGH-VALUE SURFACES: "
+            + ", ".join(snap["unprobed_high_value"][:_COVER_SURFACE_CAP]))
+    lines.append(
+        f"CELLS: {snap['cells_probed']}/{snap['cells_discovered']} probed")
+    return "\n".join(lines)

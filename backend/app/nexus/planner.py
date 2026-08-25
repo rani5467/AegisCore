@@ -518,20 +518,42 @@ def vault_headers_for(state: MissionState, argv: List[str],
     return vault.get(host)
 
 
-def _tool_path_key(argv: List[str]) -> str:
+def _tool_path_key(argv: List[str], hypothesis_class: str = "") -> str:
+    """Stage 3: canonical structural cell (probe_identity.py) — METHOD,
+    host, path-base, parameter name and hypothesis class are identity;
+    values/fragments are not. Replaces the old query-stripped path key
+    whose single bucket both allowed cosmetic repeats and killed the first
+    meaningful payload variant."""
     try:
-        path = _step_target_path(MissionStep(id=0, description="",
-                                             command=" ".join(argv)))
+        from app.nexus.probe_identity import structural_cell_argv
+        return structural_cell_argv(argv, hypothesis_class)
     except Exception:
-        path = ""
-    return f"{argv[0] if argv else '?'}|{(path or '/').split('?')[0]}"
+        try:
+            path = _step_target_path(MissionStep(id=0, description="",
+                                                 command=" ".join(argv)))
+        except Exception:
+            path = ""
+        return f"{argv[0] if argv else '?'}|{(path or '/').split('?')[0]}"
 
 
-def _adaptive_suppressed(state: MissionState, argv: List[str]) -> bool:
-    """P16: True when the same tool+path already produced
-    ADAPTIVE_SUPPRESS_THRESHOLD consecutive valueless results."""
+def _hypothesis_class_of_step(step: MissionStep) -> str:
+    """Stage 3: the hypothesis class a validation step belongs to, parsed
+    from its deterministic description ("validation: <class> on <target>")."""
+    desc = (step.description or "").strip()
+    if desc.startswith("validation:") and " on " in desc:
+        return desc[len("validation:"):].split(" on ", 1)[0].strip()
+    return ""
+
+
+def _adaptive_suppressed(state: MissionState, argv: List[str],
+                         hypothesis_class: str = "") -> bool:
+    """P16 (cell-scoped since Stage 3): True when the same probe FAMILY —
+    tool + method + endpoint + parameter + class — already produced
+    ADAPTIVE_SUPPRESS_THRESHOLD consecutive valueless results. A different
+    parameter or class on the same endpoint is a DIFFERENT family and is
+    never suppressed by this streak."""
     from app.core import config as _c
-    key = _tool_path_key(argv)
+    key = _tool_path_key(argv, hypothesis_class)
     entry = (getattr(state, "tool_path_results", None) or {}).get(key)
     if not entry:
         return False
@@ -539,8 +561,9 @@ def _adaptive_suppressed(state: MissionState, argv: List[str]) -> bool:
 
 
 def _record_tool_path_result(state: MissionState, argv: List[str],
-                             valuable: bool) -> None:
-    """Update the bounded per-(tool,path) streak after execution. A valuable
+                             valuable: bool,
+                             hypothesis_class: str = "") -> None:
+    """Update the bounded per-cell streak after execution. A valuable
     result (net-new evidence) resets the streak; cap keeps the map small."""
     from app.core import config as _c
     m = getattr(state, "tool_path_results", None)
@@ -551,7 +574,7 @@ def _record_tool_path_result(state: MissionState, argv: List[str],
         # evict the coldest half (deterministic)
         for k in sorted(m, key=lambda k: float(m[k].get("last_ts", 0)))[:200]:
             m.pop(k, None)
-    key = _tool_path_key(argv)
+    key = _tool_path_key(argv, hypothesis_class)
     e = m.setdefault(key, {"streak": 0, "last_ts": 0.0})
     if valuable:
         e["streak"] = 0
@@ -1121,7 +1144,8 @@ class Planner:
         # (NO_SIGNAL / DENIED / ERROR) is refused deterministically — this is
         # what previously allowed e.g. an identical failing GET to be
         # proposed three times in a row.
-        if _adaptive_suppressed(state, argv):
+        if _adaptive_suppressed(state, argv,
+                                hypothesis_class=_hypothesis_class_of_step(step)):
             outcome = ExecutionOutcome(
                 tool=tool, argv=list(argv), target=state.target or "",
                 success=False, decision="denied",
@@ -1436,7 +1460,9 @@ class Planner:
         # P16: feed the adaptive per-(tool,path) suppression streak — a
         # valuable (net-new-evidence) result resets it.
         try:
-            _record_tool_path_result(state, argv, valuable=(_rc == "INFORMATIVE"))
+            _record_tool_path_result(
+                state, argv, valuable=(_rc == "INFORMATIVE"),
+                hypothesis_class=_hypothesis_class_of_step(step))
         except Exception as e:
             logger.warning(f"adaptive streak update failed: {e}")
         mark_surface_activity(state, _step_target_path(step), tool, _rc,
@@ -1637,6 +1663,15 @@ class Planner:
             _fr = frontier_render(state)
             if _fr:
                 prompt += "\n\n" + _fr
+            # Stage 3: deterministic coverage gaps — what meaningful
+            # hypothesis has NOT been tested yet (reasoning study §26).
+            try:
+                from app.nexus.investigation import coverage_gaps_render
+                _cg = coverage_gaps_render(state)
+                if _cg:
+                    prompt += "\n\n" + _cg
+            except Exception as e:
+                logger.warning(f"coverage render failed: {e}")
             record_event(state, "investigation_cycle_completed",
                          reason="reflection cycle finished",
                          summary=investigation_summary(state))
