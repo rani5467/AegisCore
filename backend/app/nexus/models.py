@@ -69,6 +69,10 @@ class EvidenceItem(BaseModel):
     request_url: str = ""
     request_urls: List[str] = Field(default_factory=list)
     cells: List[str] = Field(default_factory=list)
+    # Stage 4: explicit evidence relations ("contradicts:e9", "supports:e3")
+    # — later observations never overwrite earlier ones; conflicts are
+    # recorded on BOTH items and both survive.
+    relations: List[str] = Field(default_factory=list)
 
 
 class Finding(BaseModel):

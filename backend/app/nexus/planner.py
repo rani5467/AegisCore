@@ -1401,6 +1401,15 @@ class Planner:
             str(step.id), tool, state.target or "", observations,
             request_url=_req_url, method=_req_method)
         sync_state_evidence(state, self.evidence_store)
+        # Stage 4: record explicit contradiction relations between positive
+        # observations and authoritative negatives on the SAME cell — both
+        # survive; neither erases the other.
+        try:
+            from app.nexus.evidence import relate_contradictions
+            relate_contradictions(self.evidence_store)
+            sync_state_evidence(state, self.evidence_store)
+        except Exception as e:
+            logger.warning(f"contradiction relation failed: {e}")
 
         # ── P9: surface registry + structured application facts ──
         # Deterministic extraction (no LLM): every link/form/robots path/

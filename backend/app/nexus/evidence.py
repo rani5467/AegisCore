@@ -152,3 +152,67 @@ def sync_state_evidence(state, store: EvidenceStore) -> int:
     state.evidence = store.facts()
     state.evidence_items = store.items()
     return len(state.evidence_items)
+
+# ── Stage 4: contradiction-aware evidence (reasoning study §9) ────────────────
+
+_RELATIONS_CAP = 20
+
+_POSITIVE_HINT_RE = re.compile(
+    r"(error signature|reflection detected|injectable|vulnerab|exposed|"
+    r"bypass confirmed|ssrf indication)", re.I)
+
+
+def _cell_keys(item: EvidenceItem) -> set:
+    keys = set()
+    if item.endpoint:
+        base = f"{(item.method or 'GET').upper()} {item.endpoint}"
+        if item.parameter:
+            base += f"?{item.parameter}"
+        keys.add(base)
+    for c in item.cells or []:
+        keys.add(c)
+    return keys
+
+
+def relate_contradictions(store: "EvidenceStore") -> int:
+    """Pair positive vuln-flavored facts with authoritative negative
+    verdicts on the SAME structural cell. Records a reciprocal bounded
+    `contradicts:<id>` relation on both items. Idempotent. Returns the
+    number of NEW relations created."""
+    try:
+        from app.nexus.synthesis import _negative_verdict
+    except Exception:
+        return 0
+    items = store.items()
+    negatives = [i for i in items if _negative_verdict(i.normalized_fact)]
+    if not negatives:
+        return 0
+    neg_cells = [(i, _cell_keys(i)) for i in negatives]
+    added = 0
+
+    def _relate(a: EvidenceItem, b: EvidenceItem) -> None:
+        nonlocal added
+        ref = f"contradicts:{b.id}"
+        back = f"contradicts:{a.id}"
+        if ref not in a.relations and len(a.relations) < _RELATIONS_CAP:
+            a.relations.append(ref)
+            added += 1
+        if back not in b.relations and len(b.relations) < _RELATIONS_CAP:
+            b.relations.append(back)
+
+    for pos in items:
+        if _negative_verdict(pos.normalized_fact):
+            continue
+        if not _POSITIVE_HINT_RE.search(pos.normalized_fact):
+            continue
+        pcells = _cell_keys(pos)
+        if not pcells:
+            continue
+        for neg, ncells in neg_cells:
+            if pos.id == neg.id:
+                continue
+            if f"contradicts:{neg.id}" in pos.relations:
+                continue
+            if pcells & ncells:
+                _relate(pos, neg)
+    return added
