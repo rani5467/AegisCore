@@ -294,7 +294,15 @@ def build_chain_graph(state: MissionState) -> Tuple[Dict[str, ChainNode], Dict[s
             pf_key = f"{pf.category}|{pf.target or ''}"
             if f"candidate:{pf_key}" not in nodes:
                 continue
-            if _path_of_target(pf.target) == _path_of_target(asset) or asset in (pf.target or ""):
+            # Stage 5: host guard — raw substring containment could pair a
+            # finding with a candidate on a different host via partial-
+            # hostname overlap ("http://h" inside "http://h2/...").
+            _a_host = _host_of_target(asset)
+            _p_host = _host_of_target(pf.target or "")
+            _host_ok = (not _a_host or not _p_host or _a_host == _p_host)
+            if _host_ok and (
+                    _path_of_target(pf.target) == _path_of_target(asset)
+                    or asset in (pf.target or "")):
                 etype = EDGE_VERIFIES if _finding_status(f) == "confirmed" else EDGE_SUPPORTS
                 _add_edge(ChainEdge(
                     edge_id=f"candidate:{pf_key}->finding:{fid}",
