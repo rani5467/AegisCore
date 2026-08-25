@@ -698,6 +698,15 @@ def _apply_chain_control(planner: "Planner", state: MissionState,
     return event
 
 
+def note_iteration_cap_stop(state: MissionState) -> None:
+    """Stage 0 (reasoning study §12/§19): the loop broke because the hard
+    extension bound was hit — record that honestly instead of letting
+    finalize_mission_status label it "plan_exhausted" (which previously
+    conflated an iteration-cap break with genuine plan starvation)."""
+    state.status = "incomplete"
+    state.stopped_reason = "iteration_cap_reached"
+
+
 def finalize_mission_status(state: MissionState) -> None:
     """Settle the final mission status when the loop ended without an explicit
     verdict: preserved failures/explicit-incompletes, never an unearned
@@ -729,6 +738,15 @@ class Planner:
         self.memory_compressor = MemoryCompressor()
         self.evidence_store = EvidenceStore()
         self.failed_memory = FailedStrategyMemory()
+
+    @staticmethod
+    def _ensure_mission_scope(state: MissionState) -> None:
+        """Stage 0: every mission gets a non-empty unique identity used to
+        namespace tool-output memory collections (previously ALL missions
+        shared the "default" Chroma collection — reasoning study §16)."""
+        if not getattr(state, "mission_id", ""):
+            import uuid as _uuid
+            state.mission_id = f"m{_uuid.uuid4().hex[:10]}"
 
     # ── callback plumbing (supports sync and async callbacks) ────────────────
     async def _emit(self, event: str, payload: dict):
@@ -1262,9 +1280,19 @@ class Planner:
         await self._emit_status("observing")
         findings: List[str] = []
         if step.output:
-            findings = list(await observe(step.id, tool or "unknown",
-                                          step.command or "", step.output,
-                                          outcome) or [])
+            _obs_kwargs = {}
+            if getattr(state, "mission_id", ""):
+                _obs_kwargs["mission_id"] = state.mission_id
+            try:
+                findings = list(await observe(
+                    step.id, tool or "unknown", step.command or "",
+                    step.output, outcome, **_obs_kwargs) or [])
+            except TypeError:
+                # Legacy observe() implementations (test doubles) predate the
+                # mission_id parameter — retry without it rather than fail.
+                findings = list(await observe(
+                    step.id, tool or "unknown", step.command or "",
+                    step.output, outcome) or [])
             step.findings = findings
             state.evidence.extend(findings)
             await self._emit("findings", {
@@ -1754,8 +1782,14 @@ async def run_mission(goal: str, target: str = None,
                       callback: Optional[Callable] = None,
                       ai_analysis: str = "",
                       initial_state: MissionState = None,
-                      explicit_mission: bool = False) -> dict:
-    """Entry point to run a full validation-first ReAct mission loop."""
+                      explicit_mission: bool = False,
+                      mission_id: str = "") -> dict:
+    """Entry point to run a full validation-first ReAct mission loop.
+
+    ``mission_id`` (Stage 0, reasoning study §16): optional externally
+    supplied mission identity (e.g. the persistence row id). When empty, a
+    unique per-mission scope is generated — tool-output memory collections
+    are namespaced by it so concurrent missions can never share a store."""
     if ai_analysis:
         set_ai_analysis(ai_analysis)
 
@@ -1792,6 +1826,11 @@ async def run_mission(goal: str, target: str = None,
 
     if state.status == "failed":
         return state.model_dump()
+
+    # Stage 0: mission-scoped memory/telemetry identity (never shared).
+    if mission_id:
+        state.mission_id = mission_id
+    planner._ensure_mission_scope(state)
 
     _apply_mission_context(state, active_target)
 
@@ -1863,8 +1902,10 @@ async def run_mission(goal: str, target: str = None,
                 # surfaces: the cap broke the loop with validation steps and
                 # LLM-proposed work still queued.
                 _ext = max(1, int(getattr(_config, "NEXUS_ITERATION_EXTENSION", 2)))
-                if state.iteration > NEXUS_MAX_ITERATIONS * _ext \
-                        or _pending_validation(state) is None:
+                if state.iteration > NEXUS_MAX_ITERATIONS * _ext:
+                    note_iteration_cap_stop(state)
+                    break
+                if _pending_validation(state) is None:
                     break
 
             # P5-C scope preflight for the queued step

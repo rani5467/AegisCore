@@ -142,7 +142,8 @@ _FILE_KW = ("ftp", "upload", "download", "file", "files", "backup", "dump",
 _API_KW = ("api", "rest", "graphql", "rpc", "v1", "v2", "ws", "socket",
            "oauth", "token")
 _DATA_KW = ("search", "query", "lookup", "filter", "list", "detail", "view",
-            "data", "products", "orders", "customers", "items")
+            "data", "product", "products", "orders", "order", "customers",
+            "customer", "items", "item")
 _CONFIG_KW = ("config", "settings", "debug", "internal", "console", "env",
               "status", "health", "metrics", "robots", "sitemap",
               "configuration")
@@ -279,7 +280,14 @@ def normalize_path(path: str) -> str:
         from urllib.parse import urlsplit
         s = urlsplit(path)
         path = (s.path or "/") + (f"?{s.query}" if s.query else "")
-    path = path.rstrip("/") or "/"
+    # trailing-slash folding applies to the PATH portion only; a query string
+    # must survive verbatim ("/products/?id=1" == "/products?id=1").
+    if "?" in path:
+        _p, _q = path.split("?", 1)
+        _p = _p.rstrip("/") or "/"
+        path = f"{_p}?{_q}"
+    else:
+        path = path.rstrip("/") or "/"
     if not path.startswith("/"):
         path = "/" + path
     return path

@@ -116,6 +116,9 @@ class PotentialFinding(BaseModel):
 class MissionState(BaseModel):
     goal: str
     target: Optional[str] = None
+    # Stage 0: unique per-mission identity namespacing tool-output memory
+    # collections (set by run_mission; never shared across missions).
+    mission_id: str = ""
     steps: List[MissionStep] = Field(default_factory=list)
     current_step: int = 0
     iteration: int = 0

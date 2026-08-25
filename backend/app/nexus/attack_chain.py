@@ -322,6 +322,14 @@ def build_chain_graph(state: MissionState) -> Tuple[Dict[str, ChainNode], Dict[s
                 asset = _finding_asset(f)
                 if _path_of_target(asset) == (s.get("path") or "/"):
                     continue
+                # Stage 0 (reasoning study §15): an ENABLES edge is a causal
+                # claim — verified access on ONE host must never "enable" a
+                # surface on a different host. Registry hosts may be empty
+                # (mission-target-carried); enforce only when both known.
+                _f_host = _host_of_target(asset)
+                _s_host = s.get("host") or ""
+                if _f_host and _s_host and _f_host != _s_host:
+                    continue
                 _add_edge(ChainEdge(
                     edge_id=f"finding:{_finding_id(f)}->surface:{key}",
                     source=f"finding:{_finding_id(f)}",
@@ -775,7 +783,13 @@ def _apply_transitions(state: MissionState, chains: List[AttackChain],
                             + "; ".join(c.prerequisites))
             continue
         if c.status == "BLOCKED":
+            # Stage 0 fix (reasoning study §15.1): BLOCKED was a one-way
+            # door — blockers were cleared but the status never re-entered
+            # the live state machine, so a chain whose prerequisite later
+            # materialized stayed dead for the rest of the mission.
             c.blockers = []
+            _set_status(state, c, "PARTIALLY_SUPPORTED",
+                        "prerequisites satisfied after unblock")
         # progress transitions
         if c.status == "PROPOSED":
             supported = any(n.status != "PROPOSED" or (n.evidence_refs and n.node_type != NODE_OBJECTIVE)
@@ -791,7 +805,7 @@ def _apply_transitions(state: MissionState, chains: List[AttackChain],
                 _set_status(state, c, "READY", "prerequisites satisfied")
         # IN_PROGRESS -> SUCCEEDED (deterministic verification)
         if c.status == "IN_PROGRESS":
-            verified = _chain_verified(state, c)
+            verified = _chain_verified(state, c, nodes)
             if verified:
                 _set_status(state, c, "SUCCEEDED", "deterministic verification succeeded")
         # objective completion snapshot comparison
@@ -799,18 +813,57 @@ def _apply_transitions(state: MissionState, chains: List[AttackChain],
             _set_status(state, c, "SUCCEEDED", "objective completed")
 
 
-def _chain_verified(state: MissionState, chain: AttackChain) -> bool:
+def _chain_node_paths(state: MissionState, chain: AttackChain,
+                      nodes: Optional[Dict[str, ChainNode]]) -> set:
+    """Paths bound to a chain's nodes: surface registry paths, candidate
+    target paths, and confirmed-finding asset paths."""
+    reg = _registry(state)
+    paths: set = set()
+    findings_by_id = {
+        _finding_id(f): f
+        for f in getattr(state, "findings", None) or []}
+    for nid in chain.node_ids:
+        if nid.startswith("surface:"):
+            s = reg.get(nid.split(":", 1)[1])
+            if s is not None and s.get("path"):
+                paths.add(s.get("path"))
+        elif nid.startswith("candidate:") and "|" in nid:
+            tgt = nid.split("|", 1)[1]
+            if tgt:
+                paths.add(_path_of_target(tgt))
+        elif nid.startswith("finding:"):
+            f = findings_by_id.get(nid.split(":", 1)[1])
+            if f is not None:
+                paths.add(_path_of_target(_finding_asset(f)))
+    return {p for p in paths if p}
+
+
+def _chain_verified(state: MissionState, chain: AttackChain,
+                    nodes: Optional[Dict[str, ChainNode]] = None) -> bool:
     """Deterministic success: a chain node is backed by a confirmed finding,
-    a captured flag, or a validation CONFIRMED result."""
+    a captured flag, or a validation CONFIRMED result.
+
+    Stage 0 fix (reasoning study §15.2): CONFIRMED validation results are
+    TARGET-AWARE — a result on /admin7441 verifies only chains that contain
+    a node bound to /admin7441. Flag capture remains mission-global by CTF
+    semantics (a flag proves the engagement's objective, not one surface);
+    this is documented and covered by test_p13. When ``nodes`` is not
+    supplied (legacy two-arg callers), the result branch keeps its previous
+    behavior rather than silently verifying nothing."""
     node_ids = set(chain.node_ids)
     for f in getattr(state, "findings", None) or []:
         if _finding_status(f) == "confirmed" and f"finding:{_finding_id(f)}" in node_ids:
             return True
     if getattr(state, "flags_captured", None) or []:
         return True
+    chain_paths = (_chain_node_paths(state, chain, nodes)
+                   if nodes is not None else None)
     for r in getattr(state, "validation_results", None) or []:
         if r.get("result_class") == "CONFIRMED" or r.get("type") == "flag_captured":
-            return True
+            if chain_paths is None:
+                return True
+            if _path_of_target(str(r.get("target") or "")) in chain_paths:
+                return True
     return False
 
 

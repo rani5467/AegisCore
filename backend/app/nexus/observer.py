@@ -58,11 +58,14 @@ async def extract_findings_from_output(tool: str, raw_output: str) -> List[str]:
 
 
 async def observe(step_id: int, tool: str, command: str, output: str,
-                  outcome=None) -> List[str]:
+                  outcome=None, mission_id: str = "default") -> List[str]:
     if not output or len(output.strip()) == 0:
         return []
     try:
-        store_tool_output(step_id, tool, command, output)
+        # Stage 0: mission-scoped collection — concurrent missions never
+        # share a tool-output store (reasoning study §16 isolation defect).
+        store_tool_output(step_id, tool, command, output,
+                          mission_id=mission_id or "default")
     except Exception:
         pass
 

@@ -212,7 +212,8 @@ async def ai_chat(request: Request, req: ChatRequest, user=Depends(get_current_u
                         _final_state = await run_mission(
                             goal=req.message, target=req.target,
                             callback=nexus_ws_callback, ai_analysis=response_text,
-                            initial_state=_state, explicit_mission=explicit_mission)
+                            initial_state=_state, explicit_mission=explicit_mission,
+                            mission_id=_mid or "")
 
                         # P0-2: the final MissionState is persisted — never discarded.
                         try:

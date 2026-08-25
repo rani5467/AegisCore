@@ -1281,9 +1281,12 @@ def _known_query_param(state: MissionState, pf: PotentialFinding) -> str:
     """P14: the first KNOWN query parameter for a candidate's endpoint,
     from structured application facts (deterministic, bounded scan).
 
-    Sources: parameter facts recorded against endpoints whose path matches
-    the candidate target, or the candidate's own query string. Returns ""
-    when nothing is known — no guessing, no blind spraying."""
+    Sources: the candidate's own query string, or the query string of an
+    observed endpoint whose PATH matches the candidate. Parameters are
+    scoped to THEIR endpoint — a parameter seen on /search?q= must never
+    produce a "robots.txt?q=a" probe against an unrelated path (Stage 0
+    fix, reasoning study §12). Returns "" when nothing is known about this
+    exact endpoint — no guessing, no blind spraying."""
     from urllib.parse import urlsplit, parse_qs
     target = pf.target or ""
     path = urlsplit(target).path if "://" in target else target
@@ -1293,20 +1296,24 @@ def _known_query_param(state: MissionState, pf: PotentialFinding) -> str:
         names = list(parse_qs(q, keep_blank_values=True).keys())
         if names:
             return names[0]
-    # 2) structured facts: parameters observed on a matching endpoint path
+    # 2) structured facts: query parameters carried by an observed endpoint
+    #    with exactly this path
     facts = getattr(state, "application_facts", None) or {}
     for entry in list(facts.values())[:50]:
         if not isinstance(entry, dict):
             continue
-        eps = [e.get("path", "") for e in (entry.get("endpoints") or [])
-               if isinstance(e, dict)]
-        match = any(path and (p == path or p.split("?")[0] == path)
-                    for p in eps)
-        if not match:
-            continue
-        for p in entry.get("parameters") or []:
-            if isinstance(p, dict) and p.get("location") == "query" and p.get("name"):
-                return str(p["name"])
+        for e in (entry.get("endpoints") or []):
+            if not isinstance(e, dict):
+                continue
+            p = e.get("path", "")
+            if not p or not path:
+                continue
+            if p.split("?")[0] != path:
+                continue
+            eq = p.split("?", 1)[1] if "?" in p else ""
+            names = list(parse_qs(eq, keep_blank_values=True).keys())
+            if names:
+                return names[0]
     return ""
 
 
