@@ -1343,6 +1343,19 @@ class Planner:
                                            auth_bypass_probe=_auth_probe):
             state.validation_results.append(rec)
             observations.append(rec.get("fact", ""))
+        # ── Stage 2: marker-gated payload-probe facts (XSS reflection /
+        # SQL error signature / SSRF self-reference). Deterministic; fires
+        # only on our own marked probe commands.
+        try:
+            from app.nexus.validation import detect_payload_probe_facts
+            _probe_facts = detect_payload_probe_facts(
+                step.command or "", output,
+                int((result or {}).get("http_status")
+                    or (result or {}).get("status_code") or 0),
+                state.target or "")
+            observations.extend(_probe_facts)
+        except Exception as e:
+            logger.warning(f"payload-probe detection failed: {e}")
         # P15: sensitive-artifact milestone (progress only — never proof)
         try:
             from app.nexus.validation import artifact_retrieval_record

@@ -57,6 +57,11 @@ VALIDATION_CLASS_LABELS: Dict[str, str] = {
     "web_configuration": "WEB CONFIGURATION",
     "version_validation": "VERSION VALIDATION",
     "service_exposure": "SERVICE EXPOSURE",
+    # Stage 2 (reasoning study §11/§14): first-class hypothesis classes —
+    # previously SSRF evidence could never become a candidate (F-16) and an
+    # XSS surface could never reach validation at all.
+    "ssrf": "SSRF",
+    "xss": "XSS",
 }
 
 # category -> tool categories that may be used to validate it (gate-approved
@@ -74,6 +79,10 @@ VALIDATION_TOOL_CATEGORIES: Dict[str, tuple] = {
     "web_configuration": ("http_request", "http_enumeration", "web_vuln"),
     "version_validation": ("http_fingerprinting", "service_discovery", "web_vuln"),
     "service_exposure": ("service_discovery", "http_fingerprinting"),
+    # Stage 2: validated through the sandboxed loopback fetcher only —
+    # deterministic percent-encoded probes, no new tools, no gate changes.
+    "ssrf": ("http_request",),
+    "xss": ("http_request",),
 }
 
 # Preferred tool order inside a capability class (sandboxed fetcher first).
@@ -93,6 +102,8 @@ _BASE_CONFIDENCE: Dict[str, float] = {
     "web_configuration": 0.40,
     "version_validation": 0.35,
     "service_exposure": 0.35,
+    "ssrf": 0.55,
+    "xss": 0.50,
 }
 
 # ── Evidence -> hypothesis heuristics (deterministic, no LLM) ─────────────────
@@ -483,6 +494,15 @@ def _asset_hostport(asset: str, fallback_target: str) -> str:
 
 
 def _category_of(text: str, path: Optional[str]) -> str:
+    # Stage 2: narrow class vocabulary for phrasings the old whitelist could
+    # never represent (F-16: "identified ssrf risk vector: /fetch?url=").
+    if re.search(r"\b(ssrf|server[ -]side request)\b", text, re.I):
+        return "ssrf"
+    if re.search(r"\bxss\b", text, re.I) or (
+            re.search(r"\breflect\w*\b", text, re.I)
+            and re.search(r"\b(input|param|parameter|script|markup|query)\b",
+                          text, re.I)):
+        return "xss"
     if _SQL_RE.search(text):
         return "sql_injection"
     if path and any(k in path for k in ("login", "admin", "auth", "register", "signin")):
@@ -494,6 +514,19 @@ def _category_of(text: str, path: Optional[str]) -> str:
     if path:
         return "web_configuration"
     return ""
+
+
+# Stage 2: GENERIC endpoint+query extraction from fact prose (Phase 5 —
+# proper parsing instead of whitelisting more words). Matches "/path?param="
+# shapes without guessing the path name.
+_PATH_QUERY_RE = re.compile(
+    r"(?<![\w\"'])((?:/[A-Za-z0-9_.\-]+)+\?[A-Za-z_][A-Za-z0-9_]{0,30}=)")
+
+# url-fetch semantics: a query parameter whose NAME requests a remote
+# resource is an SSRF hypothesis on its host endpoint.
+_FETCH_PARAM_RE = re.compile(
+    r"^(url|uri|fetch|source|src|dest|destination|redirect|redir|target|feed|proxy|load|page|include|file_url|image)$",
+    re.I)
 
 
 def _approved_classes(category: str) -> List[str]:
@@ -579,6 +612,9 @@ def _candidate_from_item(item: EvidenceItem, fallback_target: str,
                          app_facts: Optional[Dict] = None,
                          state: Optional[MissionState] = None) -> Optional[PotentialFinding]:
     text = item.normalized_fact
+    # ── Stage 1/2: structured binding is computed once, up front ──
+    _bound_ep = (getattr(item, "endpoint", "") or "").strip()
+    _bound_param = (getattr(item, "parameter", "") or "").strip()
     # ── P6b: structural path — parameterized object endpoints stay visible ──
     # even when the keyword whitelist (_ENDPOINT_RE) does not know the path.
     # e.g. "/profile?id=1" (numeric query parameter + optional principal)
@@ -638,6 +674,39 @@ def _candidate_from_item(item: EvidenceItem, fallback_target: str,
                 validation_candidates=_approved_classes("web_file_access"),
                 priority=_priority_for(_conf),
             )
+    # ── Stage 2 (reasoning study §11/§14): target-bound hypothesis rules ──
+    # A bound observation whose parameter requests a REMOTE RESOURCE is an
+    # SSRF hypothesis on that endpoint; reflection phrasing on a bound
+    # endpoint is an XSS hypothesis. Structure decides WHERE; wording only
+    # decides WHAT — never the reverse.
+    if _bound_ep:
+        _b_host = _asset_hostport(item.target or text, fallback_target)
+        _b_path = _bound_ep.split("?")[0].lstrip("/")
+        from app.nexus.surface_tracker import classify_surface as _cs
+        _b_cls, _ = _cs(_b_path)
+        if _bound_param and _FETCH_PARAM_RE.match(_bound_param) \
+                and _b_cls != "asset":
+            counter[0] += 1
+            return PotentialFinding(
+                id=f"pf{counter[0]}", category="ssrf",
+                target=f"http://{_b_host}/{_b_path}?{_bound_param}=",
+                evidence_refs=[item.id],
+                confidence=_BASE_CONFIDENCE.get("ssrf", 0.55),
+                validation_candidates=_approved_classes("ssrf"),
+                priority=_priority_for(_BASE_CONFIDENCE.get("ssrf", 0.55)),
+            )
+        if re.search(r"\bxss\b|\breflect\w*\b", text, re.I) \
+                and _bound_param and _b_cls != "asset":
+            counter[0] += 1
+            return PotentialFinding(
+                id=f"pf{counter[0]}", category="xss",
+                target=f"http://{_b_host}/{_b_path}?{_bound_param}=",
+                evidence_refs=[item.id],
+                confidence=_BASE_CONFIDENCE.get("xss", 0.50),
+                validation_candidates=_approved_classes("xss"),
+                priority=_priority_for(_BASE_CONFIDENCE.get("xss", 0.50)),
+            )
+
     # ── P9: surface-bound candidates — an endpoint fact for a path the
     # keyword whitelist does not know (e.g. "/rest/products/search",
     # "/ftp", "/robots.txt") must still become a candidate. The surface is
@@ -652,22 +721,36 @@ def _candidate_from_item(item: EvidenceItem, fallback_target: str,
         _n_src = len(getattr(item, "sources", None) or [item.source_tool])
         return _surface_candidate(state, _host, _ep_path, text, item.id,
                                   item.source_tool, _n_src, counter)
-    # ── Stage 1 (reasoning study §10): the STRUCTURED request binding is
+    # ── Stage 1/2 (reasoning study §10): the STRUCTURED request binding is
     # authoritative for target selection. Free-text path mentions are only
     # a fallback for legacy unbound items — prose must never re-bind a fact
     # to an unrelated whitelisted path ("sql ... /backup" on an item whose
-    # request was GET /products?id=1 targets /products).
-    _bound_ep = (getattr(item, "endpoint", "") or "").strip()
-    _bound_param = (getattr(item, "parameter", "") or "").strip()
+    # request was GET /products?id=1 targets /products). Unbound items get
+    # a GENERIC path?query parse before the old whitelist fallback.
     if _bound_ep:
         path = _bound_ep + (f"?{_bound_param}=" if _bound_param else "")
     else:
         m = _ENDPOINT_RE.search(text)
         path = m.group(1) if m else None
+        if path is None:
+            _pq = _PATH_QUERY_RE.search(text)
+            if _pq:
+                path = _pq.group(1)
         if path is None and (getattr(item, "request_url", "") or ""):
             from app.nexus.evidence import parse_request_binding as _prb
             path = _prb(item.request_url)[0] or None
     category = _category_of(text, path)
+    # Stage 2 disambiguation: artifact wording ("credential database …") on
+    # a file-classified surface is FILE ACCESS — "database" alone must not
+    # mislabel it as injectable; explicit injection language still wins.
+    if category == "sql_injection" and path \
+            and not re.search(r"\binject", text, re.I):
+        from app.nexus.surface_tracker import classify_surface as _csf
+        try:
+            if _csf(path.split("?")[0].lstrip("/"))[0] == "file":
+                category = "web_file_access"
+        except Exception:
+            pass
     if not category:
         return None
     if path:
@@ -1330,6 +1413,147 @@ def _known_query_param(state: MissionState, pf: PotentialFinding) -> str:
     return ""
 
 
+# ── Stage 2: target-bound payload probes + marker-gated detectors ────────────
+# Every probe URL is percent-encoded (gate-charset safe) and carries a
+# unique marker token; every detector fires ONLY when that marker is present
+# in the executed command, so arbitrary user/tool fetches can never be
+# misread as attack results. Detectors emit EVIDENCE facts — never proof:
+# confirmation still requires the existing flag/proof-phrase gates.
+
+XSS_CANARY = "zxq9k7"          # XSS reflection marker
+SQLI_MARKER = "zxq9s7"         # SQL error-probe marker
+SSRF_MARKER = "ssrfzxq9"       # SSRF self-reference marker
+
+_SQL_ERROR_SIGNATURES = (
+    "sql syntax", "sqlite", "unrecognized token", "malformed",
+    "you have an error in your sql syntax", "pg_query", "sqlstate",
+    "syntax error at or near", "warning: mysql", "ora-",
+)
+
+
+def xss_probe_url(base_url: str, param: str) -> str:
+    """Percent-encoded markup canary for a reflected-input hypothesis."""
+    from urllib.parse import quote
+    payload = f"<svg/onload=alert({XSS_CANARY})>"
+    return f"{base_url}?{param}={quote(payload, safe='')}"
+
+
+def sqli_error_probe_url(base_url: str, param: str) -> str:
+    """Percent-encoded single-quote + marker: forces a backend error on an
+    injectable value while remaining charset-safe."""
+    from urllib.parse import quote
+    payload = "'" + SQLI_MARKER
+    return f"{base_url}?{param}={quote(payload, safe='')}"
+
+
+def ssrf_self_probe_url(base_url: str, param: str,
+                        mission_target: str) -> str:
+    """Self-reference canary: the TARGET is asked to fetch its own root.
+    Success proves server-side request execution while staying entirely
+    inside the already-authorized mission scope."""
+    from urllib.parse import quote
+    inner = f"{mission_target.rstrip('/')}/#{SSRF_MARKER}"
+    return f"{base_url}?{param}={quote(inner, safe='')}"
+
+
+def _probe_context(command: str):
+    """(path, param) of the probed endpoint from a marked probe command."""
+    m = re.search(r"https?://[^?\s]+(\?([A-Za-z_][A-Za-z0-9_]*)=)?",
+                  command or "")
+    if not m:
+        return "", ""
+    url = m.group(0)
+    path = url.split("?")[0]
+    from urllib.parse import urlsplit
+    try:
+        path = urlsplit(url).path or path
+    except Exception:
+        pass
+    return path, m.group(2) or ""
+
+
+def detect_payload_probe_facts(command: str, output: str,
+                               http_status: int,
+                               mission_target: str) -> List[str]:
+    """Deterministic post-execution facts for OUR Stage-2 probes only.
+
+    Returns observation strings (possibly empty). Marker-gated: without the
+    class-specific token in the command this function is inert."""
+    facts: List[str] = []
+    cmd = command or ""
+    out = output or ""
+    if not out:
+        return facts
+    from urllib.parse import quote as _ul_quote
+    low = out.lower()
+    path, param = _probe_context(cmd)
+    # ── XSS reflection ──
+    if _ul_quote(f"<svg/onload=alert({XSS_CANARY})>", safe="") in cmd \
+            or f"alert({XSS_CANARY})" in cmd:
+        if param:
+            raw_echo = re.search(
+                rf"<[^>]*{XSS_CANARY}", out) or (XSS_CANARY in out and "<svg" in out)
+            enc_echo = XSS_CANARY in out
+            if raw_echo and "<" in out:
+                facts.append(
+                    f"xss reflection detected at {path}?{param}: injected "
+                    "markup echoed unencoded")
+            elif enc_echo:
+                facts.append(
+                    f"xss canary echoed at {path}?{param} but html-encoded "
+                    "(no direct injection)")
+    # ── SQL error signature ──
+    if _ul_quote("'" + SQLI_MARKER, safe="") in cmd or f"'{SQLI_MARKER}" in cmd:
+        sig = next((s for s in _SQL_ERROR_SIGNATURES if s in low), None)
+        if sig:
+            facts.append(
+                f"sql error signature observed at {path}"
+                f"{'?' + param if param else ''}: backend rejected altered "
+                f"value ({sig})")
+    # ── SSRF self-reference ──
+    if SSRF_MARKER in cmd or _ul_quote("#" + SSRF_MARKER, safe="") in cmd:
+        ok = http_status == 200 and (
+            "<html" in low or "<!doctype" in low or "<body" in low)
+        if ok:
+            facts.append(
+                f"server-side fetch indicated at {path}?{param}: internal "
+                "retrieval of mission-root content (ssrf indication)")
+    return facts
+
+
+def _payload_probe_step(state: MissionState, pf: PotentialFinding,
+                        url: str) -> Optional[Tuple[str, str]]:
+    """Stage-2 dispatch: after plain/neutral probes are consumed, produce
+    ONE class-specific percent-encoded payload probe per category."""
+    base = url.split("?")[0]
+    param = ""
+    if "?" in url:
+        from urllib.parse import urlsplit, parse_qs
+        q = urlsplit(url).query
+        names = list(parse_qs(q, keep_blank_values=True).keys()) if q else []
+        param = names[0] if names else ""
+    if not param:
+        param = _known_query_param(state, pf)
+    if not param:
+        return None
+    used = _used_probes(state)
+
+    def _emit(probe_url: str) -> Optional[Tuple[str, str]]:
+        if ("local_http_fetch", probe_url) in used or \
+                ("local_http_fetch", probe_url, "POST") in used:
+            return None
+        return "local_http_fetch", f"local_http_fetch {probe_url}"
+
+    if pf.category == "xss":
+        return _emit(xss_probe_url(base, param))
+    if pf.category == "sql_injection":
+        return _emit(sqli_error_probe_url(base, param))
+    if pf.category == "ssrf":
+        return _emit(ssrf_self_probe_url(base, param,
+                                         state.target or ""))
+    return None
+
+
 def _used_probes(state: MissionState) -> set:
     """(tool, url) pairs already attempted by this mission.
 
@@ -1699,6 +1923,16 @@ def next_validation_step(state: MissionState, pf: PotentialFinding) -> Optional[
                     and ("local_http_fetch", probe_url, "POST") not in used:
                 tool = "local_http_fetch"
                 command = f"local_http_fetch {probe_url}"
+
+    if tool is None:
+        # ── Stage 2: class-specific payload probe — after the plain URL and
+        # the neutral parameter probe are consumed, an sql/xss/ssrf
+        # hypothesis gets ONE deterministic percent-encoded probe carrying
+        # its marker token. Deduped through the same probe registry.
+        if pf.category in ("sql_injection", "xss", "ssrf"):
+            _pp = _payload_probe_step(state, pf, url)
+            if _pp is not None:
+                tool, command = _pp
 
     if tool is None:
         # P8: bounded validation — the semantic strategy budget is enforced
