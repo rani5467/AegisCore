@@ -772,6 +772,30 @@ def _candidate_from_item(item: EvidenceItem, fallback_target: str,
             r"(inject|\berror\b|syntax|union\s+select|\bor\s+1\s*=\s*1\b)",
             text, re.I):
         category = "web_file_access" if path else "web_configuration"
+    # Stage 2 post-smoke (A9 live-run finding): STRUCTURE overrides wording
+    # for non-endpoints. A bound FILE path (backup.sql, robots.txt, dumps,
+    # documents…) can contain injection-looking CONTENT ("insert into…",
+    # "sql injection output"); that can never make the FILE itself an
+    # injectable endpoint.
+    if category == "sql_injection" and path:
+        _np = path.split("?")[0].lower()
+        if re.search(
+                r"\.(sql|bak|zip|dump|tar|gz|tgz|db|sqlite|txt|json|xml|"
+                r"log|csv|md|yaml|yml)$", _np) \
+                or _np.endswith("/robots.txt"):
+            category = "web_file_access"
+    # Stage 2 post-smoke (A9 live-run finding): an UNBOUND fact that names
+    # NO endpoint must not mint an attack-class hypothesis on the mission
+    # root unless its wording is explicitly positive-injection grade —
+    # this was the residual root-collapsed sql_injection noise source.
+    if category in ("sql_injection", "ssrf", "xss") and not path:
+        _bound_seen = bool(getattr(item, "request_url", "")
+                           or getattr(item, "cells", []))
+        if not _bound_seen and not re.search(
+                r"(inject|\breflect\w*|\bssrf\b).{0,48}"
+                r"(error|syntax|vulnerab|confirmed|unencoded|succeed)",
+                text, re.I):
+            return None
     if not category:
         return None
     if path:

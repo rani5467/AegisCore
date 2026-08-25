@@ -255,3 +255,47 @@ def test_r2_14_unbound_search_link_not_sql_via_surface_route():
              if c.category == "sql_injection"]
     assert not any("/search" in c.target for c in cands), (
         "bare search link must not join the misattributed SQLi cluster")
+
+
+def test_r2_15_injection_wording_inside_file_cell_stays_file():
+    """A9 live finding: the .sql dump CONTENT contained 'insert into' /
+    'sql injection output' phrasing — the FILE is still not injectable."""
+    from app.nexus.validation import generate_validation_candidates
+    st = _mission()
+    st.evidence_items = [EvidenceItem(
+        id="eF", source_tool="local_http_fetch", target=st.target,
+        normalized_fact=("detected potential sql injection output: "
+                         "'insert into users' inside retrieved dump"),
+        timestamp=time.time(), endpoint="/backup.sql", method="GET",
+        request_url=f"{st.target}/backup.sql")]
+    cands = [c for c in generate_validation_candidates(st)
+             if "eF" in c.evidence_refs]
+    assert all(c.category != "sql_injection" for c in cands)
+    assert any(c.category == "web_file_access" and
+               "/backup.sql" in c.target for c in cands)
+
+
+def test_r2_16_unbound_pathless_weak_attack_fact_yields_nothing():
+    from app.nexus.validation import generate_validation_candidates
+    st = _mission()
+    st.evidence_items = [EvidenceItem(
+        id="eW", source_tool="nmap", target=st.target,
+        normalized_fact="sql injection may be possible somewhere on host",
+        timestamp=time.time())]
+    cands = [c for c in generate_validation_candidates(st)
+             if "eW" in c.evidence_refs]
+    assert not any(c.category in ("sql_injection", "ssrf", "xss")
+                   for c in cands), \
+        "weak unbound pathless wording must not mint a root attack candidate"
+
+
+def test_r2_17_unbound_pathless_explicit_evidence_still_surfaces():
+    from app.nexus.validation import generate_validation_candidates
+    st = _mission()
+    st.evidence_items = [EvidenceItem(
+        id="eG", source_tool="local_http_fetch", target=st.target,
+        normalized_fact="sql injection confirmed: altered id produced sql "
+                        "syntax error", timestamp=time.time())]
+    cands = [c for c in generate_validation_candidates(st)
+             if c.category == "sql_injection"]
+    assert cands, "explicit positive-injection evidence must survive"
