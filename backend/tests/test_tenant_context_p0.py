@@ -31,10 +31,14 @@ Validates the complete 29-requirement security test contract on a disposable dat
 27. require_workspace successful resolution and previous ContextVar state restoration.
 28. require_workspace cleanup after endpoint exception.
 29. require_workspace cleanup after task cancellation.
+30. Architectural test: deps.py and tenant_context.py do not expose generic set_tenant_context helper.
+31. Security invariant: application code validated getter enforces lifecycle over raw ContextVar.
+32. Test-local scoped context helper lifecycle safety & child task invalidation upon scope closure.
+33. Captured stale TenantContext reference rejected by validated security execution paths.
 """
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 import os
 import uuid
 from typing import AsyncGenerator, Generator
@@ -47,18 +51,35 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.auth import get_current_user
 from app.core.tenant_context import (
+    ContextLifecycle,
     TenantContext,
     background_tenant_context,
     current_tenant_ctx,
     get_current_tenant_context,
     get_tenant_context,
+    get_validated_tenant_context,
     require_organization,
     require_workspace,
     resolve_tenant_context,
-    set_tenant_context,
 )
 from app.db import models
 from app.db.session import get_db
+
+# ── Test-Local Scope Helper ──────────────────────────────────────────────────
+
+@contextmanager
+def _test_scoped_tenant_context(ctx: TenantContext) -> Generator[TenantContext, None, None]:
+    """
+    Test-only fixture helper for binding a TenantContext within unit tests.
+    Strictly local to test suite. Not part of application code or authorization APIs.
+    Guarantees lifecycle closure on exit so child tasks cannot reuse context.
+    """
+    token = current_tenant_ctx.set(ctx)
+    try:
+        yield ctx
+    finally:
+        ctx.lifecycle.close(reason="test_scope_closed")
+        current_tenant_ctx.reset(token)
 
 # ── Disposable In-Memory Database Fixture ─────────────────────────────────────
 
@@ -713,7 +734,7 @@ async def test_21_concurrent_async_tasks_no_context_leak(db_session: Session, se
             ws_selector=target_ws,
             request_id=f"task-{task_idx}",
         )
-        with set_tenant_context(ctx):
+        with _test_scoped_tenant_context(ctx):
             assert get_current_tenant_context().workspace_id == target_ws
             await asyncio.sleep(0.01)
             assert get_current_tenant_context().workspace_id == target_ws
@@ -1022,3 +1043,211 @@ async def test_29_require_workspace_cancellation_cleanup(db_session: Session, se
         await task
 
     assert get_current_tenant_context() is None
+
+
+def test_30_deps_does_not_expose_raw_contextvar_or_set_helper():
+    """Test 30: Architectural test proving deps.py and tenant_context.py do not expose generic set_tenant_context."""
+    import app.core.deps as deps
+    import app.core.tenant_context as tc
+
+    # 1. current_tenant_ctx must NOT be present as an attribute in deps
+    assert not hasattr(deps, "current_tenant_ctx"), "deps.py must not expose raw current_tenant_ctx"
+
+    # 2. set_tenant_context must NOT be present in deps or tenant_context
+    assert not hasattr(deps, "set_tenant_context"), "deps.py must not expose set_tenant_context helper"
+    assert not hasattr(tc, "set_tenant_context"), "tenant_context.py must not expose generic set_tenant_context"
+
+    # 3. Explicit __all__ checks
+    assert hasattr(deps, "__all__"), "deps.py should explicitly define __all__"
+    assert "current_tenant_ctx" not in deps.__all__
+    assert "set_tenant_context" not in deps.__all__
+
+    # 4. Confirm authorized exports exist
+    expected_exports = {
+        "TenantContext",
+        "get_current_tenant_context",
+        "get_validated_tenant_context",
+        "get_tenant_context",
+        "require_organization",
+        "require_workspace",
+        "resolve_tenant_context",
+        "require_user",
+        "require_role",
+        "require_admin",
+    }
+    assert set(deps.__all__) == expected_exports
+
+
+def test_31_validated_getter_enforces_lifecycle_over_raw_contextvar():
+    """Test 31: Application code validated getter get_current_tenant_context enforces lifecycle over raw ContextVar."""
+    from app.core.tenant_context import ContextLifecycle, current_tenant_ctx
+
+    lifecycle = ContextLifecycle(context_type="test")
+    ctx = TenantContext(
+        user_id=42,
+        username="auditor",
+        organization_id="11111111-1111-4111-8111-111111111111",
+        workspace_id=None,
+        organization_role="member",
+        workspace_role=None,
+        lifecycle=lifecycle,
+    )
+
+    # When context is set in ContextVar and active
+    token = current_tenant_ctx.set(ctx)
+    try:
+        assert get_current_tenant_context() is not None
+        assert get_current_tenant_context().username == "auditor"
+
+        # When lifecycle expires (e.g. parent request completes or cancelled)
+        lifecycle.close(reason="scope_expired")
+
+        # Raw ContextVar still holds object reference:
+        raw_val = current_tenant_ctx.get(None)
+        assert raw_val is not None
+        assert raw_val.is_valid is False
+
+        # But the authoritative, validated getter strictly returns None!
+        assert get_current_tenant_context() is None
+    finally:
+        current_tenant_ctx.reset(token)
+
+    assert get_current_tenant_context() is None
+
+
+@pytest.mark.asyncio
+async def test_32_test_scoped_context_helper_lifecycle_safety_and_child_task_invalidation(
+    db_session: Session, seed_data: dict
+):
+    """Test 32: _test_scoped_tenant_context closes lifecycle on exit so inherited child tasks cannot reuse context."""
+    user = seed_data["user1"]
+    org = seed_data["org1"]
+    ws = seed_data["ws1"]
+
+    lifecycle = ContextLifecycle(context_type="bounded_scope")
+    ctx = resolve_tenant_context(
+        db=db_session,
+        current_user=user,
+        org_selector=org.id,
+        ws_selector=ws.id,
+        request_id="test-32",
+        lifecycle=lifecycle,
+    )
+
+    child_ready = asyncio.Event()
+    parent_scope_exited = asyncio.Event()
+    child_observations = []
+
+    async def child_worker():
+        child_ready.set()
+        # 1. Observation while parent scope is open
+        child_observations.append(("during_parent_scope", get_current_tenant_context()))
+        await parent_scope_exited.wait()
+        # 2. Observation after parent scope has closed
+        child_observations.append(("after_parent_scope_closed", get_current_tenant_context()))
+
+    with _test_scoped_tenant_context(ctx):
+        assert ctx.is_valid is True
+        assert get_current_tenant_context() is not None
+        assert get_current_tenant_context().workspace_id == ws.id
+
+        # Spawn child task within active scope
+        child_task = asyncio.create_task(child_worker())
+        await child_ready.wait()
+
+    # Outside the with block:
+    # 1. Current context is reset to None
+    assert get_current_tenant_context() is None
+    # 2. Lifecycle was explicitly closed by finally block
+    assert ctx.lifecycle.is_active is False
+    assert ctx.lifecycle.closed_reason == "test_scope_closed"
+    assert ctx.is_valid is False
+
+    # Notify child task to continue
+    parent_scope_exited.set()
+    await child_task
+
+    # Verify child task observations
+    assert child_observations[0][0] == "during_parent_scope"
+    assert child_observations[0][1] is not None
+    assert child_observations[0][1].workspace_id == ws.id
+
+    # Child task MUST observe None after parent scope closure!
+    assert child_observations[1][0] == "after_parent_scope_closed"
+    assert child_observations[1][1] is None
+
+
+@pytest.mark.asyncio
+async def test_33_captured_stale_object_reference_rejected_by_security_paths(
+    db_session: Session, seed_data: dict
+):
+    """Test 33: Captured TenantContext reference is rejected by validated security execution paths after scope closure."""
+    user = seed_data["user1"]
+    org = seed_data["org1"]
+    ws = seed_data["ws1"]
+
+    captured_ctx = None
+    req = Request(
+        scope={
+            "type": "http",
+            "method": "GET",
+            "path": "/test/stale-capture",
+            "headers": [
+                (b"x-organization-id", org.id.encode()),
+                (b"x-workspace-id", ws.id.encode()),
+            ],
+        }
+    )
+
+    # 1. Request scope runs and captures context reference
+    cm = asynccontextmanager(get_tenant_context)(request=req, current_user=user, db=db_session)
+    async with cm as ctx:
+        captured_ctx = ctx
+        assert captured_ctx.is_valid is True
+        # While active, get_current_tenant_context() and get_validated_tenant_context() succeed
+        assert get_current_tenant_context() is captured_ctx
+        assert get_validated_tenant_context() is captured_ctx
+        assert captured_ctx.validate() is captured_ctx
+
+    # 2. Scope has now exited (request finished)
+    # Python object remains in memory, so attributes can be read:
+    assert captured_ctx is not None
+    assert captured_ctx.workspace_id == ws.id  # Reading raw dataclass field in Python memory
+    assert captured_ctx.username == "alice"
+
+    # BUT security state is completely invalidated:
+    assert captured_ctx.is_valid is False
+    assert captured_ctx.lifecycle.is_active is False
+    assert captured_ctx.lifecycle.closed_reason == "request_completed"
+
+    # 3. Security-sensitive helper paths reject the stale reference:
+    # A. get_current_tenant_context() strictly returns None:
+    assert get_current_tenant_context() is None
+
+    # B. get_validated_tenant_context() raises 401 UNAUTHORIZED:
+    with pytest.raises(HTTPException) as exc_info1:
+        get_validated_tenant_context()
+    assert exc_info1.value.status_code == 401
+    assert "TENANT_CONTEXT_REQUIRED" in exc_info1.value.detail
+
+    # C. captured_ctx.validate() raises 401 UNAUTHORIZED:
+    with pytest.raises(HTTPException) as exc_info2:
+        captured_ctx.validate()
+    assert exc_info2.value.status_code == 401
+    assert "TENANT_CONTEXT_EXPIRED" in exc_info2.value.detail
+
+    # D. Background execution path MUST revalidate against DB rather than trusting captured context:
+    # Revoke user access in database to prove revalidation:
+    user.is_active = False
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as exc_bg:
+        with background_tenant_context(
+            db=db_session,
+            user_id=captured_ctx.user_id,
+            organization_id=captured_ctx.organization_id,
+            workspace_id=captured_ctx.workspace_id,
+        ):
+            pass
+    assert exc_bg.value.status_code == 403
+    assert "user is inactive" in exc_bg.value.detail

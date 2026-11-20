@@ -3,13 +3,26 @@ from app.api.auth import get_current_user
 from app.db import models
 from app.core.tenant_context import (
     TenantContext,
-    current_tenant_ctx,
     get_current_tenant_context,
     get_tenant_context,
+    get_validated_tenant_context,
     require_organization,
     require_workspace,
     resolve_tenant_context,
 )
+
+__all__ = [
+    "TenantContext",
+    "get_current_tenant_context",
+    "get_validated_tenant_context",
+    "get_tenant_context",
+    "require_organization",
+    "require_workspace",
+    "resolve_tenant_context",
+    "require_user",
+    "require_role",
+    "require_admin",
+]
 
 def require_user(current_user: models.User = Depends(get_current_user)) -> models.User:
     """Require any authenticated user."""

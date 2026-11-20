@@ -62,6 +62,22 @@ def get_current_tenant_context() -> Optional[TenantContext]:
     return ctx
 
 
+def get_validated_tenant_context() -> TenantContext:
+    """
+    Retrieve and validate the active TenantContext for the current execution frame.
+    Raises HTTPException(401) if no context is active or if its lifecycle has expired.
+    Security-sensitive gates and background execution paths must use this rather than
+    blindly trusting a detached or captured TenantContext object reference.
+    """
+    ctx = get_current_tenant_context()
+    if ctx is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="TENANT_CONTEXT_REQUIRED: No active verified tenant context",
+        )
+    return ctx
+
+
 @dataclass(frozen=True)
 class TenantContext:
     """Immutable, authoritative tenant security context."""
@@ -96,22 +112,19 @@ class TenantContext:
         """Returns True only while the context lifecycle has not expired/closed."""
         return self.lifecycle.is_active
 
-
-@contextmanager
-def set_tenant_context(ctx: TenantContext) -> Generator[TenantContext, None, None]:
-    """
-    Internal context manager for safely binding a TenantContext in testing or internal runners.
-    Guarantees reset to previous token in finally block.
-    Not exposed through app.core.deps. Application routes must use get_tenant_context.
-    """
-    token = current_tenant_ctx.set(ctx)
-    try:
-        yield ctx
-    finally:
-        try:
-            current_tenant_ctx.reset(token)
-        except ValueError:
-            current_tenant_ctx.set(None)
+    def validate(self) -> TenantContext:
+        """
+        Asserts that this TenantContext instance is currently active and valid.
+        Raises HTTPException(401) if the context lifecycle has expired or been closed.
+        Security-sensitive execution paths must invoke this or get_current_tenant_context()
+        rather than blindly reading dataclass fields from captured or detached references.
+        """
+        if not self.is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="TENANT_CONTEXT_EXPIRED: Context lifecycle is no longer active",
+            )
+        return self
 
 
 @contextmanager
@@ -149,10 +162,7 @@ def background_tenant_context(
         yield ctx
     finally:
         lifecycle.close(reason="background_job_completed")
-        try:
-            current_tenant_ctx.reset(token)
-        except ValueError:
-            current_tenant_ctx.set(None)
+        current_tenant_ctx.reset(token)
 
 
 def resolve_tenant_context(
@@ -531,10 +541,7 @@ async def get_tenant_context(
         yield ctx
     finally:
         lifecycle.close(reason="request_completed")
-        try:
-            current_tenant_ctx.reset(token)
-        except ValueError:
-            current_tenant_ctx.set(None)
+        current_tenant_ctx.reset(token)
 
 
 async def require_workspace(
@@ -599,13 +606,7 @@ async def require_workspace(
         try:
             yield ws_ctx
         finally:
-            try:
-                current_tenant_ctx.reset(token)
-            except ValueError:
-                if ctx and ctx.is_valid:
-                    current_tenant_ctx.set(ctx)
-                else:
-                    current_tenant_ctx.set(None)
+            current_tenant_ctx.reset(token)
         return
 
     raise HTTPException(
