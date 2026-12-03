@@ -25,12 +25,13 @@ def _mock_provider(monkeypatch):
     calls = {"run_mission": [], "kwargs": None}
 
     async def fake_run_mission(goal, target=None, callback=None, ai_analysis="", initial_state=None, explicit_mission=False, mission_id=""):
-        calls["run_mission"].append({"goal": goal, "target": target, "callback": callback, "explicit_mission": explicit_mission})
+        calls["run_mission"].append({"goal": goal, "target": target, "callback": callback, "explicit_mission": explicit_mission, "initial_state": initial_state})
 
     monkeypatch.setattr("app.api.ai.call_litellm", fake_llm)
     monkeypatch.setattr("app.api.ai.run_mission", fake_run_mission)
-    async def _fake_plan(*a, **kw):
-        return None
+    async def _fake_plan(_planner, goal, target, *a, **kw):
+        from app.nexus.models import MissionState
+        return MissionState(goal=goal, target=target)
     monkeypatch.setattr("app.nexus.planner.Planner.create_initial_plan", _fake_plan)
     return calls
 
@@ -184,6 +185,74 @@ def test_mission_mode_explicit_target(client, auth_headers, _mock_provider):
     assert r.json()["status"] == "mission_started"
     _await_mission_task(_mock_provider)
     assert _mock_provider["run_mission"][0]["target"] == "127.0.0.1:8000"
+
+
+def test_juice_shop_profile_uses_guided_local_validation_plan(client, auth_headers, _mock_provider):
+    r = client.post("/api/v1/ai/chat", json={
+        "message": "Run the local Juice Shop benchmark",
+        "mode": "mission",
+        "target": "http://127.0.0.1:3000",
+        "is_benchmark": True,
+        "benchmark_profile": "juice_shop_10m",
+    }, headers=auth_headers)
+    assert r.json()["status"] == "mission_started"
+    _await_mission_task(_mock_provider)
+    state = _mock_provider["run_mission"][0]["initial_state"]
+    assert state.benchmark_profile == "juice_shop_10m"
+    assert state.full_pentest_mode is True
+    assert state.max_duration == 600.0
+    assert all("/api/Challenges" not in step.command for step in state.steps)
+
+
+def test_juice_shop_profile_rejects_nonlocal_target(client, auth_headers, _mock_provider):
+    r = client.post("/api/v1/ai/chat", json={
+        "message": "Run the local Juice Shop benchmark",
+        "mode": "mission",
+        "target": "https://example.com",
+        "benchmark_profile": "juice_shop_10m",
+    }, headers=auth_headers)
+    assert r.json()["status"] == "error"
+    assert _mock_provider["run_mission"] == []
+
+
+def test_juice_shop_benchmark_helpers_filter_bundles_and_score_strictly():
+    from app.nexus.benchmark import (
+        build_guided_juice_shop_benchmark_state,
+        evaluate_juice_shop_benchmark_score,
+        is_low_value_static_asset_command,
+    )
+
+    state = build_guided_juice_shop_benchmark_state("benchmark", "http://127.0.0.1:3000")
+    assert [s.id for s in state.steps] == list(range(1, len(state.steps) + 1))
+    assert all("/api/Challenges" not in s.command for s in state.steps)
+
+    assert is_low_value_static_asset_command("local_http_fetch http://127.0.0.1:3000/main.js") is True
+    assert is_low_value_static_asset_command("local_http_fetch http://127.0.0.1:3000/vendor.js.map") is True
+    assert is_low_value_static_asset_command("local_http_fetch http://127.0.0.1:3000/rest/products/search?q=apple%27") is False
+    assert is_low_value_static_asset_command("browser_observe http://127.0.0.1:3000/#/search?q=%3Cimg%3E") is False
+
+    # Unvalidated speculative claim must NOT score against ground truth
+    unvalidated = evaluate_juice_shop_benchmark_score({
+        "findings": [{
+            "id": "f1",
+            "title": "SQL injection in login",
+            "affected_asset": "http://127.0.0.1:3000/rest/user/login",
+            "category": "sql_injection",
+            "validation_status": "confirmed",
+            "evidence_refs": ["e1"],
+        }],
+        "evidence_items": [{
+            "id": "e1",
+            "target": "http://127.0.0.1:3000/rest/user/login",
+            "observation": "looks suspicious",
+        }],
+        "potential_findings": [{"validation_state": "REFUTED"}],
+    }, elapsed_seconds=42.5)
+    assert unvalidated["found"] == 0
+    assert unvalidated["false_positives"] == 1
+    assert unvalidated["precision"] == 0.0
+    assert unvalidated["rejected_false_positives"] == 1
+    assert unvalidated["elapsed_seconds"] == 42.5
 
 
 # Security: mode field is not bypassable by the model (invalid mode → heuristic)

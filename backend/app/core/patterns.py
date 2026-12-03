@@ -8,6 +8,7 @@ class TargetType(Enum):
     CLOUD_SERVICE = "cloud_service"
     MOBILE_APP = "mobile_app"
     BINARY_FILE = "binary_file"
+    OSINT = "osint"
     UNKNOWN = "unknown"
 
 class TechnologyStack(Enum):
@@ -45,6 +46,9 @@ TOOL_EFFECTIVENESS = {
     },
     TargetType.BINARY_FILE.value: {
         "ghidra": 0.95, "radare2": 0.9, "gdb-peda": 0.92, "angr": 0.88, "pwntools": 0.9, "ropper": 0.88
+    },
+    TargetType.OSINT.value: {
+        "sherlock": 0.95, "theHarvester": 0.92, "subfinder": 0.9, "whois": 0.88, "wafw00f": 0.85, "browser_observe": 0.9
     }
 }
 
@@ -94,6 +98,7 @@ _STRATEGY_MAP: dict[str, str] = {
     "binary_file": "Identify → Extract strings → Decompile → Analyze → Exploit",
     "cloud_service": "Provider detect → Service enum → IAM analysis → Storage audit → Privesc",
     "mobile_app": "Static analysis → Dynamic analysis → API intercept → Storage inspection",
+    "osint": "Entity identification → Social handle & username correlation → Search engine & public footprinting → Intelligence dossier",
     "unknown": "Recon → Enumeration → Discovery → Exploitation → Reporting",
 }
 
@@ -123,6 +128,12 @@ _ATTACK_CHAINS: dict[str, list[dict]] = {
         {"phase": "Auth Testing", "tools": ["curl", "python3"], "description": "JWT analysis, token manipulation, OAuth testing"},
         {"phase": "Fuzzing", "tools": ["ffuf", "python3"], "description": "Parameter fuzzing, injection testing"},
     ],
+    "osint": [
+        {"phase": "Entity Identification", "tools": ["whois", "dig"], "description": "Identify target entity names, domains, or infrastructure"},
+        {"phase": "Social & Handle Correlation", "tools": ["sherlock"], "description": "Hunt down target social media accounts across 400+ platforms"},
+        {"phase": "Public Search Harvesting", "tools": ["theHarvester", "subfinder"], "description": "Harvest emails, subdomains, and search engine results"},
+        {"phase": "Active Web Observation", "tools": ["browser_observe"], "description": "Render dynamic web profiles and extract DOM metadata"},
+    ],
 }
 
 
@@ -136,6 +147,7 @@ def get_tactical_recommendations(goal: str, target: str = "") -> dict[str, Any]:
         "binary_file": ["binary", "elf", "pe", "exe", "dll", "reverse", "exploit", "overflow", "shellcode"],
         "cloud_service": ["aws", "azure", "gcp", "cloud", "s3", "lambda"],
         "mobile_app": ["android", "ios", "apk", "ipa", "mobile"],
+        "osint": ["osint", "whois", "find", "search", "person", "someone", "somwane", "social", "profile", "username", "email", "dossier", "footprint", "identity", "sherlock", "theharvester", "algeria", "algerai"],
     }
     for ttype, patterns in type_patterns.items():
         score = sum(1 for p in patterns if p in goal_lower)

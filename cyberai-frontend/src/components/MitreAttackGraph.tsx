@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Activity, Target, ExternalLink, Search } from 'lucide-react';
+import { getGraphAttack } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
 
 interface MitreAttackGraphProps {
   call?: (url: string, method?: string, body?: any) => Promise<any>;
@@ -7,7 +9,7 @@ interface MitreAttackGraphProps {
 
 const KILL_CHAIN = ['Recon', 'Resource Dev', 'Initial Access', 'Execution', 'Persistence', 'Privilege Esc', 'Defense Evasion', 'Credential Access', 'Discovery', 'Lateral Movement', 'Collection', 'C2', 'Exfil', 'Impact'];
 
-const TECHNIQUE_CATEGORIES = {
+const TECHNIQUE_CATEGORIES: Record<string, string[]> = {
   'Initial Access': ['T1190', 'T1133', 'T1566', 'T1078'],
   'Execution': ['T1059', 'T1204', 'T1053', 'T1047'],
   'Persistence': ['T1098', 'T1136', 'T1505', 'T1547'],
@@ -22,9 +24,10 @@ const TECHNIQUE_CATEGORIES = {
 };
 
 export default function MitreAttackGraph({ call }: MitreAttackGraphProps) {
-  const [graphData, setGraphData] = useState(null);
+  const [graphData, setGraphData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedTechnique, setSelectedTechnique] = useState(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedTechnique, setSelectedTechnique] = useState<any>(null);
   const [search, setSearch] = useState('');
 
   useEffect(() => {
@@ -33,16 +36,21 @@ export default function MitreAttackGraph({ call }: MitreAttackGraphProps) {
 
   const fetchGraph = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const data = await call('/api/v1/graph/attack', 'GET');
-      if (data) setGraphData(data);
-    } catch {}
-    setLoading(false);
+      const data = await getGraphAttack(call);
+      setGraphData(data?.graph ? data : null);
+    } catch (err) {
+      setGraphData(null);
+      setError(getApiErrorMessage(err, 'Unable to load live ATT&CK assessment'));
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const detectedTechniques = new Set();
+  const detectedTechniques = new Set<string>();
   if (graphData?.graph?.nodes) {
-    graphData.graph.nodes.forEach((n) => {
+    graphData.graph.nodes.forEach((n: any) => {
       const tid = n.data?.id || n.id;
       if (tid) detectedTechniques.add(tid);
     });
@@ -58,6 +66,7 @@ export default function MitreAttackGraph({ call }: MitreAttackGraphProps) {
 
   const detectedCount = allTechniques.filter((t) => t.detected).length;
   const coverage = allTechniques.length ? Math.round((detectedCount / allTechniques.length) * 100) : 0;
+  const hasLiveAssessment = Boolean(graphData?.graph);
 
   if (loading && !graphData) {
     return <div className="flex items-center justify-center h-64"><Activity className="w-8 h-8 text-nexus-blue animate-pulse" /></div>;
@@ -91,18 +100,24 @@ export default function MitreAttackGraph({ call }: MitreAttackGraphProps) {
 
       <div className="grid grid-cols-3 gap-4 mb-4">
         <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 rounded-2xl p-4">
-          <div className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-1">Coverage</div>
-          <div className="text-2xl font-black text-cyber-lime">{coverage}%</div>
+          <div className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-1">Live Coverage</div>
+          <div className="text-2xl font-black text-cyber-lime">{hasLiveAssessment ? `${coverage}%` : '—'}</div>
         </div>
         <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 rounded-2xl p-4">
-          <div className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-1">Detected</div>
-          <div className="text-2xl font-black text-alert-red">{detectedCount}</div>
+          <div className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-1">Live Detected</div>
+          <div className="text-2xl font-black text-alert-red">{hasLiveAssessment ? detectedCount : '—'}</div>
         </div>
         <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 rounded-2xl p-4">
-          <div className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-1">Uncovered</div>
-          <div className="text-2xl font-black text-slate-500">{allTechniques.length - detectedCount}</div>
+          <div className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-1">Reference Techniques</div>
+          <div className="text-2xl font-black text-slate-500">{allTechniques.length}</div>
         </div>
       </div>
+
+      {!hasLiveAssessment && (
+        <div role="status" className={`rounded-xl border p-3 text-xs ${error ? 'border-alert-red/40 bg-alert-red/10 text-alert-red' : 'border-slate-700 bg-slate-900/40 text-slate-400'}`}>
+          {error ? `Live assessment unavailable: ${error}` : 'Reference MITRE catalog shown. No live assessment data is available yet.'}
+        </div>
+      )}
 
       <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 rounded-2xl p-5">
         <div className="flex flex-wrap gap-2 mb-4">

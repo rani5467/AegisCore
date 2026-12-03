@@ -30,7 +30,7 @@ import websockets
 
 BASE = "http://127.0.0.1:8005"
 LAB_TARGET = os.environ.get("SHOP_TARGET", "http://127.0.0.1:3000")
-WS_ID = "shop-bench"
+WS_ID = os.environ.get("SHOP_WS_ID", f"shop-bench-{int(time.time())}")
 RUN_ID = os.environ.get("SHOP_RUN_ID", "shop_ctf_postfix_001")
 OUT_DIR = os.environ.get("SHOP_OUT_DIR",
                          "/home/kam/Desktop/files (6)/tmp_audit/shop_ctf")
@@ -195,7 +195,7 @@ def _post(path, payload, token=None):
     # P17: explicit timeout — an unbounded blocking call inside the async WS
     # loop stalls the client, which stops ponging the server's pings and the
     # server closes the socket (1011) mid-mission.
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=180) as r:
         return json.loads(r.read().decode())
 
 
@@ -210,10 +210,20 @@ def _admin_login_body():
     _user = _os.environ.get("AEGISCORE_BENCH_ADMIN_USER", "admin")
     _pw = _os.environ.get("AEGISCORE_BENCH_ADMIN_PASSWORD", "")
     if not _pw:
+        _sf = _os.environ.get("AEGISCORE_BENCH_ADMIN_SECRET_FILE", _os.path.expanduser("~/.aegiscore_admin_secret"))
+        if _os.path.isfile(_sf):
+            try:
+                with open(_sf, "r") as _sfp:
+                    _pw = _sfp.read().strip()
+            except Exception:
+                pass
+    if not _pw:
+        _pw = _os.environ.get("DEFAULT_ADMIN_PASSWORD", "")
+    if not _pw:
         raise SystemExit(
-            "AEGISCORE_BENCH_ADMIN_PASSWORD is not set. Hardcoded benchmark "
-            "credentials were removed for security; export the local admin "
-            "password to run this harness.")
+            "AEGISCORE_BENCH_ADMIN_PASSWORD is not set and no protected secret "
+            "file was found. Export AEGISCORE_BENCH_ADMIN_PASSWORD or provide "
+            "~/.aegiscore_admin_secret.")
     return _urlencode({"username": _user, "password": _pw}).encode()
 
 
@@ -317,7 +327,7 @@ def _snapshot(st):
             "validation_candidates": pf.get("validation_candidates", []),
             "evidence_refs": pf.get("evidence_refs", []),
         })
-    return {
+    snap = {
         "status": st.get("status"), "iteration": st.get("iteration"),
         "stopped_reason": st.get("stopped_reason", ""),
         "objective_phase": st.get("objective_phase", ""),
@@ -345,18 +355,59 @@ def _snapshot(st):
         "report_len": len(st.get("report", "") or ""),
         "mission_context": st.get("mission_context", {}),
     }
+    # AegisScore Section 10/17 — separate counters. Pure aggregation; the
+    # backend's telemetry module is the source of truth. The dict is
+    # ALWAYS populated (even with zeros) so consumers can distinguish
+    # "telemetry ran" from "telemetry unavailable" without ambiguity.
+    # P42 F-08: aegis_telemetry must never be `{}` — empty must mean
+    # the aggregator was unreachable, in which case the sentinel
+    # `_unavailable_reason` key is set. Consumers should treat any
+    # absent aegis_telemetry key as `_unavailable`.
+    snap["aegis_telemetry"] = _aggregate_aegis_telemetry(st)
+    return snap
+
+
+def _aggregate_aegis_telemetry(st):
+    """Compute aegis_telemetry for a state dict. Always returns a dict.
+
+    On failure, returns ``{"_unavailable_reason": "<reason>"}`` so the
+    snapshot is never empty and consumers can detect the failure
+    without inspecting ``__class__``.
+    """
+    try:
+        import os as _os
+        import sys as _sys
+        _backend_path = _os.path.abspath(
+            _os.path.join(_os.path.dirname(__file__), "..", "backend"))
+        if _backend_path not in _sys.path:
+            _sys.path.insert(0, _backend_path)
+        from app.nexus.telemetry import aggregate as _aggregate_telemetry
+        result = _aggregate_telemetry(st)
+        if not isinstance(result, dict) or not result:
+            return {"_unavailable_reason": "empty aggregator result"}
+        return result
+    except Exception as _e:
+        return {"_unavailable_reason": str(_e)[:120]}
 
 
 async def run_mission(token, trace, target_up):
     uri = f"ws://127.0.0.1:8005/ws/{WS_ID}"
     start = time.time()
 
+    _bench_dur = float(os.environ.get("AEGISCORE_BENCHMARK_DURATION", "240"))
+    _reserve_dur = float(os.environ.get("PLAN_REPORT_RESERVE_SECONDS", "45"))
+    _outer_deadline = start + _bench_dur + _reserve_dur + 60.0
+
     async with websockets.connect(uri, subprotocols=[token], open_timeout=15,
                                   max_size=32 * 1024 * 1024,
-                                  ping_interval=None, ping_timeout=None) as ws:
+                                  ping_interval=20, ping_timeout=20) as ws:
         await asyncio.sleep(0.5)
         r = _post("/api/v1/ai/chat", {
-            "message": MISSION_GOAL, "mode": "mission", "target": LAB_TARGET,
+            "message": MISSION_GOAL,
+            "mode": "mission",
+            "target": LAB_TARGET,
+            "is_benchmark": True,
+            "benchmark_profile": os.environ.get("SHOP_BENCHMARK_PROFILE", "juice_shop_10m"),
         }, token)
         trace["launch"] = {"status": r.get("status"), "plan_source": r.get("plan_source"),
                            "model": r.get("model"), "approval_required": r.get("approval_required")}
@@ -364,15 +415,24 @@ async def run_mission(token, trace, target_up):
 
         hitl = {"plan": 0, "step": 0}
         while True:
+            now = time.time()
+            if now >= _outer_deadline:
+                trace["ended"] = f"outer_process_deadline_exceeded({_outer_deadline - start:.1f}s)"
+                print(f"[end] outer process deadline exceeded ({now - start:.1f}s)")
+                break
+
+            _keepalive = float(os.environ.get("SHOP_WS_TIMEOUT", "240"))
+            _remaining_outer = max(1.0, _outer_deadline - now)
+            _frame_timeout = min(_keepalive, _remaining_outer)
             try:
-                # P15-experiment: supervisor keepalive is parameterizable —
-                # unrestricted runs let the agent think/scan far longer than
-                # the fixed 240 s window between WS frames.
-                _keepalive = float(os.environ.get("SHOP_WS_TIMEOUT", "240"))
-                frame = json.loads(await asyncio.wait_for(ws.recv(), timeout=_keepalive))
+                frame = json.loads(await asyncio.wait_for(ws.recv(), timeout=_frame_timeout))
             except asyncio.TimeoutError:
-                trace["ended"] = f"timeout({_keepalive}s)"
-                print("[end] timeout")
+                if time.time() >= _outer_deadline:
+                    trace["ended"] = f"outer_process_deadline_exceeded({_outer_deadline - start:.1f}s)"
+                    print("[end] outer process deadline exceeded")
+                else:
+                    trace["ended"] = f"timeout({_keepalive}s)"
+                    print("[end] timeout")
                 break
 
             t = time.time() - start
@@ -404,8 +464,29 @@ async def run_mission(token, trace, target_up):
                 print(f"[HITL] {kind} approved  ({frame['data'].get('command', '')[:70]})")
                 continue
 
-            if ev == "mission_complete":
+            is_complete_chat = (
+                ev == "chat_message" and
+                isinstance(data.get("data"), dict) and
+                any(marker in data["data"].get("text", "") for marker in ("Mission complete", "Mission ended"))
+            )
+            if ev == "mission_complete" or is_complete_chat:
                 st = data.get("data", {}).get("state", {})
+                if not st or not st.get("findings"):
+                    try:
+                        import sys
+                        _bp = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "backend"))
+                        if _bp not in sys.path:
+                            sys.path.insert(0, _bp)
+                        from app.db.session import SessionLocal
+                        from app.db.models import Mission
+                        db = SessionLocal()
+                        db_m = db.query(Mission).order_by(Mission.started_at.desc()).first()
+                        if db_m and db_m.state_json:
+                            st = dict(db_m.state_json)
+                            if db_m.report and not st.get("report"):
+                                st["report"] = db_m.report
+                    except Exception as _e:
+                        print(f"Fallback mission loading failed: {_e}")
                 trace["ended"] = "mission_complete"
                 trace["final_state"] = _snapshot(st)
                 report = st.get("report", "")

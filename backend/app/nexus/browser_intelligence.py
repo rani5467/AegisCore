@@ -72,7 +72,7 @@ _SKIP_TARGET_PREFIXES = ("javascript:", "mailto:", "data:", "tel:", "about:")
 
 _DUMP_KINDS = (
     "page", "link", "form", "input", "script", "api", "cookie", "storage",
-    "console", "tech", "header", "missing", "budget", "scope", "error",
+    "console", "xss", "tech", "header", "missing", "budget", "scope", "error",
 )
 
 
@@ -185,7 +185,7 @@ def parse_browser_dump(output: str) -> Dict[str, Any]:
         "page": {}, "links": [], "forms": [], "inputs": [],
         "scripts": [], "api": [], "cookies": [], "storage": [],
         "console": [], "tech": [], "headers": {}, "missing": [],
-        "budget": {}, "scope": [], "errors": [],
+        "budget": {}, "scope": [], "errors": [], "dom_xss_canary_executed": False,
     }
     if not output:
         return out
@@ -332,6 +332,8 @@ def parse_browser_dump(output: str) -> Dict[str, Any]:
             level = parts[0] if parts else "log"
             text = parts[1].strip('"') if len(parts) > 1 else ""
             out["console"].append({"level": level[:16], "text": text[:200]})
+        elif kind == "xss":
+            out["dom_xss_canary_executed"] = (rest == "canary-executed")
         elif kind == "tech":
             parts = rest.split(" ", 1)
             provenance = parts[0] if parts else "observed"
@@ -458,6 +460,8 @@ def render_browser_dump(obs: Dict[str, Any]) -> str:
             level, text = "log", _scrub_text(str(ev))[:200]
         if text:
             lines.append(f"[browser] console {level} \"{text}\"")
+    if obs.get("dom_xss_canary_executed"):
+        lines.append("[browser] xss canary-executed")
     for tech in (obs.get("technologies") or obs.get("tech") or [])[:16]:
         if isinstance(tech, dict):
             prov = str(tech.get("provenance") or "observed")[:16]

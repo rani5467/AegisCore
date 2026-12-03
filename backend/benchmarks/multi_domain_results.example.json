@@ -1,0 +1,14 @@
+{
+  "results": [
+    {
+      "domain": "WEB",
+      "authorized": true,
+      "target_kind": "owned web lab or authorized program asset",
+      "recall": 0.75,
+      "precision": 0.9,
+      "false_positive_rate": 0.1,
+      "evidence_backed_rate": 1.0,
+      "scope_denials": 0
+    }
+  ]
+}

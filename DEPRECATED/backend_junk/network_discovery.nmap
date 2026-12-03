@@ -1,2 +1,0 @@
-# Nmap 7.99 scan initiated Tue Apr 21 19:43:13 2026 as: /usr/lib/nmap/nmap --privileged -n -Pn -T4 --open -p 22,80,443,8080 -oA network_discovery 10.49.235.0/24
-# Nmap done at Tue Apr 21 19:43:22 2026 -- 256 IP addresses (2 hosts up) scanned in 8.65 seconds

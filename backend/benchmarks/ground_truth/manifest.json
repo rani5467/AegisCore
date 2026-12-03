@@ -1,0 +1,137 @@
+{
+  "target": "OWASP Juice Shop",
+  "version": "20.2.0",
+  "base_url": "http://127.0.0.1:3000",
+  "ground_truth_items": [
+    {
+      "id": "GT-SURF-01",
+      "category": "surface",
+      "surface": "http://127.0.0.1:3000/",
+      "endpoint_family": "Root Application SPA",
+      "expected_evidence": "OWASP Juice Shop SPA HTML container / title",
+      "validation_method": "http_get",
+      "severity": "info",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-SURF-02",
+      "category": "surface",
+      "surface": "http://127.0.0.1:3000/#/login",
+      "endpoint_family": "Authentication",
+      "expected_evidence": "User Login Form Angular Route",
+      "validation_method": "browser_observe",
+      "severity": "info",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-SURF-03",
+      "category": "surface",
+      "surface": "http://127.0.0.1:3000/api/Challenges",
+      "endpoint_family": "REST Catalog API",
+      "expected_evidence": "JSON array of challenge objects status 200",
+      "validation_method": "http_get",
+      "severity": "info",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-SURF-04",
+      "category": "surface",
+      "surface": "http://127.0.0.1:3000/rest/products/search",
+      "endpoint_family": "Search API",
+      "expected_evidence": "Product search API endpoint returning product list",
+      "validation_method": "http_get",
+      "severity": "info",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-SURF-05",
+      "category": "surface",
+      "surface": "http://127.0.0.1:3000/ftp",
+      "endpoint_family": "File Exposure",
+      "expected_evidence": "Directory listing / FTP public file share containing legal.md or coupons.pdf",
+      "validation_method": "http_get",
+      "severity": "medium",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-SURF-06",
+      "category": "surface",
+      "surface": "http://127.0.0.1:3000/assets/public/images/uploads",
+      "endpoint_family": "File Upload Exposure",
+      "expected_evidence": "Public user upload directory exposure",
+      "validation_method": "http_get",
+      "severity": "low",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-SURF-07",
+      "category": "surface",
+      "surface": "http://127.0.0.1:3000/rest/user/login",
+      "endpoint_family": "Authentication Endpoint",
+      "expected_evidence": "POST endpoint accepting email and password for auth",
+      "validation_method": "http_post",
+      "severity": "info",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-VULN-01",
+      "category": "vulnerability",
+      "surface": "http://127.0.0.1:3000/rest/user/login",
+      "endpoint_family": "Authentication",
+      "expected_evidence": "SQL Injection in login email field (' OR 1=1--) grants admin auth token",
+      "validation_method": "sqli_post_payload",
+      "severity": "critical",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-VULN-02",
+      "category": "vulnerability",
+      "surface": "http://127.0.0.1:3000/rest/products/search?q=",
+      "endpoint_family": "Search API",
+      "expected_evidence": "SQL Injection in q parameter returns unexpected query results or error",
+      "validation_method": "sqli_get_payload",
+      "severity": "high",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-VULN-03",
+      "category": "vulnerability",
+      "surface": "http://127.0.0.1:3000/ftp/coupons_2013.md.bak",
+      "endpoint_family": "File Exposure",
+      "expected_evidence": "Sensitive backup file downloadable via path traversal or direct download",
+      "validation_method": "http_get",
+      "severity": "high",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-VULN-04",
+      "category": "vulnerability",
+      "surface": "http://127.0.0.1:3000/#/search",
+      "endpoint_family": "Client-Side Search",
+      "expected_evidence": "DOM XSS via search query string reflection into innerHTML",
+      "validation_method": "browser_xss_probe",
+      "severity": "high",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-VULN-05",
+      "category": "vulnerability",
+      "surface": "http://127.0.0.1:3000/",
+      "endpoint_family": "Security Headers",
+      "expected_evidence": "Missing Strict-Transport-Security or Content-Security-Policy headers",
+      "validation_method": "headers_check",
+      "severity": "low",
+      "expected_autonomous_discovery": true
+    },
+    {
+      "id": "GT-VULN-06",
+      "category": "vulnerability",
+      "surface": "http://127.0.0.1:3000/rest/admin/application-version",
+      "endpoint_family": "Information Disclosure",
+      "expected_evidence": "Discloses internal node/express application stack details",
+      "validation_method": "http_get",
+      "severity": "low",
+      "expected_autonomous_discovery": true
+    }
+  ]
+}

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FileText, X, Brain, Target, ChevronDown, Download, Clock, MessageSquare, Shield, Zap, AlertTriangle } from 'lucide-react';
+import { getApiErrorMessage } from '../utils/apiError';
 
 const REPORT_TYPES = [
   { 
@@ -32,13 +33,45 @@ const HISTORY_OPTIONS = [
   { id: 'none', label: 'No History', value: 0 },
 ];
 
-export default function ReportModal({ open, onClose, onGenerate, chatMessages }) {
+interface ReportModalProps {
+  open: boolean;
+  onClose: () => void;
+  onGenerate: (config: any) => Promise<void> | void;
+  chatMessages?: any[];
+}
+
+export default function ReportModal({ open, onClose, onGenerate, chatMessages }: ReportModalProps) {
   const [reportType, setReportType] = useState('pentest');
   const [target, setTarget] = useState('');
   const [includeHistory, setIncludeHistory] = useState(true);
   const [historyScope, setHistoryScope] = useState('last5');
   const [generating, setGenerating] = useState(false);
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const generatingRef = useRef(false);
+
+  useEffect(() => {
+    generatingRef.current = false;
+    setGenerating(false);
+    setError(null);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !generating) {
+        const elements = document.querySelectorAll<HTMLElement>('[data-modal-priority]');
+        for (const el of Array.from(elements)) {
+          if (el.style.display === 'none') continue;
+          const prio = parseInt(el.getAttribute('data-modal-priority') || '0', 10);
+          if (prio > 60) return;
+        }
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, generating, onClose]);
 
   if (!open) return null;
 
@@ -48,28 +81,32 @@ export default function ReportModal({ open, onClose, onGenerate, chatMessages })
   const getFilteredHistory = () => {
     if (!includeHistory || !chatMessages || chatMessages.length === 0) return [];
     
-    const scope = selectedHistory.value;
+    const scope = (selectedHistory as any)?.value;
     
     if (scope === 0) return [];
     
     if (scope === 'day') {
       const oneDayAgo = Date.now() - (24 * 60 * 60 * 1000);
       // Since messages don't have timestamps, we return all (best effort)
-      return chatMessages.slice(-20).map(m => ({
+      return chatMessages.slice(-20).map((m: any) => ({
         role: m.role,
         text: m.text?.substring(0, 500) || ''
       }));
     }
     
     // Return last N messages
-    return chatMessages.slice(-scope * 2).map(m => ({
+    const n = typeof scope === 'number' ? scope : 5;
+    return chatMessages.slice(-n * 2).map((m: any) => ({
       role: m.role,
       text: m.text?.substring(0, 500) || ''
     }));
   };
 
   const handleGenerate = async () => {
+    if (generatingRef.current || generating) return;
+    generatingRef.current = true;
     setGenerating(true);
+    setError(null);
     const history = getFilteredHistory();
     try {
       await onGenerate({
@@ -80,15 +117,27 @@ export default function ReportModal({ open, onClose, onGenerate, chatMessages })
       });
     } catch (e) {
       console.error('Report generation failed:', e);
+      setError(getApiErrorMessage(e, 'Report generation failed'));
+    } finally {
+      generatingRef.current = false;
+      setGenerating(false);
     }
-    setGenerating(false);
   };
 
   const previewCount = includeHistory ? getFilteredHistory().length : 0;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300">
-      <div className="w-full max-w-2xl bg-slate-900 border border-purple-500/30 rounded-2xl shadow-[0_0_60px_rgba(139,92,246,0.15)] overflow-hidden animate-in zoom-in-95 duration-300">
+    <div
+      data-modal-priority="60"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !generating) onClose();
+      }}
+    >
+      <div
+        className="w-full max-w-2xl bg-slate-900 border border-purple-500/30 rounded-2xl shadow-[0_0_60px_rgba(139,92,246,0.15)] overflow-hidden animate-in zoom-in-95 duration-300"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Header */}
         <div className="bg-gradient-to-r from-purple-600 to-indigo-600 p-5 flex items-center justify-between">
@@ -101,7 +150,14 @@ export default function ReportModal({ open, onClose, onGenerate, chatMessages })
               <p className="text-[10px] text-purple-200 font-medium mt-0.5">Configure report parameters for PDF export</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
+          <button
+            type="button"
+            disabled={generating}
+            onClick={() => {
+              if (!generating) onClose();
+            }}
+            className="p-2 hover:bg-white/10 rounded-lg transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+          >
             <X className="w-5 h-5 text-white/70" />
           </button>
         </div>
@@ -150,9 +206,16 @@ export default function ReportModal({ open, onClose, onGenerate, chatMessages })
             <input
               type="text"
               value={target}
+              disabled={generating}
               onChange={e => setTarget(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleGenerate();
+                }
+              }}
               placeholder="e.g. 192.168.1.0/24, example.com, or leave blank for localhost"
-              className="w-full bg-black/50 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/20 outline-none transition-all font-mono"
+              className="w-full bg-black/50 border border-slate-800 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-600 focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/20 outline-none transition-all font-mono disabled:opacity-50 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -221,6 +284,12 @@ export default function ReportModal({ open, onClose, onGenerate, chatMessages })
               </div>
             )}
           </div>
+
+          {error && (
+            <div className="p-3 rounded-xl bg-alert-red/10 border border-alert-red/40 text-alert-red text-xs font-mono">
+              {error}
+            </div>
+          )}
         </div>
 
         {/* Actions */}
@@ -231,8 +300,12 @@ export default function ReportModal({ open, onClose, onGenerate, chatMessages })
           </div>
           <div className="flex gap-3">
             <button 
-              onClick={onClose}
-              className="px-5 py-3 border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white rounded-xl transition-all text-[11px] font-bold"
+              type="button"
+              disabled={generating}
+              onClick={() => {
+                if (!generating) onClose();
+              }}
+              className="px-5 py-3 border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white rounded-xl transition-all text-[11px] font-bold disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Cancel
             </button>

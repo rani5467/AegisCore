@@ -1,6 +1,11 @@
-import React, { useState, useCallback } from 'react';
-import { FileCode, List, Search, Crosshair, Edit3, MessageSquare, Cpu, Shield, Upload, Copy, Terminal as TermIcon, ChevronRight, ChevronDown, Cpu as CpuIcon, Database } from 'lucide-react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
+  FileCode, List, Search, Crosshair, Edit3, MessageSquare, Cpu, Shield,
+  Upload, Copy, ChevronRight, ChevronDown, Database, CheckCircle2, AlertCircle,
+  RefreshCw, Play, Sparkles, Terminal as TermIcon
+} from 'lucide-react';
+import {
+  ghidraGetStatus,
   ghidraAnalyze, ghidraListFunctions, ghidraListStrings, ghidraListSegments,
   ghidraListImports, ghidraListExports, ghidraDecompile, ghidraXrefs,
   ghidraRenameFunction, ghidraSetComment, ghidraRenameVariable,
@@ -30,7 +35,10 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
   const [expandedFunc, setExpandedFunc] = useState<string | null>(null);
   const [searchPattern, setSearchPattern] = useState('');
   const [stringFilter, setStringFilter] = useState('');
+  const [funcFilter, setFuncFilter] = useState('');
   const [expandedClass, setExpandedClass] = useState<string | null>(null);
+  const [engineStatus, setEngineStatus] = useState<any>(null);
+  const [statusLoading, setStatusLoading] = useState(false);
 
   const [toolMode, setToolMode] = useState<'rename-func' | 'set-comment' | 'rename-var' | 'set-var-type' | 'set-proto' | 'decompile-addr' | 'func-by-addr' | 'rename-data'>('rename-func');
   const [toolForm, setToolForm] = useState({
@@ -38,14 +46,40 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     functionName: '', varName: '', typeStr: '', returnType: '', paramsJson: '[]',
   });
 
+  const loadStatus = useCallback(async () => {
+    setStatusLoading(true);
+    try {
+      const res = await ghidraGetStatus();
+      setEngineStatus(res);
+      if (res?.sample_target && !binaryPath) {
+        setBinaryPath(res.sample_target);
+      }
+    } catch (e: any) {
+      console.warn('Failed to load Ghidra status:', e);
+    }
+    setStatusLoading(false);
+  }, [binaryPath]);
+
+  useEffect(() => {
+    if (backendOnline) {
+      loadStatus();
+    }
+  }, [backendOnline, loadStatus]);
+
   const loadFunctions = useCallback(async () => {
     if (!binaryPath) return;
     setBusy(true);
     try {
       const res = await ghidraListFunctions(binaryPath);
-      setFunctions(res || []);
-      setOutput(`[+] Loaded ${(res || []).length} functions`);
+      if (Array.isArray(res)) {
+        setFunctions(res);
+        setOutput(`[+] Loaded ${res.length} functions`);
+      } else {
+        setFunctions([]);
+        setOutput(`[!] ${res?.error || 'Failed to load functions'}`);
+      }
     } catch (e: any) {
+      setFunctions([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -56,9 +90,15 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     setBusy(true);
     try {
       const res = stringFilter ? await ghidraListStringsFiltered(binaryPath, stringFilter) : await ghidraListStrings(binaryPath);
-      setStrings(res || []);
-      setOutput(`[+] Loaded ${(res || []).length} strings${stringFilter ? ` (filter: "${stringFilter}")` : ''}`);
+      if (Array.isArray(res)) {
+        setStrings(res);
+        setOutput(`[+] Loaded ${res.length} strings${stringFilter ? ` (filter: "${stringFilter}")` : ''}`);
+      } else {
+        setStrings([]);
+        setOutput(`[!] ${res?.error || 'Failed to load strings'}`);
+      }
     } catch (e: any) {
+      setStrings([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -69,9 +109,15 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     setBusy(true);
     try {
       const res = await ghidraListSegments(binaryPath);
-      setSegments(res || []);
-      setOutput(`[+] Loaded ${(res || []).length} segments`);
+      if (Array.isArray(res)) {
+        setSegments(res);
+        setOutput(`[+] Loaded ${res.length} segments`);
+      } else {
+        setSegments([]);
+        setOutput(`[!] ${res?.error || 'Failed to load segments'}`);
+      }
     } catch (e: any) {
+      setSegments([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -82,9 +128,15 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     setBusy(true);
     try {
       const res = await ghidraListImports(binaryPath);
-      setImports(res || []);
-      setOutput(`[+] Loaded ${(res || []).length} imports`);
+      if (Array.isArray(res)) {
+        setImports(res);
+        setOutput(`[+] Loaded ${res.length} imports`);
+      } else {
+        setImports([]);
+        setOutput(`[!] ${res?.error || 'Failed to load imports'}`);
+      }
     } catch (e: any) {
+      setImports([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -95,9 +147,15 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     setBusy(true);
     try {
       const res = await ghidraListExports(binaryPath);
-      setExports(res || []);
-      setOutput(`[+] Loaded ${(res || []).length} exports`);
+      if (Array.isArray(res)) {
+        setExports(res);
+        setOutput(`[+] Loaded ${res.length} exports`);
+      } else {
+        setExports([]);
+        setOutput(`[!] ${res?.error || 'Failed to load exports'}`);
+      }
     } catch (e: any) {
+      setExports([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -148,10 +206,16 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     setBusy(true);
     try {
       const res = await ghidraSearchFunctions(binaryPath, searchPattern);
-      setFunctions(res || []);
-      setActiveTab('browser');
-      setOutput(`[+] Found ${(res || []).length} functions matching "${searchPattern}"`);
+      if (Array.isArray(res)) {
+        setFunctions(res);
+        setActiveTab('browser');
+        setOutput(`[+] Found ${res.length} functions matching "${searchPattern}"`);
+      } else {
+        setFunctions([]);
+        setOutput(`[!] ${res?.error || 'Search failed'}`);
+      }
     } catch (e: any) {
+      setFunctions([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -164,10 +228,16 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     setBusy(true);
     try {
       const res = await ghidraDisassemble(binaryPath, name);
-      setDisassembly(res || []);
-      setActiveTab('disassembly');
-      setOutput(`[+] Disassembled: ${name} (${(res || []).length} instructions)`);
+      if (Array.isArray(res)) {
+        setDisassembly(res);
+        setActiveTab('disassembly');
+        setOutput(`[+] Disassembled: ${name} (${res.length} instructions)`);
+      } else {
+        setDisassembly([]);
+        setOutput(`[!] ${res?.error || 'Disassembly failed'}`);
+      }
     } catch (e: any) {
+      setDisassembly([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -178,10 +248,16 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     setBusy(true);
     try {
       const res = await ghidraListClasses(binaryPath);
-      setClasses(res || []);
-      setActiveTab('classes-data');
-      setOutput(`[+] Loaded ${(res || []).length} classes/namespaces`);
+      if (Array.isArray(res)) {
+        setClasses(res);
+        setActiveTab('classes-data');
+        setOutput(`[+] Loaded ${res.length} classes/namespaces`);
+      } else {
+        setClasses([]);
+        setOutput(`[!] ${res?.error || 'Failed to load classes'}`);
+      }
     } catch (e: any) {
+      setClasses([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -192,10 +268,16 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
     setBusy(true);
     try {
       const res = await ghidraListDataItems(binaryPath);
-      setDataItems(res || []);
-      setActiveTab('classes-data');
-      setOutput(`[+] Loaded ${(res || []).length} data items`);
+      if (Array.isArray(res)) {
+        setDataItems(res);
+        setActiveTab('classes-data');
+        setOutput(`[+] Loaded ${res.length} data items`);
+      } else {
+        setDataItems([]);
+        setOutput(`[!] ${res?.error || 'Failed to load data items'}`);
+      }
     } catch (e: any) {
+      setDataItems([]);
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
@@ -302,7 +384,7 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
 
   const navTabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: 'browser', label: 'Function Browser', icon: <List className="w-3 h-3" /> },
-    { id: 'disassembly', label: 'Disassembly', icon: <CpuIcon className="w-3 h-3" /> },
+    { id: 'disassembly', label: 'Disassembly', icon: <Cpu className="w-3 h-3" /> },
     { id: 'decompile', label: 'Decompile', icon: <FileCode className="w-3 h-3" /> },
     { id: 'xrefs', label: 'Xrefs', icon: <Crosshair className="w-3 h-3" /> },
     { id: 'strings', label: 'Strings', icon: <MessageSquare className="w-3 h-3" /> },
@@ -319,8 +401,64 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
           <h2 className="text-3xl font-bold text-white mb-1 uppercase tracking-tight italic">Ghidra RE Lab</h2>
           <div className="flex items-center gap-2 text-xs text-text-dim">
             <Cpu className="w-3 h-3 text-nexus-blue" />
-            Headless Decompiler Engine
+            Headless Decompiler & Reverse Engineering Pipeline
           </div>
+        </div>
+      </div>
+
+      {/* Engine Status HUD Banner */}
+      <div className="bg-panel/30 backdrop-blur-md border border-slate-800/80 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
+        <div className="flex items-center gap-3">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+            engineStatus?.engine === 'ghidra'
+              ? 'bg-purple-500/10 border-purple-500/30 text-purple-400'
+              : 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400'
+          }`}>
+            <Cpu className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-black uppercase tracking-wider text-white">
+                Engine: {engineStatus?.engine === 'ghidra' ? 'Ghidra Headless AST' : 'Linux Binutils RE Hybrid'}
+              </span>
+              <span className={`px-2 py-0.5 rounded text-[9px] font-mono uppercase tracking-widest border ${
+                engineStatus?.status === 'ready'
+                  ? 'bg-cyber-lime/10 border-cyber-lime/30 text-cyber-lime'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              }`}>
+                {engineStatus?.status || 'INITIALIZING'}
+              </span>
+            </div>
+            <p className="text-[11px] text-text-dim mt-0.5">
+              {engineStatus?.engine === 'ghidra'
+                ? 'Full AST decompilation & Java headless daemon active.'
+                : 'Native binutils pipeline active (objdump, readelf, nm, strings) with disassembly & cross-references.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {engineStatus?.tools && Object.entries(engineStatus.tools).map(([tool, ok]) => (
+            <span
+              key={tool}
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-mono flex items-center gap-1 border ${
+                ok
+                  ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  : 'bg-slate-800/50 border-slate-700 text-slate-500'
+              }`}
+            >
+              {ok ? <CheckCircle2 className="w-2.5 h-2.5" /> : <AlertCircle className="w-2.5 h-2.5" />}
+              {tool}
+            </span>
+          ))}
+          <button
+            onClick={loadStatus}
+            disabled={statusLoading}
+            className="p-1.5 rounded-lg bg-slate-800/60 hover:bg-slate-700/60 text-slate-400 hover:text-white border border-slate-700/50 transition-all text-xs"
+            title="Refresh engine status"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${statusLoading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
       </div>
 
@@ -340,6 +478,25 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
                   placeholder="/path/to/binary"
                 />
               </div>
+
+              {engineStatus?.sample_target && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBinaryPath(engineStatus.sample_target);
+                    setTimeout(() => {
+                      ghidraListFunctions(engineStatus.sample_target).then(res => {
+                        if (Array.isArray(res)) setFunctions(res);
+                      });
+                    }, 100);
+                  }}
+                  className="w-full py-2 px-3 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-300 rounded-xl text-[10px] font-bold flex items-center justify-center gap-2 transition-all"
+                >
+                  <Sparkles className="w-3 h-3 text-purple-400" />
+                  Load Sample Crackme ({engineStatus.sample_target})
+                </button>
+              )}
+
               <button
                 onClick={doAnalyze}
                 disabled={busy || !backendOnline || !binaryPath}
@@ -416,30 +573,61 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
 
             <div className="flex-1 p-4 font-mono text-[11px] leading-relaxed text-slate-300 overflow-y-auto custom-scrollbar">
               {activeTab === 'browser' && (
-                <div className="space-y-1">
+                <div className="space-y-3">
+                  {functions.length > 0 && (
+                    <div className="flex gap-2 items-center pb-2 border-b border-slate-800/40">
+                      <Search className="w-3.5 h-3.5 text-text-dim" />
+                      <input
+                        className="bg-transparent text-white placeholder:text-slate-600 outline-none text-xs w-full font-mono"
+                        placeholder="Filter displayed functions by name or address..."
+                        value={funcFilter}
+                        onChange={e => setFuncFilter(e.target.value)}
+                      />
+                      {funcFilter && (
+                        <button onClick={() => setFuncFilter('')} className="text-[10px] text-slate-500 hover:text-white">CLEAR</button>
+                      )}
+                    </div>
+                  )}
                   {functions.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
                       <List className="w-12 h-12" />
                       <p className="tracking-[0.2em] uppercase font-black text-xs">Load functions to begin</p>
                     </div>
                   ) : (
-                    functions.map((f, i) => (
-                      <div key={i}>
-                        <div
-                          onClick={() => setExpandedFunc(expandedFunc === f.name ? null : f.name)}
-                          className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-slate-800/50 cursor-pointer transition-all"
-                        >
-                          {expandedFunc === f.name ? <ChevronDown className="w-3 h-3 text-nexus-blue" /> : <ChevronRight className="w-3 h-3 text-slate-600" />}
-                          <span className="text-nexus-blue font-bold">{f.name}</span>
-                          <span className="text-slate-600 text-[10px]">{f.address}</span>
-                        </div>
-                        {expandedFunc === f.name && (
-                          <div className="ml-6 mb-2 space-y-1">
-                            <button onClick={() => doDecompile(f.name)} className="block text-[10px] text-cyber-lime hover:underline">Decompile</button>
-                            <button onClick={() => doXrefs(f.address)} className="block text-[10px] text-purple-400 hover:underline">Xrefs</button>
-                            <button onClick={() => loadDisassembly(f.name)} className="block text-[10px] text-amber-400 hover:underline">Disassembly</button>
+                    functions
+                      .filter(f => !funcFilter || f.name.toLowerCase().includes(funcFilter.toLowerCase()) || f.address.toLowerCase().includes(funcFilter.toLowerCase()))
+                      .map((f, i) => (
+                      <div key={i} className="border border-slate-800/30 rounded-lg p-1.5 hover:border-slate-700/60 transition-all bg-slate-900/20">
+                        <div className="flex items-center justify-between gap-2">
+                          <div
+                            onClick={() => setExpandedFunc(expandedFunc === f.name ? null : f.name)}
+                            className="flex items-center gap-2 cursor-pointer flex-1"
+                          >
+                            {expandedFunc === f.name ? <ChevronDown className="w-3 h-3 text-nexus-blue" /> : <ChevronRight className="w-3 h-3 text-slate-600" />}
+                            <span className="text-nexus-blue font-bold">{f.name}</span>
+                            <span className="text-slate-500 text-[10px]">{f.address}</span>
                           </div>
-                        )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              onClick={() => doDecompile(f.name)}
+                              className="px-2 py-0.5 rounded text-[10px] bg-cyber-lime/10 text-cyber-lime hover:bg-cyber-lime/20 border border-cyber-lime/30 transition-all"
+                            >
+                              Decompile
+                            </button>
+                            <button
+                              onClick={() => loadDisassembly(f.name)}
+                              className="px-2 py-0.5 rounded text-[10px] bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 border border-amber-500/30 transition-all"
+                            >
+                              Disassemble
+                            </button>
+                            <button
+                              onClick={() => doXrefs(f.address)}
+                              className="px-2 py-0.5 rounded text-[10px] bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 border border-purple-500/30 transition-all"
+                            >
+                              Xrefs
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     ))
                   )}
@@ -460,7 +648,7 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
-                    <CpuIcon className="w-12 h-12" />
+                    <Cpu className="w-12 h-12" />
                     <p className="tracking-[0.2em] uppercase font-black text-xs">Load a function to disassemble</p>
                   </div>
                 )

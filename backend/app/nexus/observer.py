@@ -95,6 +95,44 @@ async def observe(step_id: int, tool: str, command: str, output: str,
     validated = critic_filter(findings, output, command)
     findings = [f for f, _ in validated]
 
+    # Target authorization filter: discard observations citing unauthorized external targets
+    import re
+    from urllib.parse import urlparse
+    authorized_findings = []
+    for f in findings:
+        urls = re.findall(r'https?://[^\s/$.?#].[^\s]*', f)
+        unauth = False
+        for u in urls:
+            h = (urlparse(u).netloc or u.split("/")[0]).split(":")[0].lower()
+            if h and h not in ("127.0.0.1", "localhost", "0.0.0.0", "localhost.localdomain", "::1"):
+                unauth = True
+                break
+        if not unauth:
+            authorized_findings.append(f)
+    findings = authorized_findings
+
+    # Suppress duplicate low-signal observations such as missing security headers
+    _SEC_HEADER_RE = re.compile(r"missing (?:security header|csp|content-security-policy|x-frame-options|hsts|strict-transport-security|x-content-type-options)", re.I)
+    _seen_headers = getattr(observe, "_seen_headers", None)
+    if _seen_headers is None:
+        _seen_headers = set()
+        observe._seen_headers = _seen_headers
+
+    from app.core.tenant_context import get_current_tenant_context
+    _ctx = get_current_tenant_context()
+    _tenant_org = getattr(_ctx, "organization_id", None) if (_ctx and getattr(_ctx, "is_valid", False)) else None
+    _tenant_ws = getattr(_ctx, "workspace_id", None) if (_ctx and getattr(_ctx, "is_valid", False)) else None
+
+    deduped_findings = []
+    for f in findings:
+        if _SEC_HEADER_RE.search(f):
+            h_key = (_tenant_org, _tenant_ws, mission_id, f.strip().lower())
+            if h_key in _seen_headers:
+                continue
+            _seen_headers.add(h_key)
+        deduped_findings.append(f)
+    findings = deduped_findings
+
     import re
     if "ip" in command or "route" in command or "ifconfig" in command:
         gw_match = re.search(r'default via ([\d.]+)', output)
@@ -105,5 +143,30 @@ async def observe(step_id: int, tool: str, command: str, output: str,
             if ip != "127.0.0.1":
                 findings.append(f"Local IP discovered: {ip} (Subnet: /{mask})")
 
-    store_evidence(step_id, list(set(findings)))
+    # Structured sandboxed test observation extraction
+    if tool == "sandbox_python" or "sandbox_python" in command:
+        import json as _json
+        from urllib.parse import urlparse
+        for line in output.splitlines():
+            line_s = line.strip()
+            if line_s.startswith("{") and line_s.endswith("}"):
+                try:
+                    data = _json.loads(line_s)
+                    if isinstance(data, dict):
+                        # Scope check: reject unauthorized external targets
+                        rep_target = data.get("target") or data.get("url")
+                        if rep_target and isinstance(rep_target, str):
+                            t_host = (urlparse(rep_target).netloc or rep_target.split("/")[0]).split(":")[0].lower()
+                            if t_host and t_host not in ("127.0.0.1", "localhost", "0.0.0.0", "localhost.localdomain", "::1"):
+                                continue
+
+                        vuln = data.get("vulnerability") or data.get("finding") or data.get("test")
+                        ev = data.get("evidence") or data.get("detail") or data.get("message")
+                        if vuln or ev:
+                            # Stored as an unverified observation; script JSON never possesses confirmation authority
+                            findings.append(f"Sandboxed script observation: {vuln or 'Security test'} — {ev or ''}".strip())
+                except Exception:
+                    pass
+
+    store_evidence(step_id, list(set(findings)), mission_id=mission_id or "default")
     return findings

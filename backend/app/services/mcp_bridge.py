@@ -9,6 +9,9 @@ import json
 import os
 import shutil
 import time
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Optional
 from fastmcp import FastMCP
 from fastapi import FastAPI
 from app.api.ws import broadcast
@@ -18,21 +21,107 @@ import shlex
 
 mcp = FastMCP("AegisCore-Kali-Bridge")
 
+import logging
+
 EVIDENCE_LOG = os.path.join(os.path.dirname(__file__), "..", "..", "..", "evidence_log.md")
+_bridge_logger = logging.getLogger(__name__)
 
 
-def log_evidence(tool: str, cmd: str, output: str):
-    """Append tool output to the shared evidence log."""
-    try:
-        path = os.path.abspath(EVIDENCE_LOG)
-        with open(path, "a") as f:
-            f.write(f"\n### [{tool}] `{cmd}`\n```\n{output[:4000]}\n```\n")
-    except Exception as e:
-        print(f"[!] Evidence log write failed: {e}")
+def log_evidence(
+    tool: str,
+    cmd: str,
+    output: str,
+    organization_id: str | None = None,
+    workspace_id: str | None = None,
+):
+    """Append redacted tool output strictly to the active tenant's isolated evidence log."""
+    from app.core.secret_redaction import redact_all_credentials, redact_retrieved_credentials
+    from app.services import ctf_logger
+
+    org_id, ws_id = ctf_logger._resolve_evidence_scope(
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+    )
+    clean_cmd = redact_all_credentials(str(cmd))
+    clean_out = redact_retrieved_credentials(redact_all_credentials(str(output)[:4000]))
+    ctf_logger.log_evidence(
+        category=tool,
+        source=clean_cmd,
+        data=clean_out,
+        organization_id=org_id,
+        workspace_id=ws_id,
+    )
 
 
-# Current Global Mission ID (can be updated via API)
-CURRENT_MISSION_ID = "default_mission"
+# Tenant-bound active mission tracking (no shared mutable global mission fallback)
+_MISSION_CTX_VAR: ContextVar[Optional[tuple[str, str, str]]] = ContextVar(
+    "aegiscore_mcp_mission", default=None
+)
+_TENANT_ACTIVE_MISSIONS: dict[tuple[str, str], str] = {}
+
+
+def _resolve_mcp_tenant_scope(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> tuple[str, str]:
+    """Fail-closed TenantContext scope resolution for MCP bridge operations."""
+    from app.core.tenant_context import current_tenant_ctx, get_current_tenant_context
+
+    raw_ctx = current_tenant_ctx.get(None)
+    if raw_ctx is None:
+        raise ValueError("TENANT_CONTEXT_REQUIRED: Active validated TenantContext required for MCP operations")
+    ctx = get_current_tenant_context()
+    if ctx is None or not getattr(ctx, "is_valid", False):
+        raise ValueError("TENANT_CONTEXT_EXPIRED: Active validated TenantContext required for MCP operations")
+    ctx_org = str(getattr(ctx, "organization_id", "") or "").strip()
+    ctx_ws = str(getattr(ctx, "workspace_id", "") or "").strip()
+    if not ctx_org:
+        raise ValueError("TENANT_ORGANIZATION_REQUIRED: Active organization_id required")
+    if not ctx_ws:
+        raise ValueError("TENANT_WORKSPACE_REQUIRED: Active workspace_id required")
+    if organization_id is not None and str(organization_id).strip() != ctx_org:
+        raise ValueError("CROSS_TENANT_DENIED: Explicit organization_id mismatches active TenantContext")
+    if workspace_id is not None and str(workspace_id).strip() != ctx_ws:
+        raise ValueError("CROSS_TENANT_DENIED: Explicit workspace_id mismatches active TenantContext")
+    return ctx_org, ctx_ws
+
+
+def set_current_mission_id(
+    mission_id: str,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+):
+    """Bind active mission_id strictly to the validated (organization_id, workspace_id) tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope(organization_id, workspace_id)
+    clean_mid = (mission_id or "").strip()
+    if not clean_mid:
+        raise ValueError("INVALID_MISSION_ID: mission_id cannot be empty")
+    _TENANT_ACTIVE_MISSIONS[(org_id, ws_id)] = clean_mid
+    return _MISSION_CTX_VAR.set((org_id, ws_id, clean_mid))
+
+
+def resolve_active_mission_id(
+    mission_id: Optional[str] = None,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> tuple[str, str, str]:
+    """Resolve (organization_id, workspace_id, mission_id) strictly within validated tenant scope.
+
+    Never returns 'default_mission' without a valid TenantContext.
+    """
+    org_id, ws_id = _resolve_mcp_tenant_scope(organization_id, workspace_id)
+    if mission_id is not None and str(mission_id).strip():
+        return org_id, ws_id, str(mission_id).strip()
+    cv_entry = _MISSION_CTX_VAR.get(None)
+    if cv_entry is not None and len(cv_entry) == 3:
+        cv_org, cv_ws, cv_mid = cv_entry
+        if cv_org == org_id and cv_ws == ws_id and str(cv_mid).strip():
+            return org_id, ws_id, str(cv_mid).strip()
+    bound_mid = _TENANT_ACTIVE_MISSIONS.get((org_id, ws_id))
+    if bound_mid:
+        return org_id, ws_id, bound_mid
+    return org_id, ws_id, f"ws_{ws_id}"
+
 
 async def run_tool(tool: str, cmd: list[str], timeout: int = 300, background: bool = False, mission_id: str = None, stdin_input: str = "", user: str = "") -> str:
     """Execute a Kali command. 5-minute hard timeout enforced to prevent zombies.
@@ -44,6 +133,8 @@ async def run_tool(tool: str, cmd: list[str], timeout: int = 300, background: bo
     """
     from app.core.exec_gate import ExecRequest, exec_gate, GateDenied
     from app.core.request_identity import current_user_name
+
+    org_id, ws_id = _resolve_mcp_tenant_scope()
 
     if any("|" in part for part in cmd):
         return f"[!] Piped commands are not permitted via the MCP bridge. Use individual tool calls."
@@ -58,34 +149,129 @@ async def run_tool(tool: str, cmd: list[str], timeout: int = 300, background: bo
                         timeout=timeout, stdin_input=stdin_input or None),
         )
     except GateDenied as e:
-        await broadcast("terminal", {"output": str(e), "tool": tool, "status": "security_error"})
+        await broadcast(
+            "terminal",
+            {"output": str(e), "tool": tool, "status": "security_error"},
+            organization_id=org_id,
+            workspace_id=ws_id,
+        )
         return f"[!] {e}"
 
-    active_mission = mission_id or CURRENT_MISSION_ID
-    if not shutil.which(cmd[0]):
+    _INTERNAL_GATE_TOOLS = frozenset({
+        "local_http_fetch", "http_request", "browser_observe",
+        "tcp_interact", "tcp_client", "tcp_hex",
+    })
+    if cmd[0] not in _INTERNAL_GATE_TOOLS and not shutil.which(cmd[0]):
         msg = f"[!] Tool '{cmd[0]}' not found on PATH. Install it with: apt install {cmd[0]}"
-        await broadcast("terminal", {"output": msg, "tool": tool})
+        await broadcast(
+            "terminal",
+            {"output": msg, "tool": tool},
+            organization_id=org_id,
+            workspace_id=ws_id,
+        )
         return msg
 
     cmd_str = " ".join(cmd)
 
     async def _execute():
         output = result.get("output", "")
-        await broadcast("terminal", {"output": output, "tool": tool, "command": cmd_str, "status": "completed"})
-        log_evidence(tool, cmd_str, output)
+        await broadcast(
+            "terminal",
+            {"output": output, "tool": tool, "command": cmd_str, "status": "completed"},
+            organization_id=org_id,
+            workspace_id=ws_id,
+        )
         try:
-            memory.store_tool_output(active_mission, f"{tool}_{int(time.time())}", tool, cmd_str, output)
+            log_evidence(tool, cmd_str, output, organization_id=org_id, workspace_id=ws_id)
+        except ValueError as e:
+            msg = str(e)
+            if "CROSS_TENANT_DENIED" in msg or "MISMATCH" in msg or "EXPIRED" in msg:
+                raise
+            # Never fall back to a shared file when no workspace TenantContext is active.
+            _bridge_logger.warning(
+                "Evidence logging skipped for tool=%s: active workspace TenantContext is required",
+                tool,
+            )
+        except Exception as e:
+            _bridge_logger.warning("Evidence logging failed for tool=%s: %s", tool, type(e).__name__)
+        try:
+            m_org, m_ws, active_mission = resolve_active_mission_id(
+                mission_id=mission_id,
+                organization_id=org_id,
+                workspace_id=ws_id,
+            )
+            memory.store_tool_output(
+                step_id=f"{tool}_{int(time.time())}",
+                tool=tool,
+                command=cmd_str,
+                output=output,
+                mission_id=active_mission,
+                organization_id=m_org,
+                workspace_id=m_ws,
+            )
+        except ValueError as e:
+            msg = str(e)
+            if "CROSS_TENANT_DENIED" in msg or "MISMATCH" in msg or "EXPIRED" in msg:
+                raise
+            _bridge_logger.warning(
+                "Tool output memory skipped for tool=%s: active workspace TenantContext is required",
+                tool,
+            )
         except Exception:
             pass
         return output
 
     if background:
-        task_id = await task_manager.create_task(tool, cmd_str, _execute())
+        task_id = await task_manager.create_task(
+            tool, cmd_str, _execute(), organization_id=org_id, workspace_id=ws_id
+        )
         msg = f"[*] Background Task Started. ID: {task_id}"
-        await broadcast("terminal", {"output": msg, "tool": tool, "task_id": task_id, "status": "running"})
+        await broadcast(
+            "terminal",
+            {"output": msg, "tool": tool, "task_id": task_id, "status": "running"},
+            organization_id=org_id,
+            workspace_id=ws_id,
+        )
         return msg
     else:
         return await _execute()
+
+
+# ── P-AUDIT BYPASS-10: free-form flags denylist ──────────────────────────────
+# Many MCP tools accept a free-form ``flags: str`` parameter that is split with
+# shlex and appended to the tool argv.  shlex.split() prevents metacharacter
+# injection but still allows arbitrary flag injection (e.g. nxc --exec-method
+# smbexec -x whoami).  ExecGate's ToolSpec schemas catch many of these, but
+# we add an explicit denylist at the MCP layer as defense-in-depth.
+
+_MCP_FLAG_DENYLIST = frozenset({
+    # netexec / crackmapexec execution flags
+    "--exec-method", "-x", "--command",
+    # sqlmap OS interaction
+    "--os-shell", "--os-pwn", "--os-smbrelay", "--sql-shell",
+    "--file-read", "--file-write", "--file-dest", "--eval",
+    # nmap NSE path traversal
+    "--datadir", "--servicedb", "--versiondb",
+    # general interpreter invocations
+    "--script-shell", "-e", "--exec", "--execute",
+})
+
+
+def _validate_mcp_flags(flags_tokens: list, tool_name: str) -> None:
+    """Reject known exploitation flags before they reach ExecGate.
+
+    Raises ValueError if any denylisted flag is found.
+    This is defense-in-depth; ExecGate ToolSpec validation is the authoritative
+    check — this catches them earlier with a clearer error message.
+    """
+    for tok in flags_tokens:
+        # Normalise --flag=value → --flag
+        flag_name = tok.split("=", 1)[0] if tok.startswith("-") else tok
+        if flag_name in _MCP_FLAG_DENYLIST:
+            raise ValueError(
+                f"[MCP] Flag {flag_name!r} is not permitted for {tool_name} "
+                "via the MCP interface. Use the structured typed parameters instead."
+            )
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -95,7 +281,11 @@ async def run_tool(tool: str, cmd: list[str], timeout: int = 300, background: bo
 @mcp.tool
 async def run_nmap(target: str, flags: str = "-sV -T4 --open"):
     """Nmap port/service scan. flags: e.g. '-sV -T4 --open -p 80,443'"""
-    return await run_tool("nmap", ["nmap"] + shlex.split(flags) + [target])
+    _tokens = shlex.split(flags)
+    _validate_mcp_flags(_tokens, "nmap")
+    return await run_tool("nmap", ["nmap"] + _tokens + [target])
+
+
 
 @mcp.tool
 async def run_nmap_advanced(target: str, scan_type: str = "-sS", ports: str = "", os_detection: bool = True):
@@ -309,7 +499,9 @@ async def run_rpcclient(target: str, commands: str = "enumdomusers;enumdomgroups
 @mcp.tool
 async def run_netexec(target: str, protocol: str = "smb", flags: str = "--shares"):
     """NetExec (nxc) multi-protocol network executor."""
-    return await run_tool("netexec", ["nxc", protocol, target] + shlex.split(flags))
+    _tokens = shlex.split(flags)
+    _validate_mcp_flags(_tokens, "netexec")
+    return await run_tool("netexec", ["nxc", protocol, target] + _tokens)
 
 @mcp.tool
 async def run_responder(interface: str = "eth0", duration: int = 60):
@@ -483,244 +675,179 @@ async def run_radare2(filepath: str, commands: str = "aaa;afl;q"):
 
 @mcp.tool
 async def get_task_status(task_id: str):
-    """Retrieve the status and output of a background task."""
-    task = task_manager.get_task(task_id)
+    """Retrieve the status and output of a background task strictly within the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
+    task = task_manager.get_task(task_id, organization_id=org_id, workspace_id=ws_id)
     if not task:
         return f"Task {task_id} not found."
     return task
 
-@mcp.tool
-async def analyze_binary_headless(binary_path: str):
-    """Perform deep binary analysis using headless Ghidra."""
+def _resolve_mcp_ghidra_binary(binary_path: str) -> str:
+    """Enforce verified TenantContext + SafePath + tenant storage boundaries for MCP Ghidra tools."""
+    from app.services.ghidra_headless_service import validate_tenant_binary_path
+
+    org_id, ws_id = _resolve_mcp_tenant_scope()
+    return str(validate_tenant_binary_path(binary_path, org_id, ws_id))
+
+
+def _exec_mcp_ghidra(binary_path: str, error_prefix: str, action):
     from app.services.ghidra_headless_service import GhidraHeadlessService
     from app.core import config
-    
+
+    safe_path = _resolve_mcp_ghidra_binary(binary_path)
     try:
         service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        result = service.analyze_binary(binary_path)
-        return result
+        return action(service, safe_path)
     except Exception as e:
-        return f"Headless Ghidra Error: {str(e)}"
+        return f"{error_prefix}: {str(e)}"
+
+
+@mcp.tool
+async def analyze_binary_headless(binary_path: str):
+    """Perform deep binary analysis using headless Ghidra within active tenant storage boundaries."""
+    return _exec_mcp_ghidra(
+        binary_path, "Headless Ghidra Error", lambda svc, p: svc.analyze_binary(p)
+    )
 
 @mcp.tool
 async def run_ghidra_decompile(binary_path: str, function_name: str):
     """Decompile a function from a binary to C code using Ghidra."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.decompile_function(binary_path, function_name)
-    except Exception as e:
-        return f"Ghidra decompile error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra decompile error", lambda svc, p: svc.decompile_function(p, function_name)
+    )
 
 @mcp.tool
 async def run_ghidra_xrefs(binary_path: str, address: str):
     """Get cross-references to and from a specific address in a binary using Ghidra. Shows what code calls this address (references_to) and what this address calls (references_from)."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.get_xrefs(binary_path, address)
-    except Exception as e:
-        return f"Ghidra xrefs error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra xrefs error", lambda svc, p: svc.get_xrefs(p, address)
+    )
 
 @mcp.tool
 async def run_ghidra_rename_function(binary_path: str, old_name: str, new_name: str):
     """Rename a function in a binary using Ghidra for clearer reverse engineering analysis."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.rename_function(binary_path, old_name, new_name)
-    except Exception as e:
-        return f"Ghidra rename error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra rename error", lambda svc, p: svc.rename_function(p, old_name, new_name)
+    )
 
 @mcp.tool
 async def run_ghidra_set_comment(binary_path: str, address: str, comment: str, comment_type: str = "plate"):
     """Set a comment at a specific address in a binary using Ghidra. Types: plate (default, boxed), pre (before instruction), post (after instruction), eol (end-of-line), repeatable (appears at all references)."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.set_comment(binary_path, address, comment, comment_type)
-    except Exception as e:
-        return f"Ghidra set comment error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra set comment error", lambda svc, p: svc.set_comment(p, address, comment, comment_type)
+    )
 
 @mcp.tool
 async def run_ghidra_rename_variable(binary_path: str, function_name: str, old_name: str, new_name: str):
     """Rename a local variable or parameter within a function using Ghidra."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.rename_variable(binary_path, function_name, old_name, new_name)
-    except Exception as e:
-        return f"Ghidra variable rename error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra variable rename error", lambda svc, p: svc.rename_variable(p, function_name, old_name, new_name)
+    )
 
 @mcp.tool
 async def run_ghidra_set_variable_type(binary_path: str, function_name: str, var_name: str, type_str: str):
     """Set the data type of a variable or parameter within a function. Examples: 'int', 'char', 'byte', 'uint', 'long', 'char *', 'void *'."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.set_variable_type(binary_path, function_name, var_name, type_str)
-    except Exception as e:
-        return f"Ghidra set variable type error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra set variable type error", lambda svc, p: svc.set_variable_type(p, function_name, var_name, type_str)
+    )
 
 @mcp.tool
 async def run_ghidra_set_prototype(binary_path: str, function_name: str, return_type: str, params_json: str = "[]"):
     """Set the function signature (prototype) in Ghidra. Provide return_type and params_json as a JSON array of objects with 'name' and 'type' keys. Example: params_json='[{"name":"a","type":"int"},{"name":"b","type":"char"}]'"""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.set_function_prototype(binary_path, function_name, return_type, params_json)
-    except Exception as e:
-        return f"Ghidra set prototype error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra set prototype error", lambda svc, p: svc.set_function_prototype(p, function_name, return_type, params_json)
+    )
 
 @mcp.tool
 async def run_ghidra_search_functions(binary_path: str, pattern: str):
     """Search for functions in a binary by name pattern (case-insensitive). Returns matching function names, addresses, and body ranges."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.search_functions(binary_path, pattern)
-    except Exception as e:
-        return f"Ghidra function search error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra function search error", lambda svc, p: svc.search_functions(p, pattern)
+    )
 
 @mcp.tool
 async def run_ghidra_list_functions(binary_path: str):
     """List all functions in a binary with their entry points using Ghidra."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.list_functions(binary_path)
-    except Exception as e:
-        return f"Ghidra list functions error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra list functions error", lambda svc, p: svc.list_functions(p)
+    )
 
 @mcp.tool
 async def run_ghidra_list_strings(binary_path: str):
     """List all identifiable strings in a binary using Ghidra's analysis."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.list_strings(binary_path)
-    except Exception as e:
-        return f"Ghidra list strings error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra list strings error", lambda svc, p: svc.list_strings(p)
+    )
 
 @mcp.tool
 async def run_ghidra_list_segments(binary_path: str):
     """List all memory segments/sections in a binary (e.g. .text, .data, .bss) with sizes and permissions."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.list_segments(binary_path)
-    except Exception as e:
-        return f"Ghidra list segments error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra list segments error", lambda svc, p: svc.list_segments(p)
+    )
 
 @mcp.tool
 async def run_ghidra_list_imports(binary_path: str):
     """List all imported symbols (external library functions) used by the binary."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.list_imports(binary_path)
-    except Exception as e:
-        return f"Ghidra list imports error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra list imports error", lambda svc, p: svc.list_imports(p)
+    )
 
 @mcp.tool
 async def run_ghidra_list_exports(binary_path: str):
     """List all exported symbols from the binary (functions and globals visible to other modules)."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.list_exports(binary_path)
-    except Exception as e:
-        return f"Ghidra list exports error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra list exports error", lambda svc, p: svc.list_exports(p)
+    )
 
 @mcp.tool
 async def run_ghidra_disassemble(binary_path: str, function_name: str):
     """Disassemble a function to raw assembly instructions using Ghidra. Returns address, mnemonic, operands, and raw bytes for each instruction."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.disassemble_function(binary_path, function_name)
-    except Exception as e:
-        return f"Ghidra disassemble error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra disassemble error", lambda svc, p: svc.disassemble_function(p, function_name)
+    )
 
 @mcp.tool
 async def run_ghidra_list_classes(binary_path: str):
     """List all classes/namespaces defined in a binary using Ghidra. Returns class names, method count, and member functions."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.list_classes(binary_path)
-    except Exception as e:
-        return f"Ghidra list classes error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra list classes error", lambda svc, p: svc.list_classes(p)
+    )
 
 @mcp.tool
 async def run_ghidra_list_data(binary_path: str):
     """List defined data items (global variables, constants) in a binary using Ghidra. Excludes strings."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.list_data_items(binary_path)
-    except Exception as e:
-        return f"Ghidra list data error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra list data error", lambda svc, p: svc.list_data_items(p)
+    )
 
 @mcp.tool
 async def run_ghidra_rename_data(binary_path: str, address: str, new_name: str):
     """Rename a data symbol at a specific address in a binary using Ghidra."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.rename_data(binary_path, address, new_name)
-    except Exception as e:
-        return f"Ghidra rename data error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra rename data error", lambda svc, p: svc.rename_data(p, address, new_name)
+    )
 
 @mcp.tool
 async def run_ghidra_decompile_by_address(binary_path: str, address: str):
     """Decompile the function containing a specific address using Ghidra. Returns function name and decompiled C code."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.decompile_by_address(binary_path, address)
-    except Exception as e:
-        return f"Ghidra decompile by address error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra decompile by address error", lambda svc, p: svc.decompile_by_address(p, address)
+    )
 
 @mcp.tool
 async def run_ghidra_get_function_by_address(binary_path: str, address: str):
     """Find the function that contains a specific address using Ghidra. Returns function name, entry point, and body range."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.get_function_by_address(binary_path, address)
-    except Exception as e:
-        return f"Ghidra get function by address error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra get function by address error", lambda svc, p: svc.get_function_by_address(p, address)
+    )
 
 @mcp.tool
 async def run_ghidra_list_strings_filtered(binary_path: str, filter_str: str = ""):
     """List strings in a binary with optional filter. Returns all strings if filter_str is empty, or only strings containing the filter text (case-insensitive)."""
-    from app.services.ghidra_headless_service import GhidraHeadlessService
-    from app.core import config
-    try:
-        service = GhidraHeadlessService(config.GHIDRA_INSTALL_DIR)
-        return service.list_strings_filtered(binary_path, filter_str)
-    except Exception as e:
-        return f"Ghidra list strings filtered error: {str(e)}"
+    return _exec_mcp_ghidra(
+        binary_path, "Ghidra list strings filtered error", lambda svc, p: svc.list_strings_filtered(p, filter_str)
+    )
 
 @mcp.tool
 async def run_socat_listen(port: int, output_file: str = "/tmp/socat_output.txt", timeout: int = 30):
@@ -744,29 +871,18 @@ async def run_socat_connect(host: str, port: int, data: str = ""):
 @mcp.tool
 async def run_tcp_client(host: str, port: int, send_data: str = "", timeout: int = 10):
     """Connect to a TCP service, send optional data, receive response.
-    P1-F: native asyncio implementation — the old python3 -c one-liner could
-    never pass the interpreter ban."""
-    from app.services.tcp_interact_service import tcp_request
-    try:
-        res = await tcp_request(host, port, send_data=send_data,
-                                timeout=float(timeout))
-    except PermissionError as e:
-        return f"[!] {e}"
-    except Exception as e:
-        return f"[!] tcp error: {e}"
-    return res.get("output", "")
+    Routes through canonical exec_gate with scope policy and audit controls."""
+    cmd = ["tcp_client", str(host), str(port), "--timeout", str(timeout)]
+    if send_data:
+        cmd.extend(["--data", str(send_data)])
+    return await run_tool("tcp_client", cmd, timeout=timeout, stdin_input=send_data or None)
 
 @mcp.tool
 async def run_tcp_hex_dump(host: str, port: int, timeout: int = 10):
-    """Connect to a TCP service and dump the response as hex."""
-    from app.services.tcp_interact_service import tcp_hex
-    try:
-        res = await tcp_hex(host, port, timeout=float(timeout))
-    except PermissionError as e:
-        return f"[!] {e}"
-    except Exception as e:
-        return f"[!] tcp error: {e}"
-    return res.get("hex", "")
+    """Connect to a TCP service and dump the response as hex.
+    Routes through canonical exec_gate with scope policy and audit controls."""
+    cmd = ["tcp_hex", str(host), str(port), "--timeout", str(timeout)]
+    return await run_tool("tcp_hex", cmd, timeout=timeout)
 
 @mcp.tool
 async def run_tcp_interact(host: str, port: int, steps_json: str, timeout: int = 10):
@@ -774,19 +890,14 @@ async def run_tcp_interact(host: str, port: int, steps_json: str, timeout: int =
     steps_json: JSON array of step objects.
     Each step: {"send": "data to send", "expect": "optional string to wait for", "timeout": 5}
     Example steps_json: [{"send": "hello\\n", "expect": "name:", "timeout": 5}, {"send": "admin\\n", "expect": "menu:", "timeout": 5}]
-    Handles the full send-wait-receive cycle for each step, maintaining one TCP connection."""
-    from app.services.tcp_interact_service import tcp_interact, parse_steps
+    Routes through canonical exec_gate (PRIVILEGED risk class, scope enforcement, HITL)."""
+    from app.services.tcp_interact_service import parse_steps
     try:
-        steps = parse_steps(steps_json)
+        parse_steps(steps_json)
     except (ValueError, json.JSONDecodeError) as e:
         return f"[!] Invalid steps JSON: {e}"
-    try:
-        res = await tcp_interact(host, port, steps, timeout=float(timeout))
-    except PermissionError as e:
-        return f"[!] {e}"
-    except Exception as e:
-        return f"[!] tcp error: {e}"
-    return json.dumps(res, indent=2)
+    cmd = ["tcp_interact", str(host), str(port), "--steps", str(steps_json), "--timeout", str(timeout)]
+    return await run_tool("tcp_interact", cmd, timeout=timeout, stdin_input=str(steps_json))
 
 @mcp.tool
 async def run_searchsploit_advanced(query: str):
@@ -827,6 +938,116 @@ async def run_auto_install(tool_name: str):
 # CTF / FORENSICS / FILE ANALYSIS
 # ═══════════════════════════════════════════════════════════════
 
+_FORBIDDEN_MCP_SUFFIXES = (".db", ".sqlite", ".sqlite3", ".sqlite-wal", ".sqlite-shm")
+_FORBIDDEN_MCP_NAMES = frozenset({"schedules.json"})
+
+
+def _get_mcp_tenant_storage_roots(org_id: str, ws_id: str) -> tuple[Path, tuple[Path, Path, Path]]:
+    """Compute tenant-exclusive uploads/reports/evidence partition paths without creating directories."""
+    from app.api.upload_api import UPLOADS_DIR
+    from app.services.ctf_logger import _DEFAULT_EVIDENCE_ROOT
+    from app.services.ghidra_headless_service import _tenant_partition_path
+    from app.services.report_generator import REPORTS_DIR
+
+    def _pure_root(env_name: str, default_val: str | Path) -> Path:
+        raw = os.environ.get(env_name, "").strip()
+        return Path(os.path.abspath(raw) if raw else os.path.abspath(str(default_val))).resolve()
+
+    uploads_root = _pure_root("AEGISCORE_UPLOADS_DIR", UPLOADS_DIR)
+    reports_root = _pure_root("AEGISCORE_REPORTS_DIR", REPORTS_DIR)
+    evidence_root = _pure_root("AEGISCORE_EVIDENCE_LOG_DIR", _DEFAULT_EVIDENCE_ROOT)
+
+    own_uploads = _tenant_partition_path(uploads_root, org_id, ws_id)
+    own_reports = _tenant_partition_path(reports_root, org_id, ws_id)
+    own_evidence = _tenant_partition_path(evidence_root, org_id, ws_id)
+    return own_uploads, (own_uploads, own_reports, own_evidence)
+
+
+def _is_forbidden_mcp_filename(name: str) -> bool:
+    low = (name or "").strip().lower()
+    if not low:
+        return False
+    if low == ".env" or low.startswith(".env."):
+        return True
+    if low in _FORBIDDEN_MCP_NAMES:
+        return True
+    if any(low.endswith(ext) for ext in _FORBIDDEN_MCP_SUFFIXES):
+        return True
+    return False
+
+
+def _resolve_mcp_tenant_path(
+    raw_path: str,
+    *,
+    allow_dir: bool = False,
+    default_to_uploads: bool = False,
+) -> str:
+    """Validate and resolve an MCP file/directory path strictly within active tenant storage."""
+    from app.core.paths import SafePathError, check_operation
+
+    org_id, ws_id = _resolve_mcp_tenant_scope()
+    own_uploads, tenant_roots = _get_mcp_tenant_storage_roots(org_id, ws_id)
+
+    text = (raw_path or "").strip()
+    if not text or text == ".":
+        if not default_to_uploads:
+            raise PermissionError("CROSS_TENANT_DENIED: Path must reside inside active tenant storage")
+        candidate_raw = str(own_uploads)
+    else:
+        raw_obj = Path(text).expanduser()
+        if ".." in raw_obj.parts:
+            raise PermissionError("CROSS_TENANT_DENIED: Path traversal is not allowed")
+        if _is_forbidden_mcp_filename(raw_obj.name):
+            raise PermissionError(f"CROSS_TENANT_DENIED: Access to protected store '{raw_obj.name}' is denied")
+        candidate_raw = text
+
+    op = "search" if allow_dir else "read"
+    cand_path = Path(candidate_raw).expanduser()
+
+    matched: Optional[Path] = None
+    if cand_path.is_absolute():
+        for root in tenant_roots:
+            try:
+                resolved = check_operation(candidate_raw, op, root=root)
+                if resolved.is_relative_to(root):
+                    matched = resolved
+                    break
+            except SafePathError:
+                continue
+    else:
+        for root in tenant_roots:
+            joined = root / cand_path
+            if joined.exists() or joined.is_symlink():
+                try:
+                    resolved = check_operation(str(joined), op, root=root)
+                except SafePathError as e:
+                    raise PermissionError(
+                        f"CROSS_TENANT_DENIED: Path '{raw_path}' escapes active tenant storage: {e}"
+                    ) from e
+                if resolved.is_relative_to(root):
+                    matched = resolved
+                    break
+        if matched is None:
+            try:
+                resolved = check_operation(candidate_raw, op, root=own_uploads)
+            except SafePathError as e:
+                raise PermissionError(
+                    f"CROSS_TENANT_DENIED: Path '{raw_path}' escapes active tenant storage: {e}"
+                ) from e
+            if resolved.is_relative_to(own_uploads):
+                matched = resolved
+
+    if matched is None:
+        raise PermissionError(
+            f"CROSS_TENANT_DENIED: Path '{raw_path}' escapes active tenant uploads/reports/evidence storage"
+        )
+    if _is_forbidden_mcp_filename(matched.name):
+        raise PermissionError(f"CROSS_TENANT_DENIED: Access to protected store '{matched.name}' is denied")
+    if not allow_dir and matched.exists() and not matched.is_file():
+        raise PermissionError("CROSS_TENANT_DENIED: Expected a regular file inside tenant storage")
+    return str(matched)
+
+
 @mcp.tool
 async def run_tshark(pcap_path: str, display_filter: str = "", fields: str = ""):
     """Analyze a pcap/pcapng file with tshark. Optionally filter and extract fields.
@@ -836,9 +1057,10 @@ async def run_tshark(pcap_path: str, display_filter: str = "", fields: str = "")
       - Extract HTTP: run_tshark('/path/to/file.pcap', display_filter='http')
       - Extract specific fields: run_tshark('/path/file.pcap', fields='frame.number,ip.src,ip.dst')
     """
+    safe_pcap = _resolve_mcp_tenant_path(pcap_path, allow_dir=False)
     if not shutil.which("tshark"):
         return "[!] tshark not installed. Install with: sudo apt install tshark"
-    cmd = ["tshark", "-r", pcap_path]
+    cmd = ["tshark", "-r", safe_pcap]
     if display_filter:
         cmd += ["-Y", display_filter]
     if fields:
@@ -847,45 +1069,47 @@ async def run_tshark(pcap_path: str, display_filter: str = "", fields: str = "")
 
 @mcp.tool
 async def run_find(path: str, pattern: str = "", type: str = ""):
-    """Find files matching a pattern in a directory. Useful for locating CTF challenge files.
-    Examples:
-      - Find all pcap files: run_find('/home/kam/Downloads', pattern='*.pcap*')
-      - Find all text files: run_find('/home/kam', pattern='*.txt')
-      - Find all directories: run_find('/home/kam', type='d')
-    """
-    cmd = ["find", path]
+    """Find files matching a pattern in a tenant-isolated directory."""
+    safe_path = _resolve_mcp_tenant_path(path, allow_dir=True, default_to_uploads=True)
+    cmd = ["find", safe_path]
     if type:
         cmd += ["-type", type]
     if pattern:
         cmd += ["-name", pattern]
-    # P1-F: the literal "2>/dev/null" token was passed as an ARGV element —
-    # it is shell syntax and can never work under argv execution.
     return await run_tool("find", cmd, timeout=30)
 
 @mcp.tool
 async def run_file(filepath: str):
-    """Identify the type of a file (ELF, pcap, image, text, archive, etc.)."""
-    return await run_tool("file", ["file", filepath], timeout=10)
+    """Identify the type of a file (ELF, pcap, image, text, archive, etc.) inside tenant storage."""
+    safe_path = _resolve_mcp_tenant_path(filepath, allow_dir=False)
+    return await run_tool("file", ["file", safe_path], timeout=10)
 
 @mcp.tool
 async def run_ls(path: str = "."):
-    """List files in a directory. Shows permissions, size, and name."""
-    return await run_tool("ls", ["ls", "-la", path], timeout=10)
+    """List files in a tenant-isolated directory. Shows permissions, size, and name."""
+    safe_path = _resolve_mcp_tenant_path(path, allow_dir=True, default_to_uploads=True)
+    return await run_tool("ls", ["ls", "-la", safe_path], timeout=10)
 
 @mcp.tool
 async def run_cat(filepath: str):
-    """Read the contents of a text file. For binary files, use run_strings instead."""
-    return await run_tool("cat", ["cat", filepath], timeout=10)
+    """Read the contents of a text file inside tenant storage. For binary files, use run_strings instead."""
+    safe_path = _resolve_mcp_tenant_path(filepath, allow_dir=False)
+    return await run_tool("cat", ["cat", safe_path], timeout=10)
 
 @mcp.tool
 async def run_head(filepath: str, lines: int = 20):
-    """Read the first N lines of a file."""
-    return await run_tool("head", ["head", "-n", str(lines), filepath], timeout=10)
+    """Read the first N lines of a file inside tenant storage."""
+    safe_path = _resolve_mcp_tenant_path(filepath, allow_dir=False)
+    safe_lines = max(1, min(int(lines), 10000))
+    return await run_tool("head", ["head", "-n", str(safe_lines), safe_path], timeout=10)
 
 @mcp.tool
 async def run_grep(pattern: str, filepath: str):
-    """Search for a pattern inside a file using grep."""
-    return await run_tool("grep", ["grep", "-i", pattern, filepath], timeout=10)
+    """Search for a pattern inside a file within tenant storage using grep."""
+    safe_path = _resolve_mcp_tenant_path(filepath, allow_dir=False)
+    if str(pattern or "").startswith("-"):
+        raise PermissionError("INVALID_PATTERN: grep pattern cannot start with '-'")
+    return await run_tool("grep", ["grep", "-i", pattern, safe_path], timeout=10)
 
 # ── CVE Intelligence MCP Tools ──
 
@@ -910,130 +1134,135 @@ async def search_cve_exploits(cve_id: str):
     mgr = CVEIntelligenceManager()
     return mgr.search_existing_exploits(cve_id)
 
-# ── Browser Agent MCP Tools ──
+# ── Browser Agent MCP Tools (strictly tenant-partitioned) ──
+
+async def _get_tenant_browser_instance():
+    from app.services.browser_agent import browser_manager
+    org_id, ws_id = _resolve_mcp_tenant_scope()
+    return await browser_manager.get_or_create(organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def browser_navigate(url: str, timeout: int = 30000):
-    """Open a URL in the headless browser and wait for page load. Returns URL, title, status code."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    """Open a URL in the tenant-isolated headless browser and wait for page load. Returns URL, title, status code."""
+    inst = await _get_tenant_browser_instance()
     return await inst.goto(url, timeout=timeout)
 
 @mcp.tool
 async def browser_screenshot(full_page: bool = True):
-    """Take a screenshot of the current browser page. Returns base64-encoded PNG."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    """Take a screenshot of the current tenant-isolated browser page. Returns base64-encoded PNG."""
+    inst = await _get_tenant_browser_instance()
     return await inst.screenshot(full_page=full_page)
 
 @mcp.tool
 async def browser_get_source(max_length: int = 30000):
-    """Get the full HTML source of the current browser page."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    """Get the full HTML source of the current tenant-isolated browser page."""
+    inst = await _get_tenant_browser_instance()
     return await inst.get_page_source(max_length=max_length)
 
 @mcp.tool
 async def browser_click(selector: str):
     """Click an element on the page using a CSS selector."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    inst = await _get_tenant_browser_instance()
     return await inst.click(selector)
 
 @mcp.tool
 async def browser_type(selector: str, text: str):
     """Type text into an input field identified by CSS selector."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    inst = await _get_tenant_browser_instance()
     return await inst.type_text(selector, text)
 
 @mcp.tool
 async def browser_extract_links():
     """Extract all links (href attributes) from the current page."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    inst = await _get_tenant_browser_instance()
     return await inst.extract_links()
 
 @mcp.tool
 async def browser_extract_forms():
     """Extract all HTML forms with their input fields from the current page."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    inst = await _get_tenant_browser_instance()
     return await inst.extract_forms()
 
 @mcp.tool
 async def browser_execute_js(script: str):
-    """Execute JavaScript in the browser context and return the result."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    """Execute JavaScript in the tenant-isolated browser context and return the result."""
+    inst = await _get_tenant_browser_instance()
     return await inst.execute_js(script)
 
 @mcp.tool
 async def browser_list_tabs():
-    """List all open browser tabs with their URLs and active status."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    """List all open browser tabs for the active tenant with their URLs and active status."""
+    inst = await _get_tenant_browser_instance()
     return inst.list_tabs()
 
 @mcp.tool
 async def browser_new_tab(url: str = ""):
-    """Open a new browser tab, optionally navigating to a URL."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    """Open a new browser tab for the active tenant, optionally navigating to a URL."""
+    inst = await _get_tenant_browser_instance()
     return await inst.new_tab(url or None)
 
 @mcp.tool
 async def browser_switch_tab(tab_id: str):
-    """Switch to a specific browser tab by ID (e.g. tab_1, tab_2)."""
-    from app.services.browser_agent import browser_manager
-    inst = await browser_manager.get_or_create()
+    """Switch to a specific browser tab by ID (e.g. tab_1, tab_2) within the active tenant."""
+    inst = await _get_tenant_browser_instance()
     return await inst.switch_tab(tab_id)
 
 @mcp.tool
 async def browser_close():
-    """Close the browser and release all resources."""
+    """Close the headless browser instances owned by the active tenant."""
     from app.services.browser_agent import browser_manager
-    await browser_manager.close_all()
+    org_id, ws_id = _resolve_mcp_tenant_scope()
+    await browser_manager.close_tenant(organization_id=org_id, workspace_id=ws_id)
     return {"success": True}
 
 # ── Notes / Wiki MCP Tools ──
 
+def _require_mcp_notes_scope() -> tuple[str, str]:
+    from app.services.notes_service import _resolve_notes_scope
+    return _resolve_notes_scope()
+
+
 @mcp.tool
 async def notes_create(title: str, content: str, category: str = "general", tags: str = ""):
-    """Create a persistent note with title, content, category (general/findings/methodology/questions/plan/wiki), and optional comma-separated tags. Wiki notes are synced to markdown files."""
+    """Create a tenant-isolated persistent note with title, content, category (general/findings/methodology/questions/plan/wiki), and optional comma-separated tags. Wiki notes are synced to tenant markdown files."""
     from app.services.notes_service import create_note
+    org_id, ws_id = _require_mcp_notes_scope()
     tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else []
-    return create_note(title, content, category, tag_list)
+    return create_note(title, content, category, tag_list, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def notes_get(note_id: str):
-    """Retrieve a note by its ID with full content."""
+    """Retrieve a note by its ID within the active tenant workspace."""
     from app.services.notes_service import get_note
-    return get_note(note_id)
+    org_id, ws_id = _require_mcp_notes_scope()
+    return get_note(note_id, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def notes_list(category: str = "", tags: str = "", search: str = "", include_content: bool = False):
-    """List all notes, optionally filtered by category, comma-separated tags, or text search."""
+    """List notes within the active tenant workspace, optionally filtered by category, comma-separated tags, or text search."""
     from app.services.notes_service import list_notes
+    org_id, ws_id = _require_mcp_notes_scope()
     cat = category if category else None
     tag_list = [t.strip() for t in tags.split(",") if t.strip()] if tags else None
     s = search if search else None
-    return list_notes(cat, tag_list, s, include_content)
+    return list_notes(cat, tag_list, s, include_content, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def notes_update(note_id: str, title: str = "", content: str = "", tags: str = ""):
-    """Update a note's title, content, and/or tags. Leave a field empty to keep its current value."""
+    """Update a note's title, content, and/or tags within the active tenant workspace. Leave a field empty to keep its current value."""
     from app.services.notes_service import update_note
+    org_id, ws_id = _require_mcp_notes_scope()
     t = title if title else None
     c = content if content else None
     tg = [x.strip() for x in tags.split(",") if x.strip()] if tags else None
-    return update_note(note_id, t, c, tg)
+    return update_note(note_id, t, c, tg, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def notes_delete(note_id: str):
-    """Delete a note by its ID. Wiki notes also remove the synced markdown file."""
+    """Delete a note by its ID within the active tenant workspace. Wiki notes also remove the synced tenant markdown file."""
     from app.services.notes_service import delete_note
-    return delete_note(note_id)
+    org_id, ws_id = _require_mcp_notes_scope()
+    return delete_note(note_id, organization_id=org_id, workspace_id=ws_id)
 
 # ── AI Exploit Generator MCP Tools ──
 
@@ -1382,21 +1611,29 @@ async def get_finding_summary(findings_json: str = "[]"):
 
 @mcp.tool
 async def generate_report(findings_json: str = "[]", title: str = "Security Assessment Report", fmt: str = "md"):
-    """Generate a security assessment report from findings JSON. Formats: md (Markdown), html. Saves to reports/ directory."""
-    from app.services.report_generator import generate_report
-    return await generate_report(findings_json, title, fmt)
+    """Generate a tenant-isolated security assessment report from findings JSON. Formats: md (Markdown), html."""
+    from app.services.report_generator import _resolve_reports_scope, generate_report
+    org_id, ws_id = _resolve_reports_scope()
+    return await generate_report(findings_json, title, fmt, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def generate_evidence_report(evidence_log_path: str = ""):
-    """Generate a report from the evidence log (evidence_log.md). Defaults to project root evidence log."""
+    """Generate a report from the active tenant workspace's isolated evidence log."""
+    from app.services import ctf_logger
     from app.services.report_generator import generate_evidence_report
-    return await generate_evidence_report(evidence_log_path)
+    org_id, ws_id = ctf_logger._resolve_evidence_scope()
+    return await generate_evidence_report(
+        evidence_log_path,
+        organization_id=org_id,
+        workspace_id=ws_id,
+    )
 
 @mcp.tool
 async def list_reports():
-    """List all generated reports in the reports/ directory."""
-    from app.services.report_generator import list_reports
-    return list_reports()
+    """List generated reports strictly for the active tenant workspace."""
+    from app.services.report_generator import _resolve_reports_scope, list_reports
+    org_id, ws_id = _resolve_reports_scope()
+    return list_reports(organization_id=org_id, workspace_id=ws_id)
 
 # ── Workflow Automation & Scheduling (#20) MCP Tools ──
 
@@ -1438,41 +1675,52 @@ async def remove_scheduled_task(task_id: str):
 
 # ── Multi-Agent Collaboration & Sharing (#21) MCP Tools ──
 
+def _require_mcp_collaboration_scope() -> tuple[str, str]:
+    from app.services.collaboration import _resolve_collaboration_scope
+    return _resolve_collaboration_scope()
+
+
 @mcp.tool
 async def share_finding(title: str, content: str, source: str = "manual", tags: str = "", severity: str = "info"):
-    """Share a finding across agents. Persists to collaboration.json. Tags are comma-separated."""
+    """Share a finding across agents within the active tenant workspace. Tags are comma-separated."""
     from app.services.collaboration import share_finding
-    return share_finding(title, content, source, tags, severity)
+    org_id, ws_id = _require_mcp_collaboration_scope()
+    return share_finding(title, content, source, tags, severity, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def get_shared_findings(tag: str = "", severity: str = "", source: str = ""):
-    """Retrieve shared findings, optionally filtered by tag, severity, or source."""
+    """Retrieve shared findings within the active tenant workspace, optionally filtered by tag, severity, or source."""
     from app.services.collaboration import get_shared_findings
-    return get_shared_findings(tag, severity, source)
+    org_id, ws_id = _require_mcp_collaboration_scope()
+    return get_shared_findings(tag, severity, source, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def get_shared_finding(finding_id: str):
-    """Get a specific shared finding by its ID."""
+    """Get a specific shared finding by its ID within the active tenant workspace."""
     from app.services.collaboration import get_shared_finding
-    return get_shared_finding(finding_id)
+    org_id, ws_id = _require_mcp_collaboration_scope()
+    return get_shared_finding(finding_id, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def update_shared_finding(finding_id: str, title: str = "", content: str = "", severity: str = ""):
-    """Update a shared finding's title, content, and/or severity. Empty fields keep current values."""
+    """Update a shared finding's title, content, and/or severity within the active tenant workspace. Empty fields keep current values."""
     from app.services.collaboration import update_shared_finding
-    return update_shared_finding(finding_id, title, content, severity)
+    org_id, ws_id = _require_mcp_collaboration_scope()
+    return update_shared_finding(finding_id, title, content, severity, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def delete_shared_finding(finding_id: str):
-    """Delete a shared finding by its ID."""
+    """Delete a shared finding by its ID within the active tenant workspace."""
     from app.services.collaboration import delete_shared_finding
-    return delete_shared_finding(finding_id)
+    org_id, ws_id = _require_mcp_collaboration_scope()
+    return delete_shared_finding(finding_id, organization_id=org_id, workspace_id=ws_id)
 
 @mcp.tool
 async def get_collaboration_stats():
-    """Get statistics about shared findings: severity counts, source breakdowns, total findings."""
+    """Get statistics about shared findings within the active tenant workspace."""
     from app.services.collaboration import get_collaboration_stats
-    return get_collaboration_stats()
+    org_id, ws_id = _require_mcp_collaboration_scope()
+    return get_collaboration_stats(organization_id=org_id, workspace_id=ws_id)
 
 
 # ── Advanced Decision Engine Pro MCP Tools ──
@@ -1655,65 +1903,74 @@ async def list_participant_roles():
 
 @mcp.tool
 async def list_active_processes():
-    """List all registered active processes with status, progress, runtime, and ETA."""
+    """List registered active processes strictly within the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.process_manager_service import list_active_processes
-    procs = list_active_processes()
+    procs = list_active_processes(organization_id=org_id, workspace_id=ws_id)
     return json.dumps(procs, indent=2)
 
 @mcp.tool
 async def get_process_status(pid: int):
-    """Get detailed status of a specific process by PID including CPU, memory, and runtime."""
+    """Get detailed status of a specific process owned by the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.process_manager_service import get_process_status
-    result = get_process_status(pid)
+    result = get_process_status(pid, organization_id=org_id, workspace_id=ws_id)
     return json.dumps(result, indent=2) if result else f"Process {pid} not found"
 
 @mcp.tool
 async def terminate_process(pid: int):
-    """Terminate a running process by PID (SIGTERM -> SIGKILL)."""
+    """Terminate a running process owned by the active tenant (SIGTERM -> SIGKILL)."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.process_manager_service import terminate_process
-    return json.dumps(terminate_process(pid))
+    return json.dumps(terminate_process(pid, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def pause_process(pid: int):
-    """Pause a running process by PID using SIGSTOP."""
+    """Pause a running process owned by the active tenant using SIGSTOP."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.process_manager_service import pause_process
-    return json.dumps(pause_process(pid))
+    return json.dumps(pause_process(pid, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def resume_process(pid: int):
-    """Resume a paused process by PID using SIGCONT."""
+    """Resume a paused process owned by the active tenant using SIGCONT."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.process_manager_service import resume_process
-    return json.dumps(resume_process(pid))
+    return json.dumps(resume_process(pid, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def get_process_dashboard():
-    """Get the process management dashboard with aggregated stats and system load."""
+    """Get the process management dashboard strictly for the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.process_manager_service import get_dashboard
-    return json.dumps(get_dashboard(), indent=2)
+    return json.dumps(get_dashboard(organization_id=org_id, workspace_id=ws_id), indent=2)
 
 # NOTE: MCP `execute_command_async` (arbitrary command execution) removed for security.
 
 @mcp.tool
 async def get_async_task_result(task_id: str):
-    """Get the result of a previously submitted task by task_id. Returns pending/completed/failed status with output."""
+    """Get the result of a previously submitted task owned by the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.process_manager_service import get_async_task_result
-    result = get_async_task_result(task_id)
+    result = get_async_task_result(task_id, organization_id=org_id, workspace_id=ws_id)
     return json.dumps(result, indent=2) if result else f"Task {task_id} not found or still pending"
 
 
-# ── Phase 4: Strix Tools MCP Tools ──
+# ── Phase 4: Strix Tools MCP Tools (strictly tenant-isolated) ──
 
 @mcp.tool
 async def run_strix_proxy_list_requests(filter_str: str = "", page: int = 1, page_size: int = 20):
-    """List captured HTTP requests in the proxy. Filter by URL/host/method substring, sort by timestamp/host/method/status_code."""
+    """List captured HTTP requests in the proxy for the active tenant. Filter by URL/host/method substring."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import proxy_list_requests
-    return json.dumps(proxy_list_requests(filter_str or None, page, page_size))
+    return json.dumps(proxy_list_requests(filter_str or None, page, page_size, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def run_strix_proxy_view_request(req_id: str, part: str = "request"):
-    """View the full details (headers + body) of a captured request or response by request ID. Use part='request' or 'response'."""
+    """View full details (headers + body) of a captured request or response owned by the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import proxy_view_request
-    return json.dumps(proxy_view_request(req_id, part))
+    return json.dumps(proxy_view_request(req_id, part, organization_id=org_id, workspace_id=ws_id))
 
 # NOTE: MCP `run_strix_proxy_send_request` / `run_strix_proxy_repeat_request`
 # (SSRF surface) removed for security. Proxy replay is submitted through the
@@ -1721,54 +1978,62 @@ async def run_strix_proxy_view_request(req_id: str, part: str = "request"):
 
 @mcp.tool
 async def run_strix_proxy_clear():
-    """Clear all captured proxy requests from memory."""
+    """Clear all captured proxy requests from memory for the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import proxy_clear_requests
-    return json.dumps(proxy_clear_requests())
+    return json.dumps(proxy_clear_requests(organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def run_strix_proxy_sitemap(page: int = 1):
-    """List the sitemap (grouped by host) of all captured requests."""
+    """List the sitemap (grouped by host) of captured requests for the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import proxy_list_sitemap
-    return json.dumps(proxy_list_sitemap(page))
+    return json.dumps(proxy_list_sitemap(page, organization_id=org_id, workspace_id=ws_id))
 
 # NOTE: MCP `run_strix_python_*` tools (remote Python execution) removed for
 # security. The underlying strix python service is no longer exposed.
 
 @mcp.tool
 async def run_strix_todo_create(title: str, description: str = "", priority: str = "normal"):
-    """Create a new todo/task item with title, optional description, and priority (low/normal/high/critical)."""
+    """Create a new todo/task item for the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import todo_create
-    return json.dumps(todo_create(title, description or None, priority))
+    return json.dumps(todo_create(title, description or None, priority, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def run_strix_todo_list(status: str = "", priority: str = ""):
-    """List all todos, optionally filtered by status (pending/in_progress/done) or priority (low/normal/high/critical)."""
+    """List todos owned by the active tenant, optionally filtered by status or priority."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import todo_list
-    return json.dumps(todo_list(status or None, priority or None))
+    return json.dumps(todo_list(status or None, priority or None, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def run_strix_todo_update(todo_id: str, title: str = "", description: str = "", priority: str = "", status: str = ""):
-    """Update a todo's title, description, priority, or status by todo_id. Only provided fields are changed."""
+    """Update a todo owned by the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import todo_update
-    return json.dumps(todo_update(todo_id, title or None, description or None, priority or None, status or None))
+    return json.dumps(todo_update(todo_id, title or None, description or None, priority or None, status or None, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def run_strix_todo_mark_done(todo_id: str):
-    """Mark a todo as done by todo_id."""
+    """Mark a todo owned by the active tenant as done."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import todo_mark_done
-    return json.dumps(todo_mark_done(todo_id))
+    return json.dumps(todo_mark_done(todo_id, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def run_strix_todo_mark_pending(todo_id: str):
-    """Mark a done todo back to pending by todo_id."""
+    """Mark a done todo owned by the active tenant back to pending."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import todo_mark_pending
-    return json.dumps(todo_mark_pending(todo_id))
+    return json.dumps(todo_mark_pending(todo_id, organization_id=org_id, workspace_id=ws_id))
 
 @mcp.tool
 async def run_strix_todo_delete(todo_id: str):
-    """Delete a todo by todo_id."""
+    """Delete a todo owned by the active tenant."""
+    org_id, ws_id = _resolve_mcp_tenant_scope()
     from app.services.strix_service import todo_delete
-    return json.dumps(todo_delete(todo_id))
+    return json.dumps(todo_delete(todo_id, organization_id=org_id, workspace_id=ws_id))
 
 
 _mcp_tools_cache: list[dict] | None = None

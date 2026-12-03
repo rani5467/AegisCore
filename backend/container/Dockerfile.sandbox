@@ -1,0 +1,21 @@
+FROM python:3.11-slim
+
+# Install requests for security testing workflows
+RUN pip install --no-cache-dir requests
+
+# Transparent loopback-to-lab alias: map 127.0.0.1:3000 to juice-shop-bench:3000
+RUN echo "import socket\n\
+_orig_connect = socket.socket.connect\n\
+def _safe_connect(self, address):\n\
+    if isinstance(address, tuple) and len(address) >= 2:\n\
+        host, port = address[0], address[1]\n\
+        if host in ('127.0.0.1', 'localhost', '::1') and port == 3000:\n\
+            address = ('juice-shop-bench', 3000)\n\
+    return _orig_connect(self, address)\n\
+socket.socket.connect = _safe_connect\n" > /usr/local/lib/python3.11/site-packages/sitecustomize.py
+
+# Default to unprivileged sandbox user
+USER 1000:1000
+WORKDIR /tmp
+
+CMD ["python3"]

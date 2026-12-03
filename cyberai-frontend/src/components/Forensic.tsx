@@ -1,7 +1,14 @@
 import React, { useState } from 'react';
 import { Microscope, Search, Zap, Shield, Cpu, Activity, FileText, Globe, Terminal, History } from 'lucide-react';
+import { getApiErrorMessage } from '../utils/apiError';
+import { forensicAnalysis } from '../services/api';
 
-export default function Forensic({ call, backendOnline }) {
+interface ForensicProps {
+  call?: (url: string, method?: string, body?: any) => Promise<any>;
+  backendOnline?: boolean;
+}
+
+export default function Forensic({ call, backendOnline }: ForensicProps) {
   const [filepath, setFilepath] = useState('/etc/os-release');
   const [busy, setBusy] = useState(false);
   const [output, setOutput] = useState('');
@@ -11,12 +18,13 @@ export default function Forensic({ call, backendOnline }) {
     setBusy(true);
     setOutput(`[~] LOADING EVIDENCE: ${filepath} ...\n[*] INITIALIZING METADATA EXTRACTION ENGINE (EXIFTOOL)`);
     try {
-      const res = await call(`/api/v1/blue/forensic/metadata?filepath=${encodeURIComponent(filepath)}`, 'POST');
-      setOutput(res.output || '[!] NULL SIGNAL: Target identifier returned no metadata or file access was restricted.');
-    } catch {
-      setOutput('[!] EXCEPTION: Forensic core failed to parse the specified artifact.');
+      const res = await forensicAnalysis(filepath, call);
+      setOutput(res?.output || '[!] NULL SIGNAL: Target identifier returned no metadata or file access was restricted.');
+    } catch (e) {
+      setOutput(`[!] EXCEPTION: ${getApiErrorMessage(e, 'Forensic core failed to parse the specified artifact')}`);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   return (
@@ -112,7 +120,7 @@ export default function Forensic({ call, backendOnline }) {
                 ) : (
                   <div className="h-full flex flex-col items-center justify-center opacity-20 italic space-y-4 text-center">
                      <Microscope className="w-12 h-12" />
-                     <p className="max-w-xs">ENTER A LOCAL FILEPATH TO EXTRACT DEEP METADONNÉES AND FORENSIC FINGERPRINTS.</p>
+                     <p className="max-w-xs">ENTER A LOCAL FILEPATH TO EXTRACT DEEP METADATA AND FORENSIC FINGERPRINTS.</p>
                   </div>
                 )}
              </div>

@@ -10,12 +10,18 @@ services:
     env_file:
       - .env
     environment:
+      - AEGISCORE_ENV=production
+      - WEB_CONCURRENCY=1
       - DATABASE_URL=postgresql://cyberai:${POSTGRES_PASSWORD:-cyberai}@db:5432/cyberai
       - SECRET_KEY=${SECRET_KEY}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - AEGISCORE_BROWSER_SIDECAR_URL=http://browser-sidecar:9222
+      - AEGISCORE_BROWSER_SIDECAR_TOKEN=${AEGISCORE_BROWSER_SIDECAR_TOKEN:-}
     depends_on:
       db:
+        condition: service_healthy
+      browser-sidecar:
         condition: service_healthy
     profiles:
       - production
@@ -25,7 +31,7 @@ services:
       context: ./cyberai-frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:80"
+      - "${AEGISCORE_FRONTEND_PORT:-3001}:80"
     depends_on:
       - backend
     profiles:
@@ -49,6 +55,26 @@ services:
     profiles:
       - production
 
+  browser-sidecar:
+    build:
+      context: ./docker/browser-sidecar
+      dockerfile: Dockerfile
+    environment:
+      - BROWSER_AUTH_TOKEN=${AEGISCORE_BROWSER_SIDECAR_TOKEN:-}
+      - CHROME_INTERNAL_PORT=9223
+      - SIDECAR_PROXY_PORT=9222
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9222/json/version"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    security_opt:
+      - seccomp=default
+    cap_drop:
+      - ALL
+    profiles:
+      - production
+
   dev-backend:
     build:
       context: ./backend
@@ -58,6 +84,7 @@ services:
     env_file:
       - .env
     environment:
+      - AEGISCORE_ENV=development
       - DATABASE_URL=sqlite:///./cyberai.db
     volumes:
       - ./backend:/app
@@ -72,8 +99,8 @@ services:
     volumes:
       - ./cyberai-frontend:/app
     ports:
-      - "3000:3000"
-    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+      - "${AEGISCORE_DEV_FRONTEND_PORT:-5173}:5173"
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0 --port 5173"
     profiles:
       - dev
 

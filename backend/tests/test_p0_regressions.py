@@ -65,7 +65,7 @@ def test_env_permissions():
     "ctf_workflow_api", "decision_api", "file_upload_api", "linux_pe_api",
     "notes", "orchestrator_api", "osint_api", "payload_extras_api",
     "pivoting_api", "process_api", "report_gen_api", "strix_api",
-    "vuln_aggregator_api", "windows_pe_api", "wireless_iot_api",
+    "vuln_aggregator_api", "windows_pe_api", "wireless_iot_api", "upload_api",
 ])
 def test_router_has_auth_dependency(router_name):
     import importlib

@@ -35,9 +35,14 @@ def test_ws_accepts_header_token(client, admin_token):
 
 # ── P2-7: MCP run_tool routes through exec_gate ───────────────────────────────
 
-def test_mcp_run_tool_gated(monkeypatch):
+def test_mcp_run_tool_gated(tmp_path, monkeypatch):
     import app.core.exec_gate as eg
     import app.services.mcp_bridge as mcp_bridge
+    from app.core.tenant_context import ContextLifecycle, TenantContext, current_tenant_ctx
+
+    monkeypatch.setenv("AEGISCORE_UPLOADS_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setenv("AEGISCORE_REPORTS_DIR", str(tmp_path / "reports"))
+    monkeypatch.setenv("AEGISCORE_EVIDENCE_LOG_DIR", str(tmp_path / "evidence_logs"))
 
     calls = {}
 
@@ -48,7 +53,23 @@ def test_mcp_run_tool_gated(monkeypatch):
                 "output": "ok"}
 
     monkeypatch.setattr(eg, "exec_gate", fake_gate)
-    result = asyncio.run(mcp_bridge.run_tool("ls", ["ls", "-la", "/tmp"]))
+    lc = ContextLifecycle(context_type="test")
+    ctx = TenantContext(
+        user_id=1,
+        username="tester",
+        organization_id="org-p2",
+        workspace_id="ws-p2",
+        organization_role="admin",
+        workspace_role="operator",
+        scope="workspace",
+        lifecycle=lc,
+    )
+    tok = current_tenant_ctx.set(ctx)
+    try:
+        result = asyncio.run(mcp_bridge.run_tool("ls", ["ls", "-la", "/tmp"]))
+    finally:
+        lc.close(reason="test_done")
+        current_tenant_ctx.reset(tok)
     assert calls["argv"] == ["ls", "-la", "/tmp"]
     assert calls["source"] == "mcp:ls"
     assert result == "ok"

@@ -106,6 +106,7 @@ def test_vocabulary_is_the_generic_14():
         "CONFIGURATION_ANALYSIS", "CLIENT_SIDE_ANALYSIS",
         "INJECTION_ANALYSIS", "SERVICE_ANALYSIS", "TECHNOLOGY_ANALYSIS",
         "BINARY_ANALYSIS", "NETWORK_SERVICE_ANALYSIS",
+        "APPLICATION_DISCOVERY",
     }
     assert set(STRATEGY_CATEGORIES) == expected
     # no application-specific / CTF-specific names
@@ -129,7 +130,11 @@ def test_web_recon_only_early_mission_with_nothing_known():
     st.max_duration = 300.0
     st.evidence_items = []
     ranked = rank_strategies(st)
-    assert [s.category for s in ranked] == ["WEB_RECON"], ranked
+    # APPLICATION_DISCOVERY should rank higher than WEB_RECON when structure is unknown
+    categories = [s.category for s in ranked]
+    assert "APPLICATION_DISCOVERY" in categories, ranked
+    assert "WEB_RECON" in categories, ranked
+    assert categories.index("APPLICATION_DISCOVERY") < categories.index("WEB_RECON")
     assert any(k.endswith("|/") for k in ranked[0].target_surface_ids)
 
 

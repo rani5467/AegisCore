@@ -74,11 +74,43 @@ class LinuxPEScanner:
 
 
 async def run_linux_pe_suid() -> str:
-    from app.services.gated_exec import deprecated_action
-    results = {"suid_binaries": [], "sgid_binaries": [], "suid_scan": ""}
-    dep = deprecated_action("find / -perm -4000 -type f: SafePath-protected scan is not expressible")
-    results["suid_scan"] = dep.stderr
-    results["exploitable_suid"] = []
+    import stat
+    results = {
+        "suid_binaries": [],
+        "sgid_binaries": [],
+        "suid_scan": "SafePath policy: restricted to system binary search dirs (/bin, /sbin, /usr/bin, /usr/sbin)",
+        "exploitable_suid": []
+    }
+    scan_dirs = ["/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin"]
+    seen = set()
+    for d in scan_dirs:
+        if not os.path.exists(d):
+            continue
+        try:
+            for entry in os.scandir(d):
+                if entry.is_file(follow_symlinks=False):
+                    try:
+                        st = entry.stat(follow_symlinks=False)
+                        path = entry.path
+                        if path in seen:
+                            continue
+                        if st.st_mode & stat.S_ISUID:
+                            seen.add(path)
+                            results["suid_binaries"].append(path)
+                            bname = os.path.basename(path)
+                            if bname in SUID_BINDS:
+                                results["exploitable_suid"].append({
+                                    "binary": path,
+                                    "gtfobins_url": f"https://gtfobins.github.io/gtfobins/{bname}/#suid",
+                                    "risk": "High"
+                                })
+                        elif st.st_mode & stat.S_ISGID:
+                            seen.add(path)
+                            results["sgid_binaries"].append(path)
+                    except (PermissionError, OSError):
+                        pass
+        except (PermissionError, OSError):
+            pass
     results["gtfobins_note"] = "Check https://gtfobins.github.io for privilege escalation techniques on each binary"
     return json.dumps(results, indent=2)
 
@@ -89,14 +121,16 @@ async def run_linux_pe_kernel() -> str:
     scanner = LinuxPEScanner()
     for cmd in scanner.generate_kernel_commands():
         if cmd == "uname -r":
-            dep = deprecated_action(f"uname -r: no typed ToolSpec for 'uname'")
+            dep = deprecated_action("uname -r: no typed ToolSpec for 'uname'")
             results[cmd] = dep.stderr
             continue
-        if cmd.startswith("cat "):
-            argv = ["cat", cmd.split()[1]]
-            res = await gated_exec(argv, source="linux-pe", timeout=15)
-            results[cmd] = {"output": (res.stdout or res.stderr).strip()[:300],
-                            "code": res.return_code}
+        if "cat /proc/version" in cmd:
+            res = await gated_exec(["cat", "/proc/version"], source="linux-pe", timeout=15)
+            results[cmd] = {"output": (res.stdout or res.stderr).strip()[:300], "code": res.return_code}
+            continue
+        if "cat /etc/os-release" in cmd:
+            res = await gated_exec(["cat", "/etc/os-release"], source="linux-pe", timeout=15)
+            results[cmd] = {"output": (res.stdout or res.stderr).strip()[:300], "code": res.return_code}
             continue
         dep = deprecated_action(f"{cmd}: not expressible as typed argv through the gate")
         results[cmd] = {"output": dep.stderr[:300], "code": dep.return_code}
@@ -104,12 +138,27 @@ async def run_linux_pe_kernel() -> str:
 
 
 async def run_linux_pe_cron() -> str:
-    from app.services.gated_exec import deprecated_action
     results = {"cron_entries": []}
-    scanner = LinuxPEScanner()
-    for cmd in scanner.generate_cron_commands():
-        dep = deprecated_action(f"{cmd}: not expressible as typed argv through the gate")
-        results["cron_entries"].append({"command": cmd, "output": dep.stderr.strip()[:500]})
+    cron_targets = ["/etc/crontab", "/etc/anacrontab"]
+    for cp in cron_targets:
+        if os.path.exists(cp):
+            try:
+                with open(cp, "r", errors="replace") as f:
+                    content = "".join([l for l in f.readlines() if not l.strip().startswith("#") and l.strip()])
+                    results["cron_entries"].append({"file": cp, "content": content[:1000]})
+            except Exception as e:
+                results["cron_entries"].append({"file": cp, "error": str(e)})
+    if os.path.exists("/etc/cron.d"):
+        try:
+            for f in os.listdir("/etc/cron.d"):
+                fp = os.path.join("/etc/cron.d", f)
+                try:
+                    with open(fp, "r", errors="replace") as cf:
+                        results["cron_entries"].append({"file": fp, "content": cf.read()[:500]})
+                except Exception:
+                    pass
+        except Exception:
+            pass
     return json.dumps(results, indent=2)
 
 

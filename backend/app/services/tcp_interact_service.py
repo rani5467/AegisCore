@@ -91,9 +91,16 @@ async def tcp_hex(host: str, port: int, timeout: float = 10.0) -> dict:
 
 async def tcp_interact(host: str, port: int, steps: list[dict],
                        timeout: float = 10.0) -> dict:
-    """Multi-step protocol interaction over ONE connection."""
+    """Multi-step protocol interaction over ONE connection.
+
+    P1-F: Connection scope enforcement — loopback targets are always
+    permitted; any other destination requires explicit HITL approval,
+    matching the policy already applied in ``tcp_request``/``tcp_hex``.
+    """
     if not isinstance(steps, list) or not steps or len(steps) > 20:
         raise ValueError("steps must be a non-empty JSON array (max 20)")
+    # Enforce outbound scope before opening the socket (same guard as tcp_request).
+    await _require_connection_approval(host)
     transcript = []
     reader, writer = await asyncio.wait_for(
         asyncio.open_connection(host, port), timeout=timeout)

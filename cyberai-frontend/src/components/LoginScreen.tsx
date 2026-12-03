@@ -4,20 +4,21 @@ import { Shield } from 'lucide-react';
 interface LoginScreenProps {
   onLogin: (username: string, password: string) => Promise<boolean>;
   onSkip?: () => void;
+  authExpired?: boolean;
 }
 
-export default function LoginScreen({ onLogin, onSkip }: LoginScreenProps) {
+export default function LoginScreen({ onLogin, onSkip, authExpired = false }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      const ok = await onLogin(username, password);
+      const ok = await onLogin(username.trim(), password);
       if (!ok) setError('Invalid credentials');
     } catch (err: any) {
       setError(err.message || 'Connection error');
@@ -41,22 +42,33 @@ export default function LoginScreen({ onLogin, onSkip }: LoginScreenProps) {
             </div>
           </div>
           <div className="text-3xl font-black tracking-tighter">
-            <span className="text-alert-red">CYBER</span><span className="text-cyber-lime">AI</span>
+            <span className="text-nexus-blue">AEGIS</span><span className="text-cyber-lime">CORE</span>
           </div>
-          <div className="text-[10px] text-text-dim tracking-[3px] mt-2 font-mono font-bold uppercase">Tactical Intelligence Engine</div>
+          <div className="text-[10px] text-text-dim tracking-[3px] mt-2 font-mono font-bold uppercase">Autonomous Security & Orchestration Platform</div>
         </div>
 
+        {authExpired && !error && (
+          <div className="text-amber-300 text-xs font-mono text-center bg-amber-500/10 border border-amber-500/30 rounded-lg p-3">
+            Session expired. Please sign in again.
+          </div>
+        )}
+
         <input
-          value={username} onChange={e => setUsername(e.target.value)}
+          value={username}
+          onChange={e => setUsername(e.target.value)}
           placeholder="Username"
+          autoComplete="username"
           className="w-full bg-ink/60 border border-white/10 rounded-xl px-4 py-3.5 text-white text-sm font-mono placeholder-slate-500 focus:outline-none focus:border-cyan-400/50 focus:shadow-[0_0_15px_rgba(0,240,200,0.06)] transition-all"
         />
         <input
           type="password"
-          value={password} onChange={e => setPassword(e.target.value)}
+          value={password}
+          onChange={e => setPassword(e.target.value)}
           placeholder="Password"
+          autoComplete="current-password"
           className="w-full bg-ink/60 border border-white/10 rounded-xl px-4 py-3.5 text-white text-sm font-mono placeholder-slate-500 focus:outline-none focus:border-cyan-400/50 focus:shadow-[0_0_15px_rgba(0,240,200,0.06)] transition-all"
         />
+
         <button
           type="submit" disabled={busy}
           className="w-full py-3.5 px-6 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:opacity-50 text-white text-sm font-black tracking-widest uppercase rounded-xl transition-all active:scale-[0.98] shadow-lg shadow-cyan-500/10"
@@ -71,9 +83,15 @@ export default function LoginScreen({ onLogin, onSkip }: LoginScreenProps) {
           ) : 'SIGN IN'}
         </button>
 
-        <button type="button" onClick={onSkip} className="w-full py-3 bg-transparent text-text-dim border border-white/10 rounded-xl text-xs font-mono hover:text-white hover:border-white/30 transition-all cursor-pointer">
-          Continue without connection
-        </button>
+        {onSkip && (
+          <button
+            type="button"
+            onClick={onSkip}
+            className="w-full py-3 bg-transparent text-text-dim border border-white/10 rounded-xl text-xs font-mono hover:text-white hover:border-white/30 transition-all cursor-pointer"
+          >
+            Enter Isolated Demo Mode (Offline)
+          </button>
+        )}
 
         {error && (
           <div className="text-alert-red text-xs font-mono text-center bg-alert-red/10 border border-alert-red/20 rounded-lg p-3">

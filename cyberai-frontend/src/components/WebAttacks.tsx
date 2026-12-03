@@ -1,35 +1,53 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Globe, Zap, Shield, Search, Terminal, Activity, FileSearch, Code, Bug, Power } from 'lucide-react';
+import { runFfuf, runNikto, runSqlmap } from '../services/api';
+import { getApiErrorMessage, notifyFeedback } from '../utils/apiError';
 
-export default function WebAttacks({ call, backendOnline }) {
+interface WebAttacksProps {
+  call?: (url: string, method?: string, body?: any) => Promise<any>;
+  backendOnline?: boolean;
+}
+
+export default function WebAttacks({ call, backendOnline }: WebAttacksProps) {
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState('fuzz'); // fuzz, vuln
-  const [termLines, setTermLines] = useState([
+  const [termLines, setTermLines] = useState<any[]>([
     { cls: 'text-text-dim italic', text: 'Neural Web Vulnerability Bridge initialized.' },
     { cls: 'text-nexus-blue', text: 'KALI AGENT — Agentic Web Suite loaded.' },
     { cls: 'text-cyber-lime', text: '[READY] Monitoring session for autonomous fuzzing opportunities.' },
   ]);
-  const termRef = useRef(null);
+  const termRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (termRef.current) termRef.current.scrollTop = termRef.current.scrollHeight;
   }, [termLines]);
 
-  const addLine = (cls, text) => setTermLines(prev => [...prev, { cls, text }]);
+  const addLine = (cls: string, text: string) => setTermLines(prev => [...prev, { cls, text }]);
 
-  const runTool = async (endpoint, toolName, extraArgs = {}) => {
+  const runTool = async (
+    tool: 'ffuf' | 'nikto' | 'sqlmap',
+    extraArgs: Record<string, any> = {},
+  ) => {
     const t = target.trim() || '127.0.0.1';
     setBusy(true);
     setTermLines([
-      { cls: 'text-text-dim italic', text: `Initiating ${toolName.toUpperCase()} sequence against ${t}...` }
+      { cls: 'text-text-dim italic', text: `Initiating ${tool.toUpperCase()} sequence against ${t}...` },
     ]);
-    addLine('text-nexus-blue font-mono', `admin@cyberai:~# ${toolName.toUpperCase()} -u ${t} --verbose`);
+    addLine('text-nexus-blue font-mono', `admin@aegiscore:~# ${tool.toUpperCase()} -u ${t} --verbose`);
 
     try {
-      const res = await call(endpoint, 'POST', { target: t, ...extraArgs });
-      if (res && res.output) {
-        res.output.split('\n').forEach(l => { 
+      let res: any;
+      if (tool === 'ffuf') {
+        res = await runFfuf({ target: t, ...extraArgs }, call);
+      } else if (tool === 'nikto') {
+        res = await runNikto({ target: t, ...extraArgs }, call);
+      } else if (tool === 'sqlmap') {
+        res = await runSqlmap({ target: t, ...extraArgs }, call);
+      }
+
+      if (typeof res?.output === 'string' && res.output.trim()) {
+        res.output.split('\n').forEach((l: string) => {
           if (l.trim()) {
             let cls = 'text-slate-400 font-mono text-[10px]';
             if (l.includes('200 OK') || l.includes('FOUND')) cls = 'text-cyber-lime font-bold font-mono text-[10px]';
@@ -37,24 +55,30 @@ export default function WebAttacks({ call, backendOnline }) {
             addLine(cls, l);
           }
         });
-        addLine('text-nexus-blue font-black tracking-widest uppercase mt-2', `[ ✓ ] ${toolName.toUpperCase()} SEQUENCE COMPLETE.`);
+        addLine('text-nexus-blue font-black tracking-widest uppercase mt-2', `[ ✓ ] ${tool.toUpperCase()} SEQUENCE COMPLETE.`);
+      } else {
+        const message = 'The scan completed without usable terminal output. Review the target and try again.';
+        addLine('text-orange-400 italic', `[!] ${message}`);
+        notifyFeedback('warning', message, 'Web Attack Output Unavailable');
       }
     } catch (err) {
-      addLine('text-alert-red italic', `[!] FATAL EXCEPTION: ${toolName} core interface failure.`);
+      const message = getApiErrorMessage(err, `${tool.toUpperCase()} execution failed`);
+      addLine('text-alert-red italic', `[!] ${message}`);
+      notifyFeedback('error', message, 'Web Attack Failed');
     }
     setBusy(false);
   };
 
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
-      
+
       {/* HUD Header */}
       <div className="flex justify-between items-center mb-6">
         <div>
           <h2 className="text-3xl font-bold text-white mb-1 uppercase tracking-tight italic">Agentic Web Suite</h2>
           <p className="text-sm text-text-dim flex items-center gap-2">
             <Globe className="w-3 h-3 text-nexus-blue" />
-            Distributed Web Vulnerability Research | 
+            Distributed Web Vulnerability Research |
             <span className={backendOnline ? 'text-cyber-lime font-bold' : 'text-alert-red font-bold'}>
               API {backendOnline ? 'Linked' : 'Offline'}
             </span>
@@ -63,7 +87,7 @@ export default function WebAttacks({ call, backendOnline }) {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        
+
         {/* Navigation & Controls */}
         <div className="xl:col-span-4 space-y-6">
            <div className="bg-panel/30 backdrop-blur-md border border-slate-800/50 p-6 rounded-2xl shadow-xl">
@@ -76,7 +100,7 @@ export default function WebAttacks({ call, backendOnline }) {
                     <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none">
                       <Search className="w-4 h-4 text-slate-500 group-focus-within:text-nexus-blue transition-colors" />
                     </div>
-                    <input 
+                    <input
                        className="w-full bg-ink/60 border border-slate-800 text-white p-3.5 pl-11 rounded-xl focus:border-nexus-blue outline-none transition-all placeholder:text-slate-700 font-medium text-sm"
                        placeholder="Target URL: https://target.com"
                        value={target}
@@ -85,13 +109,13 @@ export default function WebAttacks({ call, backendOnline }) {
                  </div>
 
                  <div className="flex gap-2 p-1 bg-deep/50 rounded-xl border border-slate-800/50">
-                    <button 
+                    <button
                        onClick={() => setMode('fuzz')}
                        className={`flex-1 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${mode === 'fuzz' ? 'bg-nexus-blue text-white shadow-lg shadow-nexus-blue/20' : 'text-text-dim hover:text-white'}`}
                     >
                        Directory Fuzz
                     </button>
-                    <button 
+                    <button
                        onClick={() => setMode('vuln')}
                        className={`flex-1 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all ${mode === 'vuln' ? 'bg-nexus-blue text-white shadow-lg shadow-nexus-blue/20' : 'text-text-dim hover:text-white'}`}
                     >
@@ -100,24 +124,24 @@ export default function WebAttacks({ call, backendOnline }) {
                  </div>
 
                  {mode === 'fuzz' ? (
-                   <button 
-                      onClick={() => runTool('/api/v1/red/ffuf', 'ffuf', {wordlist: '/usr/share/seclists/Discovery/Web-Content/common.txt'})} 
-                      disabled={busy || !backendOnline} 
+                   <button
+                      onClick={() => runTool('ffuf', { wordlist: '/usr/share/seclists/Discovery/Web-Content/common.txt' })}
+                      disabled={busy || !backendOnline}
                       className="w-full py-4 bg-nexus-blue/20 hover:bg-nexus-blue/30 text-nexus-blue border border-nexus-blue/40 rounded-xl font-black text-xs uppercase tracking-[0.2em] shadow-lg shadow-nexus-blue/10 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
                    >
                      <Zap className="w-4 h-4" /> Start FFUF Fuzzing
                    </button>
                  ) : (
                    <div className="grid grid-cols-1 gap-2">
-                     <button 
-                        onClick={() => runTool('/api/v1/red/nikto', 'nikto')} 
+                     <button
+                        onClick={() => runTool('nikto')}
                         disabled={busy || !backendOnline}
                         className="w-full py-3 bg-purple-600/20 hover:bg-purple-600/30 text-purple-400 border border-purple-500/40 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all opacity-80 hover:opacity-100"
                      >
                         <Shield className="w-3.5 h-3.5" /> Execute Nikto
                      </button>
-                     <button 
-                        onClick={() => runTool('/api/v1/red/sqlmap', 'sqlmap', {options: '--dbs --batch'})} 
+                     <button
+                        onClick={() => runTool('sqlmap', { options: '--dbs --batch' })}
                         disabled={busy || !backendOnline}
                         className="w-full py-3 bg-red-600/20 hover:bg-red-600/30 text-alert-red border border-alert-red/40 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all opacity-80 hover:opacity-100"
                      >
@@ -152,7 +176,7 @@ export default function WebAttacks({ call, backendOnline }) {
           <div className="bg-black/60 border border-slate-800/80 rounded-2xl flex-1 flex flex-col shadow-2xl relative overflow-hidden h-[700px]">
              {/* CRT Scanline Overlay */}
              <div className="absolute inset-0 pointer-events-none opacity-[0.05] z-30" style={{ backgroundImage: 'linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06))', backgroundSize: '100% 2px, 3px 100%' }}></div>
-             
+
              <div className="p-4 border-b border-slate-800/50 bg-slate-900/40 flex justify-between items-center z-40">
                 <div className="flex items-center gap-3">
                    <Terminal className="w-3.5 h-3.5 text-nexus-blue" />

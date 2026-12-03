@@ -1,0 +1,757 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "registry_schema_version": "1.0.0",
+  "last_updated": "2026-10-24T09:22:25.865351+00:00",
+  "evaluated_at": "2026-10-24T09:22:25.865351+00:00",
+  "target_profiles": {
+    "single_node": {
+      "name": "Single-Node Production Deployment",
+      "description": "Standalone server or single-worker container running PostgreSQL and persistent ChromaDB vector store.",
+      "release_decision": "NO-GO",
+      "open_blockers": []
+    },
+    "clustered": {
+      "name": "Clustered Multi-Worker Deployment",
+      "description": "Horizontally scaled backend running multiple Uvicorn workers or pods behind a load balancer.",
+      "release_decision": "NO-GO",
+      "open_blockers": [
+        "REQ-VEC-02 (F-P5-04): Embedded ChromaDB SQLite concurrency lock contention during multi-worker write operations",
+        "REQ-WS-01: In-memory WebSocket connection tracking lacks distributed Redis pub/sub backplane across pods"
+      ]
+    }
+  },
+  "status_definitions": {
+    "NOT_ASSESSED": "Requirement identified but no verification procedure or evidence exists.",
+    "OPEN": "Requirement is actively unfulfilled or implementation is incomplete.",
+    "PARTIALLY_VERIFIED": "Requirement has partial verification (e.g. static only for behavioral control, or subset of endpoints tested).",
+    "VERIFIED": "Requirement has passed the exact verification procedure and has an active, valid evidence artifact.",
+    "ACCEPTED_LIMITATION": "Requirement is not fully verified or has known bounded limitations, backed by an explicit approved waiver.",
+    "BLOCKED": "Requirement cannot be met due to architectural limitation or missing infrastructure; blocks release for specified target profiles."
+  },
+  "requirements": [
+    {
+      "id": "REQ-ISO-01",
+      "title": "Subprocess Tree Termination via Process Group killpg",
+      "category": "Execution Isolation",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m unittest backend/tests/test_usq1_subprocess_cleanup.py backend/tests/test_usq1_remediation_regression.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-ISO-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "USQ-1"
+      ],
+      "affected_components": [
+        "backend/app/services/subprocess_runner.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-CFG-01",
+      "title": "Production Guardrails Against Unrestricted Execution Mode",
+      "category": "Configuration Security",
+      "severity": "CRITICAL",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m unittest backend/tests/test_usq2_production_mode_regression.py backend/tests/test_usq2_skill_runner_isolation.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-CFG-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "USQ-2"
+      ],
+      "affected_components": [
+        "backend/app/core/unrestricted.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-NET-01",
+      "title": "ExecGate Preflight Outbound Target Scope and CIDR Enforcement",
+      "category": "Network Boundary",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": false
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m unittest backend/tests/test_usq3_docker_failure.py backend/tests/test_p4a_network_state_policy.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-NET-01.json",
+      "status": "PARTIALLY_VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "USQ-3"
+      ],
+      "affected_components": [
+        "backend/app/core/exec_gate.py"
+      ],
+      "waiver": {
+        "rationale": "Direct raw socket calls inside ad-hoc scripts lack localized bounds checking; target bounds are enforced centrally upstream by ExecGate before tool dispatch.",
+        "impact": "Malicious code injected directly into the backend runtime could bypass domain filtering if not routing through ExecGate.",
+        "mitigation": "Unrestricted mode is hard-blocked in production (REQ-CFG-01); all tool dispatches pass through ExecGate scope validation.",
+        "approver": "Security Architecture Board",
+        "review_condition": "Implement raw socket BPF filters or network namespace isolation in next major release."
+      },
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-BRW-01",
+      "title": "Dedicated Unprivileged Browser Sidecar Isolation with Token Authentication",
+      "category": "Container Isolation",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "integration",
+      "verification_command": "python3 -m unittest backend/tests/test_browser_sidecar.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-BRW-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "USQ-4"
+      ],
+      "affected_components": [
+        "docker/browser-sidecar/Dockerfile",
+        "docker/browser-sidecar/sidecar_auth_proxy.py",
+        "backend/app/services/browser_agent.py",
+        "docker-compose.yml"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-BRW-02",
+      "title": "Host UID 0 Direct Chromium --no-sandbox Launch Refusal Safeguard",
+      "category": "Container Isolation",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m unittest backend/tests/test_usq4_containment_regression.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-BRW-02.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "USQ-4"
+      ],
+      "affected_components": [
+        "backend/app/services/browser_agent.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-PRV-01",
+      "title": "Validation Proof Record Cryptographic HMAC-SHA256 Signature Alignment",
+      "category": "Provenance Invariant",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m pytest backend/tests/test_report_validity.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-PRV-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "F-P5-01"
+      ],
+      "affected_components": [
+        "backend/app/nexus/validation.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-STM-01",
+      "title": "Canonical Stop Reason Enum Bidirectional State Normalization",
+      "category": "State Normalization",
+      "severity": "LOW",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": false
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m pytest backend/tests/test_mission_report_redaction_and_timing_budget.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-STM-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "F-P5-02"
+      ],
+      "affected_components": [
+        "backend/app/nexus/stop_reason.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-DB-01",
+      "title": "Native Relational Database Backup CLI Engine with SHA-256 Checksums",
+      "category": "Operational Readiness",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "recovery",
+      "verification_command": "python3 -m unittest backend/tests/test_db_backup_recovery.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-DB-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "F-P5-03"
+      ],
+      "affected_components": [
+        "scripts/db_backup.py",
+        "backend/app/db/session.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-DB-02",
+      "title": "Automated In-Process Backup Scheduling Daemon and Failure Alerting",
+      "category": "Operational Readiness",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": true
+      },
+      "verification_level": "deployment",
+      "verification_command": "python3 scripts/db_backup.py status",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-DB-02.json",
+      "status": "ACCEPTED_LIMITATION",
+      "dependencies": [
+        "REQ-DB-01"
+      ],
+      "linked_findings": [
+        "F-P5-03"
+      ],
+      "affected_components": [
+        "scripts/db_backup.py"
+      ],
+      "waiver": {
+        "rationale": "Database backup engine is implemented as a standalone operational CLI utility rather than an in-process daemon to protect web worker stability and prevent memory bloat.",
+        "impact": "Automatic backups require external scheduling (host crontab, systemd timer, or Kubernetes CronJob); failures are logged to syslog but lack in-app push alerts.",
+        "mitigation": "Production deployment runbook provides explicit cron configuration examples with error logging; operators monitor exit codes via standard system monitoring.",
+        "approver": "Lead Architect & Release Lead",
+        "review_condition": "Implement optional background async backup worker in next minor release."
+      },
+      "last_result": "ACCEPTED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-VEC-01",
+      "title": "Persistent Vector Memory Persistence and Single-Node Deduplication",
+      "category": "Storage & Scalability",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "integration",
+      "verification_command": "python3 -m pytest backend/tests/test_persistent_security_memory.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-VEC-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [],
+      "affected_components": [
+        "backend/app/services/security_memory.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-VEC-02",
+      "title": "Multi-Worker Concurrent Vector Store Persistence Without File Lock Contention",
+      "category": "Storage & Scalability",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": true
+      },
+      "verification_level": "integration",
+      "verification_command": "python3 -m pytest backend/tests/test_persistent_security_memory.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-VEC-02.json",
+      "status": "BLOCKED",
+      "dependencies": [
+        "REQ-VEC-01"
+      ],
+      "linked_findings": [
+        "F-P5-04"
+      ],
+      "affected_components": [
+        "backend/app/services/security_memory.py"
+      ],
+      "waiver": {
+        "rationale": "Embedded ChromaDB utilizes local SQLite storage which is subject to database lock contention under multi-process concurrent writes. Acceptable only for single-node deployments.",
+        "impact": "Horizontally scaled deployments with multiple worker processes or Kubernetes pods will encounter 'database is locked' errors during concurrent mission ingests.",
+        "mitigation": "Deployment is strictly restricted to single-process / single-worker configurations. Clustered deployments are declared BLOCKED.",
+        "approver": "Lead Architect",
+        "review_condition": "Migrate SecurityMemory to chromadb.HttpClient with dedicated ChromaDB container before multi-worker release."
+      },
+      "last_result": "BLOCKED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-OBS-01",
+      "title": "Observer Provider Test Mock Network Isolation",
+      "category": "Test Quality",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": false
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m pytest backend/tests/test_p13_attack_chain.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-OBS-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "F-P6-01"
+      ],
+      "affected_components": [
+        "backend/app/nexus/attack_chain.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-DAG-01",
+      "title": "Pure In-Memory DAG Traversal and Transactional JSON State Persistence",
+      "category": "Architecture Invariant",
+      "severity": "LOW",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": false
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m pytest backend/tests/test_p41_state_serialization.py backend/tests/test_p42_state_get_hardening.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-DAG-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "F-P6-02"
+      ],
+      "affected_components": [
+        "backend/app/nexus/attack_chain.py",
+        "backend/app/services/state_serializer.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-SCP-01",
+      "title": "Attack Chain Dynamic Probe Action Scope Gate Preflight",
+      "category": "Scope Enforcement",
+      "severity": "LOW",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": false
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m pytest backend/tests/test_p13_attack_chain.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-SCP-01.json",
+      "status": "PARTIALLY_VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "F-P6-03"
+      ],
+      "affected_components": [
+        "backend/app/nexus/attack_chain.py",
+        "backend/app/core/exec_gate.py"
+      ],
+      "waiver": {
+        "rationale": "Attack chain candidate generator constructs probe steps without intrinsic boundary checks, relying on downstream ExecGate validation prior to dispatch.",
+        "impact": "Unbounded candidates can be formulated in-memory, but cannot execute across real network sockets.",
+        "mitigation": "ExecGate intercepts and audits all execution proposals.",
+        "approver": "Security Engineering Lead",
+        "review_condition": "Add candidate filtering directly in attack_chain probe generator."
+      },
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-API-01",
+      "title": "FastAPI Router-Level JWT Authentication Dependency Coverage Across All Routers",
+      "category": "Attack Surface",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "static",
+      "verification_command": "python3 scripts/living_doc.py routes",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-API-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "F-P7-01"
+      ],
+      "affected_components": [
+        "backend/app/api/"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-API-02",
+      "title": "Behavioral Mock-Backed Verification of High-Risk & Execution-Triggering Routers",
+      "category": "Attack Surface",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "integration",
+      "verification_command": "python3 -m unittest backend/tests/test_auxiliary_routers.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-API-02.json",
+      "status": "VERIFIED",
+      "dependencies": [
+        "REQ-API-01"
+      ],
+      "linked_findings": [
+        "F-P7-01"
+      ],
+      "affected_components": [
+        "backend/app/api/terminal.py",
+        "backend/app/api/red_team.py",
+        "backend/app/api/blue_team.py",
+        "backend/app/api/pivoting_api.py",
+        "backend/app/api/cloud_security_api.py",
+        "backend/app/api/ad_security_api.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-API-03",
+      "title": "Individual Per-Endpoint Behavioral Test Coverage for 219 Informational Routers",
+      "category": "Attack Surface",
+      "severity": "LOW",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": false
+      },
+      "verification_level": "integration",
+      "verification_command": "python3 -m unittest backend/tests/test_auxiliary_routers.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-API-03.json",
+      "status": "ACCEPTED_LIMITATION",
+      "dependencies": [
+        "REQ-API-01",
+        "REQ-API-02"
+      ],
+      "linked_findings": [
+        "F-P7-01"
+      ],
+      "affected_components": [
+        "backend/app/api/"
+      ],
+      "waiver": {
+        "rationale": "All 35 auxiliary router modules enforce JWT token authentication, and 25 execution-triggering endpoints have behavioral tests. The remaining 219 endpoints perform read-only queries or tool invocations with Pydantic schema validation.",
+        "impact": "Uncaught parameter validation or formatting defects could exist in untested informational endpoints.",
+        "mitigation": "Authentication gate guarantees zero unauthenticated exposure; schemas validate input bounds statically.",
+        "approver": "API Engineering Lead",
+        "review_condition": "Generate parameterized API fuzzing test suite in Phase 10 / v1.1."
+      },
+      "last_result": "ACCEPTED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-FE-01",
+      "title": "Frontend Zero Compiler Errors Under TypeScript Strict Type Checking Mode",
+      "category": "Code Quality & Type Safety",
+      "severity": "LOW",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "static",
+      "verification_command": "cd cyberai-frontend && npx tsc --noEmit",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-FE-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "DEF-TS-01"
+      ],
+      "affected_components": [
+        "cyberai-frontend/src/",
+        "cyberai-frontend/tsconfig.json"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-FE-02",
+      "title": "Frontend Component Rendering, Reducer State Machine, and Workflow Integration Testing",
+      "category": "User Interface Reliability",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "integration",
+      "verification_command": "cd cyberai-frontend && npm test -- --run",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-FE-02.json",
+      "status": "VERIFIED",
+      "dependencies": [
+        "REQ-FE-01"
+      ],
+      "linked_findings": [
+        "F-P7-02"
+      ],
+      "affected_components": [
+        "cyberai-frontend/src/App.tsx",
+        "cyberai-frontend/src/__tests__/e2eFlows.test.jsx",
+        "cyberai-frontend/src/__tests__/missionReducer.test.js"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-FE-03",
+      "title": "Zero-Error Vite Production Asset Bundle Compilation",
+      "category": "User Interface Reliability",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "static",
+      "verification_command": "cd cyberai-frontend && npm run build",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-FE-03.json",
+      "status": "VERIFIED",
+      "dependencies": [
+        "REQ-FE-01"
+      ],
+      "linked_findings": [],
+      "affected_components": [
+        "cyberai-frontend/vite.config.js",
+        "cyberai-frontend/src/"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-FE-04",
+      "title": "Real Headless Browser (Playwright) Live-DOM E2E Automated Test Suite",
+      "category": "User Interface Reliability",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": true
+      },
+      "verification_level": "deployment",
+      "verification_command": "cd cyberai-frontend && npm test -- --run",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-FE-04.json",
+      "status": "ACCEPTED_LIMITATION",
+      "dependencies": [
+        "REQ-FE-02"
+      ],
+      "linked_findings": [
+        "F-P7-02"
+      ],
+      "affected_components": [
+        "cyberai-frontend/"
+      ],
+      "waiver": {
+        "rationale": "Automated workflow testing is performed via Vitest in jsdom (85 passing tests). Full Playwright live-browser test runner against active backend server requires heavy CI runner infrastructure.",
+        "impact": "Browser rendering engine layout quirks or subtle WebSocket cross-browser timing issues are not caught in headless unit runs.",
+        "mitigation": "Mock-backed integration tests in e2eFlows.test.jsx verify full state lifecycle; manual release candidate smoke testing is performed.",
+        "approver": "Frontend Lead & Release Lead",
+        "review_condition": "Deploy standalone Playwright E2E container in staging CI pipeline."
+      },
+      "last_result": "ACCEPTED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-SKL-01",
+      "title": "Offensive Skills Playbook 100% Static Syntax and Scoping Compilation",
+      "category": "Codebase Integrity",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "static",
+      "verification_command": "python3 scripts/living_doc.py verify-skills",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-SKL-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "U-03"
+      ],
+      "affected_components": [
+        "backend/app/skills/"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-RES-01",
+      "title": "Auxiliary External Binary and Docker Runner Fail-Closed Resilience",
+      "category": "Reliability & Resilience",
+      "severity": "MEDIUM",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": false
+      },
+      "verification_level": "unit",
+      "verification_command": "python3 -m unittest backend/tests/test_usq3_docker_failure.py backend/tests/test_p0_service_process_gate.py",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-RES-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [
+        "U-02"
+      ],
+      "affected_components": [
+        "backend/app/services/container_runner.py",
+        "backend/app/services/kali.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-SCH-01",
+      "title": "Deprecation and Migration Plan for 7 Legacy Pre-NEXUS Database Models",
+      "category": "Technical Debt",
+      "severity": "LOW",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": false
+      },
+      "verification_level": "static",
+      "verification_command": "python3 scripts/living_doc.py models",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-SCH-01.json",
+      "status": "ACCEPTED_LIMITATION",
+      "dependencies": [],
+      "linked_findings": [
+        "U-05"
+      ],
+      "affected_components": [
+        "backend/app/db/models.py"
+      ],
+      "waiver": {
+        "rationale": "7 models (scans, vulnerabilities, reports, hosts, credentials, workflow_executions, agent_memories) exist in schema for historical backward compatibility but are unused by NEXUS.",
+        "impact": "Unused database tables exist in PostgreSQL/SQLite schema; zero runtime impact on active missions.",
+        "mitigation": "NEXUS queries exclusively active models (missions, target_profiles, audit_logs, users).",
+        "approver": "Database Lead",
+        "review_condition": "Drop unused tables via Alembic migration in v2.0."
+      },
+      "last_result": "ACCEPTED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-DOC-01",
+      "title": "Complete Living Documentation Reference and Link Integrity",
+      "category": "Documentation Integrity",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "static",
+      "verification_command": "python3 scripts/living_doc.py verify",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-DOC-01.json",
+      "status": "VERIFIED",
+      "dependencies": [],
+      "linked_findings": [],
+      "affected_components": [
+        "docs/agent/",
+        "docs/LIVING_DOCUMENTATION_FOUNDATION.md"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    },
+    {
+      "id": "REQ-DOC-02",
+      "title": "Manifest Snapshot Synchronization and CI Pre-Commit Gate Enforcement",
+      "category": "Documentation Integrity",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": true,
+        "clustered": true
+      },
+      "verification_level": "static",
+      "verification_command": "python3 scripts/living_doc.py check-pr --strict",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-DOC-02.json",
+      "status": "VERIFIED",
+      "dependencies": [
+        "REQ-DOC-01"
+      ],
+      "linked_findings": [],
+      "affected_components": [
+        "docs/.manifest/repository_snapshot.json",
+        "scripts/living_doc.py"
+      ],
+      "waiver": null,
+      "last_result": "PASSED",
+      "last_verified_at": "2026-10-24T09:27:36.060037+00:00"
+    },
+    {
+      "id": "REQ-WS-01",
+      "title": "Cross-Worker Distributed WebSocket Event Broadcast Backplane",
+      "category": "Storage & Scalability",
+      "severity": "HIGH",
+      "release_blocking": {
+        "single_node": false,
+        "clustered": true
+      },
+      "verification_level": "integration",
+      "verification_command": "echo 'Redis pub/sub WebSocket backplane not implemented'",
+      "evidence_artifact": "docs/.manifest/evidence/REQ-WS-01.json",
+      "status": "BLOCKED",
+      "dependencies": [],
+      "linked_findings": [
+        "F-P5-04"
+      ],
+      "affected_components": [
+        "backend/app/api/ws.py",
+        "backend/app/api/nexus_ws.py"
+      ],
+      "waiver": {
+        "rationale": "In single-worker deployment, in-memory list CONNECTED_WS tracks all active client connections cleanly without distributed messaging overhead.",
+        "impact": "Multiple worker processes or pods will drop WebSocket events across pods without a shared backplane.",
+        "mitigation": "Deployment strictly restricted to single-node / single-worker uvicorn deployment.",
+        "approver": "Lead Architect",
+        "review_condition": "Implement Redis pub/sub WebSocket manager in next major release."
+      },
+      "last_result": "BLOCKED",
+      "last_verified_at": "2026-10-24T09:22:25.865351+00:00"
+    }
+  ]
+}

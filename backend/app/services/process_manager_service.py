@@ -11,16 +11,173 @@ from datetime import datetime, timezone
 
 _logger = logging.getLogger(__name__)
 
-# ── Tier 1: Basic Process Registry ──
+
+# ── Tier 0: Service Process Gate (P0-2 Option C) ──
+
+class ServiceProcessValidationError(ValueError):
+    """Raised when a service daemon process launch fails pre-execution authorization checks."""
+    pass
+
+
+APPROVED_SERVICE_NAMES = {"browser_agent", "strix_proxy"}
+
+APPROVED_BROWSER_EXECUTABLES = {
+    "/usr/bin/chromium-browser",
+    "/usr/bin/chromium",
+    "/usr/bin/google-chrome-stable",
+    "chromium-browser",
+    "chromium",
+    "google-chrome-stable",
+}
+
+FORBIDDEN_BROWSER_FLAGS = {
+    "--disable-web-security",
+    "--ignore-certificate-errors",
+    "--remote-debugging-address=0.0.0.0",
+}
+
+
+def validate_service_process(service_name: str, executable: str, args: list[str]) -> bool:
+    """Pre-execution gate for service daemon processes (BrowserAgent, StrixProxy).
+
+    Enforces typed executable allowlisting, static flag checks, and fail-closed
+    validation prior to any subprocess.Popen invocation.
+    """
+    if service_name not in APPROVED_SERVICE_NAMES:
+        raise ServiceProcessValidationError(f"Unapproved service process name: {service_name}")
+
+    if service_name == "browser_agent":
+        exec_base = os.path.basename(executable or "")
+        if executable not in APPROVED_BROWSER_EXECUTABLES and exec_base not in APPROVED_BROWSER_EXECUTABLES:
+            raise ServiceProcessValidationError(f"Unapproved chromium executable: {executable}")
+
+        arg_str = " ".join(args or [])
+        for flag in FORBIDDEN_BROWSER_FLAGS:
+            if flag in arg_str:
+                raise ServiceProcessValidationError(f"Forbidden browser flag detected: {flag}")
+
+        # Fail-closed safeguard: refuse disabled sandbox under root context
+        is_root = False
+        if hasattr(os, "geteuid"):
+            is_root = (os.geteuid() == 0)
+        elif hasattr(os, "getuid"):
+            is_root = (os.getuid() == 0)
+        disables_sandbox = "--no-sandbox" in arg_str or "--disable-setuid-sandbox" in arg_str
+        if is_root and disables_sandbox:
+            raise ServiceProcessValidationError(
+                "Refusing to launch Chromium with disabled sandbox (--no-sandbox) in a root context (UID 0)."
+            )
+
+        if "--headless=new" not in arg_str and "--headless" not in arg_str:
+            raise ServiceProcessValidationError("Browser process must run in headless mode")
+
+        if "--remote-debugging-port=" not in arg_str:
+            raise ServiceProcessValidationError("Browser process missing DevTools port flag")
+
+        return True
+
+    elif service_name == "strix_proxy":
+        exec_base = os.path.basename(executable or "")
+        if "python" not in exec_base.lower():
+            raise ServiceProcessValidationError(f"Strix proxy must execute via python interpreter, got: {executable}")
+
+        if not args or len(args) < 2:
+            raise ServiceProcessValidationError("Strix proxy missing script / port args")
+
+        script_path = str(args[0])
+        port_str = str(args[1])
+
+        if not script_path.endswith(".py"):
+            raise ServiceProcessValidationError(f"Strix proxy script must be a .py file, got: {script_path}")
+
+        try:
+            port = int(port_str)
+            if port <= 0 or port > 65535:
+                raise ValueError()
+        except ValueError:
+            raise ServiceProcessValidationError(f"Invalid Strix proxy port: {port_str}")
+
+        return True
+
+    raise ServiceProcessValidationError(f"No validator rule defined for service: {service_name}")
+
+
+# ── Tier 1: Basic Process Registry (strictly tenant-owned) ──
+
+_SYSTEM_ORG = "__system__"
+_SYSTEM_WS = "__internal__"
 
 _active_processes: dict = {}
 _registry_lock = threading.Lock()
 
 
-def register_process(pid: int, command: str, process_obj: subprocess.Popen = None) -> dict:
+def _resolve_process_scope(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+    *,
+    allow_system_internal: bool = False,
+) -> tuple[str, str]:
+    """Resolve and validate (organization_id, workspace_id) ownership for ProcessManager.
+
+    - Active TenantContext (if present) must be valid and match any explicit selectors.
+    - Verified internal callers outside a request ContextVar may supply both selectors explicitly.
+    - System/boot helpers with allow_system_internal=True bind to an internal-only bucket
+      never readable or controllable by any workspace.
+    """
+    from app.core.tenant_context import current_tenant_ctx, get_current_tenant_context
+
+    raw_ctx = current_tenant_ctx.get(None)
+    if raw_ctx is not None:
+        ctx = get_current_tenant_context()
+        if ctx is None or not getattr(ctx, "is_valid", False):
+            raise ValueError("TENANT_CONTEXT_EXPIRED: Active validated TenantContext required for ProcessManager")
+        ctx_org = str(getattr(ctx, "organization_id", "") or "").strip()
+        ctx_ws = str(getattr(ctx, "workspace_id", "") or "").strip()
+        if not ctx_org:
+            raise ValueError("TENANT_ORGANIZATION_REQUIRED: Active organization_id required for ProcessManager")
+        if not ctx_ws:
+            raise ValueError("TENANT_WORKSPACE_REQUIRED: Active workspace_id required for ProcessManager")
+        if organization_id is not None and str(organization_id).strip() != ctx_org:
+            raise ValueError("CROSS_TENANT_DENIED: Explicit organization_id mismatches active TenantContext")
+        if workspace_id is not None and str(workspace_id).strip() != ctx_ws:
+            raise ValueError("CROSS_TENANT_DENIED: Explicit workspace_id mismatches active TenantContext")
+        return ctx_org, ctx_ws
+
+    if organization_id is not None and workspace_id is not None:
+        clean_org = str(organization_id).strip()
+        clean_ws = str(workspace_id).strip()
+        if clean_org and clean_ws:
+            return clean_org, clean_ws
+
+    if allow_system_internal and organization_id is None and workspace_id is None:
+        return _SYSTEM_ORG, _SYSTEM_WS
+
+    raise ValueError("TENANT_CONTEXT_REQUIRED: Valid TenantContext or explicit (organization_id, workspace_id) required")
+
+
+def _is_owned_by_tenant(entry: Optional[dict], org_id: str, ws_id: str) -> bool:
+    return (
+        entry is not None
+        and entry.get("organization_id") == org_id
+        and entry.get("workspace_id") == ws_id
+    )
+
+
+def register_process(
+    pid: int,
+    command: str,
+    process_obj: subprocess.Popen = None,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    org_id, ws_id = _resolve_process_scope(
+        organization_id, workspace_id, allow_system_internal=True
+    )
     with _registry_lock:
         entry = {
             "pid": pid,
+            "organization_id": org_id,
+            "workspace_id": ws_id,
             "command": command,
             "start_time": datetime.now(timezone.utc).isoformat(),
             "status": "running",
@@ -33,13 +190,23 @@ def register_process(pid: int, command: str, process_obj: subprocess.Popen = Non
         if process_obj:
             entry["process_obj"] = process_obj
         _active_processes[pid] = entry
-        return {k: v for k, v in entry.items() if k != "process_obj"}
+        return _strip_entry(entry)
 
 
-def update_process_progress(pid: int, progress: float = None, last_output: str = None, bytes_processed: int = None):
+def update_process_progress(
+    pid: int,
+    progress: float = None,
+    last_output: str = None,
+    bytes_processed: int = None,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+):
+    org_id, ws_id = _resolve_process_scope(
+        organization_id, workspace_id, allow_system_internal=True
+    )
     with _registry_lock:
         entry = _active_processes.get(pid)
-        if not entry:
+        if not _is_owned_by_tenant(entry, org_id, ws_id):
             return None
         if progress is not None:
             entry["progress"] = progress
@@ -54,10 +221,15 @@ def update_process_progress(pid: int, progress: float = None, last_output: str =
         return _strip_entry(entry)
 
 
-def terminate_process(pid: int) -> dict:
+def terminate_process(
+    pid: int,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
     with _registry_lock:
         entry = _active_processes.get(pid)
-        if not entry:
+        if not _is_owned_by_tenant(entry, org_id, ws_id):
             return {"error": f"Process {pid} not found"}
         entry["status"] = "terminating"
     try:
@@ -85,15 +257,31 @@ def terminate_process(pid: int) -> dict:
         return {"error": str(e)}
 
 
-def cleanup_process(pid: int):
-    with _registry_lock:
-        _active_processes.pop(pid, None)
-
-
-def get_process_status(pid: int) -> Optional[dict]:
+def cleanup_process(
+    pid: Optional[int],
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+):
+    if pid is None:
+        return
+    org_id, ws_id = _resolve_process_scope(
+        organization_id, workspace_id, allow_system_internal=True
+    )
     with _registry_lock:
         entry = _active_processes.get(pid)
-        if not entry:
+        if _is_owned_by_tenant(entry, org_id, ws_id):
+            _active_processes.pop(pid, None)
+
+
+def get_process_status(
+    pid: int,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> Optional[dict]:
+    org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
+    with _registry_lock:
+        entry = _active_processes.get(pid)
+        if not _is_owned_by_tenant(entry, org_id, ws_id):
             return None
         if "process_obj" in entry:
             proc = entry["process_obj"]
@@ -102,13 +290,21 @@ def get_process_status(pid: int) -> Optional[dict]:
                 entry["status"] = "completed" if poll == 0 else "failed"
                 entry["progress"] = 1.0
                 entry["exit_code"] = poll
+        elapsed = (datetime.now(timezone.utc) - datetime.fromisoformat(entry["start_time"])).total_seconds()
+        entry["runtime_seconds"] = round(elapsed, 1)
         return _strip_entry(entry)
 
 
-def list_active_processes() -> list:
+def list_active_processes(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> list:
+    org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
     with _registry_lock:
         results = []
         for pid, entry in list(_active_processes.items()):
+            if not _is_owned_by_tenant(entry, org_id, ws_id):
+                continue
             if "process_obj" in entry:
                 proc = entry["process_obj"]
                 poll = proc.poll()
@@ -122,16 +318,26 @@ def list_active_processes() -> list:
         return results
 
 
-def _registry_member(pid: int) -> Optional[dict]:
-    """D-9 guard: signals may only target processes THIS service spawned.
-    Arbitrary-PID SIGSTOP/SIGCONT was a one-request DoS primitive against
-    any process owned by the service user (including PID 1)."""
+def _registry_member(
+    pid: int,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> Optional[dict]:
+    """D-9 guard: signals may only target managed processes owned by the active tenant."""
+    org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
     with _registry_lock:
-        return _active_processes.get(pid)
+        entry = _active_processes.get(pid)
+        if not _is_owned_by_tenant(entry, org_id, ws_id):
+            return None
+        return entry
 
 
-def pause_process(pid: int) -> dict:
-    entry = _registry_member(pid)
+def pause_process(
+    pid: int,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    entry = _registry_member(pid, organization_id=organization_id, workspace_id=workspace_id)
     if not entry:
         return {"error": f"Process {pid} is not a managed process"}
     try:
@@ -143,8 +349,12 @@ def pause_process(pid: int) -> dict:
         return {"error": str(e)}
 
 
-def resume_process(pid: int) -> dict:
-    entry = _registry_member(pid)
+def resume_process(
+    pid: int,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    entry = _registry_member(pid, organization_id=organization_id, workspace_id=workspace_id)
     if not entry:
         return {"error": f"Process {pid} is not a managed process"}
     try:
@@ -160,8 +370,11 @@ def _strip_entry(entry: dict) -> dict:
     return {k: v for k, v in entry.items() if k != "process_obj"}
 
 
-def get_dashboard() -> dict:
-    procs = list_active_processes()
+def get_dashboard(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    procs = list_active_processes(organization_id=organization_id, workspace_id=workspace_id)
     total = len(procs)
     running = sum(1 for p in procs if p["status"] == "running")
     paused = sum(1 for p in procs if p["status"] == "paused")
@@ -232,11 +445,18 @@ class ResourceMonitor:
     def get_current_usage(self) -> dict:
         return self.sample()
 
-    def get_process_usage(self, pid: int) -> dict:
-        # D-9 guard: usage introspection is limited to managed processes —
-        # psutil on an arbitrary PID leaks system activity to any caller.
-        if pid not in _active_processes:
-            return {"pid": pid, "error": "Not a managed process"}
+    def get_process_usage(
+        self,
+        pid: int,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ) -> dict:
+        # D-9 guard: usage introspection is limited to managed processes owned by the active tenant.
+        org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
+        with _registry_lock:
+            entry = _active_processes.get(pid)
+            if not _is_owned_by_tenant(entry, org_id, ws_id):
+                return {"pid": pid, "error": "Not a managed process"}
         try:
             import psutil
             p = psutil.Process(pid)
@@ -263,57 +483,93 @@ class ResourceMonitor:
 _resource_monitor = ResourceMonitor()
 
 
-# ── Tier 3: Advanced Cache ──
+# ── Tier 3: Advanced Cache (partitioned strictly per (organization_id, workspace_id)) ──
 
 class AdvancedCache:
     def __init__(self, max_size: int = 100, default_ttl: int = 300):
         self.max_size = max_size
         self.default_ttl = default_ttl
-        self._cache: OrderedDict = OrderedDict()
-        self._hits = 0
-        self._misses = 0
+        self._caches: dict[tuple[str, str], OrderedDict] = {}
+        self._stats_by_tenant: dict[tuple[str, str], dict[str, int]] = {}
         self._lock = threading.Lock()
 
-    def get(self, key: str) -> Optional[str]:
+    def _bucket(self, org_id: str, ws_id: str) -> tuple[OrderedDict, dict[str, int]]:
+        tkey = (org_id, ws_id)
+        if tkey not in self._caches:
+            self._caches[tkey] = OrderedDict()
+        if tkey not in self._stats_by_tenant:
+            self._stats_by_tenant[tkey] = {"hits": 0, "misses": 0}
+        return self._caches[tkey], self._stats_by_tenant[tkey]
+
+    def get(
+        self,
+        key: str,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ) -> Optional[str]:
+        org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
         with self._lock:
-            if key not in self._cache:
-                self._misses += 1
+            cache, st = self._bucket(org_id, ws_id)
+            if key not in cache:
+                st["misses"] += 1
                 return None
-            entry = self._cache[key]
+            entry = cache[key]
             if time.time() - entry["time"] > entry["ttl"]:
-                self._cache.pop(key)
-                self._misses += 1
+                cache.pop(key)
+                st["misses"] += 1
                 return None
-            self._hits += 1
-            self._cache.move_to_end(key)
+            st["hits"] += 1
+            cache.move_to_end(key)
             return entry["value"]
 
-    def set(self, key: str, value: str, ttl: int = None):
+    def set(
+        self,
+        key: str,
+        value: str,
+        ttl: int = None,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ):
+        org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
         with self._lock:
-            self._cache[key] = {
+            cache, _ = self._bucket(org_id, ws_id)
+            cache[key] = {
                 "value": value,
                 "time": time.time(),
                 "ttl": ttl or self.default_ttl,
             }
-            self._cache.move_to_end(key)
-            while len(self._cache) > self.max_size:
-                self._cache.popitem(last=False)
+            cache.move_to_end(key)
+            while len(cache) > self.max_size:
+                cache.popitem(last=False)
 
-    def clear(self):
+    def clear(
+        self,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ):
+        org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
         with self._lock:
-            self._cache.clear()
-            self._hits = 0
-            self._misses = 0
+            tkey = (org_id, ws_id)
+            self._caches.pop(tkey, None)
+            self._stats_by_tenant.pop(tkey, None)
 
-    def stats(self) -> dict:
+    def stats(
+        self,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ) -> dict:
+        org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
         with self._lock:
-            total = self._hits + self._misses
+            cache, st = self._bucket(org_id, ws_id)
+            hits = st["hits"]
+            misses = st["misses"]
+            total = hits + misses
             return {
-                "size": len(self._cache),
+                "size": len(cache),
                 "max_size": self.max_size,
-                "hits": self._hits,
-                "misses": self._misses,
-                "hit_ratio": round(self._hits / total, 3) if total > 0 else 0,
+                "hits": hits,
+                "misses": misses,
+                "hit_ratio": round(hits / total, 3) if total > 0 else 0,
             }
 
 
@@ -341,20 +597,46 @@ class ProcessPool:
         self._monitor_thread = threading.Thread(target=self._monitor_system, daemon=True)
         self._monitor_thread.start()
 
-    def submit_task(self, command: str, task_id: str = None, use_cache: bool = True, timeout: int = None) -> str:
+    def submit_task(
+        self,
+        command: str,
+        task_id: str = None,
+        use_cache: bool = True,
+        timeout: int = None,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ) -> str:
         import uuid
+        org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
         tid = task_id or str(uuid.uuid4())
         if use_cache:
-            cached = _advanced_cache.get(command)
+            cached = _advanced_cache.get(command, organization_id=org_id, workspace_id=ws_id)
             if cached is not None:
-                self._results[tid] = {"status": "completed", "output": cached, "cached": True}
+                with self._lock:
+                    self._results[tid] = {
+                        "organization_id": org_id,
+                        "workspace_id": ws_id,
+                        "status": "completed",
+                        "output": cached,
+                        "cached": True,
+                    }
                 return tid
-        self._task_queue.put((tid, command, timeout))
+        self._task_queue.put((tid, command, timeout, org_id, ws_id))
         self._scale_if_needed()
         return tid
 
-    def get_task_result(self, task_id: str) -> Optional[dict]:
-        return self._results.get(task_id)
+    def get_task_result(
+        self,
+        task_id: str,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ) -> Optional[dict]:
+        org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
+        with self._lock:
+            res = self._results.get(task_id)
+            if not _is_owned_by_tenant(res, org_id, ws_id):
+                return None
+            return dict(res)
 
     def get_pool_stats(self) -> dict:
         with self._lock:
@@ -372,50 +654,39 @@ class ProcessPool:
     def _worker_thread(self):
         while not self._stop.is_set():
             try:
-                tid, command, timeout = self._task_queue.get(timeout=1)
+                tid, command, timeout, org_id, ws_id = self._task_queue.get(timeout=1)
             except queue.Empty:
                 continue
             with self._lock:
                 self._active_tasks += 1
             try:
-                # P1-I: the old shell=True worker is a forbidden dangerous sink.
-                # Execute argv-form only, and refuse when the platform gate is
-                # enforcing (HEXSTRIKE_UNRESTRICTED_MODE off). This endpoint
-                # (/process/execute-async) is already 410'd; this is defense in
-                # depth for any future submitter.
-                from app.core import config as _cfg
-                if not getattr(_cfg, "HEXSTRIKE_UNRESTRICTED_MODE", False):
-                    output = "[DENIED] process pool execution disabled by security policy"
-                    exit_code = -1
-                    pid = None
-                else:
-                    import shlex as _shlex
-                    argv = _shlex.split(command)
-                    process = subprocess.Popen(
-                        argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                        preexec_fn=os.setsid
-                    )
-                    pid = process.pid
-                    register_process(pid, command, process)
-                    try:
-                        stdout, stderr = process.communicate(timeout=timeout)
-                        output = stdout.decode(errors="replace") + stderr.decode(errors="replace")
-                        exit_code = process.returncode
-                    except subprocess.TimeoutExpired:
-                        os.killpg(os.getpgid(pid), signal.SIGKILL)
-                        output = f"[TIMEOUT] Command exceeded {timeout}s"
-                        exit_code = -1
-                cleanup_process(pid)
+                # Phase 1.3 hardening: background ProcessPool raw-command
+                # execution is unconditionally disabled and can never be
+                # unlocked via unrestricted mode or skip_hitl=True.
+                output = "[DENIED] process pool execution disabled by security policy"
+                exit_code = -1
+                pid = None
+
+                cleanup_process(pid, organization_id=org_id, workspace_id=ws_id)
                 if exit_code == 0:
-                    _advanced_cache.set(command, output)
-                self._results[tid] = {
-                    "status": "completed" if exit_code == 0 else "failed",
-                    "output": output,
-                    "exit_code": exit_code,
-                    "cached": False,
-                }
+                    _advanced_cache.set(command, output, organization_id=org_id, workspace_id=ws_id)
+                with self._lock:
+                    self._results[tid] = {
+                        "organization_id": org_id,
+                        "workspace_id": ws_id,
+                        "status": "completed" if exit_code == 0 else "failed",
+                        "output": output,
+                        "exit_code": exit_code,
+                        "cached": False,
+                    }
             except Exception as e:
-                self._results[tid] = {"status": "failed", "error": str(e)}
+                with self._lock:
+                    self._results[tid] = {
+                        "organization_id": org_id,
+                        "workspace_id": ws_id,
+                        "status": "failed",
+                        "error": str(e),
+                    }
             finally:
                 with self._lock:
                     self._active_tasks -= 1
@@ -468,46 +739,75 @@ _process_pool = ProcessPool()
 
 # ── Public API Functions ──
 
-def execute_command_async(command: str, task_id: str = None, use_cache: bool = True, timeout: int = None) -> str:
-    tid = _process_pool.submit_task(command, task_id, use_cache, timeout)
+def execute_command_async(
+    command: str,
+    task_id: str = None,
+    use_cache: bool = True,
+    timeout: int = None,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> str:
+    tid = _process_pool.submit_task(
+        command, task_id, use_cache, timeout,
+        organization_id=organization_id, workspace_id=workspace_id,
+    )
     return tid
 
 
-def get_async_task_result(task_id: str) -> Optional[dict]:
-    return _process_pool.get_task_result(task_id)
+def get_async_task_result(
+    task_id: str,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> Optional[dict]:
+    return _process_pool.get_task_result(
+        task_id, organization_id=organization_id, workspace_id=workspace_id
+    )
 
 
 def get_pool_stats() -> dict:
     return _process_pool.get_pool_stats()
 
 
-def get_cache_stats() -> dict:
-    return _advanced_cache.stats()
+def get_cache_stats(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    return _advanced_cache.stats(organization_id=organization_id, workspace_id=workspace_id)
 
 
-def clear_process_cache():
-    _advanced_cache.clear()
+def clear_process_cache(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+):
+    _advanced_cache.clear(organization_id=organization_id, workspace_id=workspace_id)
     return {"success": True}
 
 
-def get_resource_usage() -> dict:
+def get_resource_usage(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
     sample = _resource_monitor.get_current_usage()
-    proc_count = len(list_active_processes())
+    proc_count = len(list_active_processes(organization_id=organization_id, workspace_id=workspace_id))
     sample["tracked_processes"] = proc_count
     return sample
 
 
-def get_performance_dashboard() -> dict:
-    procs = list_active_processes()
+def get_performance_dashboard(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
+    procs = list_active_processes(organization_id=org_id, workspace_id=ws_id)
     total = len(procs)
     completed = sum(1 for p in procs if p["status"] == "completed")
     failed = sum(1 for p in procs if p["status"] == "failed")
     success_rate = round(completed / (completed + failed) * 100, 1) if (completed + failed) > 0 else 0
     runtimes = [p["runtime_seconds"] for p in procs if p["runtime_seconds"]]
     avg_time = round(sum(runtimes) / len(runtimes), 1) if runtimes else 0
-    usage = get_resource_usage()
+    usage = get_resource_usage(organization_id=org_id, workspace_id=ws_id)
     pool_stats = get_pool_stats()
-    cache_stats = get_cache_stats()
+    cache_stats = get_cache_stats(organization_id=org_id, workspace_id=ws_id)
     system_health = "healthy"
     if usage.get("cpu_percent", 0) > 85 or usage.get("memory_percent", 0) > 90:
         system_health = "critical"
@@ -526,10 +826,16 @@ def get_performance_dashboard() -> dict:
     }
 
 
-def terminate_process_gracefully(pid: int, timeout: int = 30) -> dict:
+def terminate_process_gracefully(
+    pid: int,
+    timeout: int = 30,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
     with _registry_lock:
         entry = _active_processes.get(pid)
-        if not entry:
+        if not _is_owned_by_tenant(entry, org_id, ws_id):
             return {"error": f"Process {pid} not found"}
     try:
         proc = entry.get("process_obj")
@@ -540,12 +846,12 @@ def terminate_process_gracefully(pid: int, timeout: int = 30) -> dict:
             except subprocess.TimeoutExpired:
                 proc.kill()
             with _registry_lock:
-                if pid in _active_processes:
+                if _is_owned_by_tenant(_active_processes.get(pid), org_id, ws_id):
                     _active_processes[pid]["status"] = "terminated"
                     _active_processes[pid]["progress"] = 1.0
             return {"success": True, "pid": pid, "status": "terminated"}
         else:
-            return terminate_process(pid)
+            return terminate_process(pid, organization_id=org_id, workspace_id=ws_id)
     except Exception as e:
         return {"error": str(e)}
 
@@ -590,12 +896,16 @@ def manual_scale_pool(count: int) -> dict:
         return {"previous_workers": current, "current_workers": target, "delta": delta}
 
 
-def health_check() -> dict:
-    procs = list_active_processes()
+def health_check(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> dict:
+    org_id, ws_id = _resolve_process_scope(organization_id, workspace_id)
+    procs = list_active_processes(organization_id=org_id, workspace_id=ws_id)
     total = len(procs)
     running = sum(1 for p in procs if p["status"] == "running")
     failed = sum(1 for p in procs if p["status"] == "failed")
-    usage = get_resource_usage()
+    usage = get_resource_usage(organization_id=org_id, workspace_id=ws_id)
     score = 100
     issues = []
     if failed > 0:

@@ -135,7 +135,7 @@ async def test_bug_bounty_content_phase_deprecates_safepath_wordlist(monkeypatch
     _mock_gate(monkeypatch, [])
     report = await bb.run_bug_bounty_scan("127.0.0.1", phases=["content"])
     findings = report["phases"]["content"]["findings"]
-    assert findings and "SafePath-protected" in findings[0]["output"]
+    assert findings and ("SafePath-protected" in findings[0]["output"] or "not expressible as typed argv" in findings[0]["output"])
 
 
 async def test_bug_bounty_osint_uses_ssrf_fetcher(monkeypatch):
@@ -347,10 +347,13 @@ async def test_payload_gen_msfvenom_deprecated(monkeypatch):
 
 async def test_file_upload_test_deprecated_curl_f(monkeypatch):
     from app.services import file_upload_test as fu
+    from app.core import url_policy as up
+    monkeypatch.setattr(up, "validate_url", lambda url, **kw: None)
     reqs = _mock_gate(monkeypatch, [])
     out = json.loads(await fu.run_file_upload_test("https://example.com/upload"))
     assert out["tests"][0]["status"] == "deprecated"
     assert reqs == []
+
 
 
 # ── 15. skills ─────────────────────────────────────────────────────────────

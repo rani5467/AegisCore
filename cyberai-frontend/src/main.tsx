@@ -32,7 +32,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
     if (this.state.hasError) {
       return (
         <div style={{ padding: '20px', color: 'red', background: '#1a1a1a', minHeight: '100vh', fontFamily: 'monospace' }}>
-          <h2>⚠️ CyberAI Platform Exception</h2>
+          <h2>⚠️ AegisCore Platform Exception</h2>
           <p>A module has crashed. This is usually caused by unexpected data from the backend.</p>
           <details style={{ whiteSpace: 'pre-wrap', marginTop: '10px' }}>
             {this.state.error && this.state.error.toString()}

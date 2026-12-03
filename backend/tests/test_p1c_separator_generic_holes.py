@@ -59,10 +59,10 @@ def test_dd_positional_count_still_enforced():
 # ── unknown flag+value pairs get generic heuristics ──────────────────────────
 
 def test_unknown_url_value_validated():
-    """An http URL value on an unknown flag of a generic (non-specced) tool
+    """An http URL value on an unknown flag of a registered allow_unknown_args tool
     must pass through validate_url — SSRF-blocked hosts are denied."""
     with pytest.raises(GateDenied):
-        _v("frobnicate --weird-flag http://169.254.169.254/latest/meta-data/")
+        _v("ncrack --weird-flag http://169.254.169.254/latest/meta-data/")
 
 
 def test_unknown_url_value_validated_via_env():
@@ -81,12 +81,17 @@ def test_unknown_path_value_write_checked_on_other_tools():
     from app.core.exec_gate import TOOL_SPECS
     assert "sshpass" in TOOL_SPECS  # guard: spec must exist for the case below
     with pytest.raises(GateDenied):
-        _v("frobnicate --output /etc/cron.d/pwn")
+        _v("ncrack --output /etc/cron.d/pwn")
 
 
-def test_unknown_benign_value_passes():
-    v = _v("frobnicate --mode fast")
-    assert v.risk == RiskClass.NETWORK  # generic fallback class
+def test_unknown_tool_rejected():
+    """Phase 1.3: unknown or unregistered tools must be rejected outright."""
+    with pytest.raises(GateDenied):
+        _v("frobnicate --mode fast")
+
+def test_registered_unknown_arg_benign_value_passes():
+    v = _v("ncrack --mode fast")
+    assert v.risk == RiskClass.NETWORK
 
 
 def test_env_option_parsing_contract():

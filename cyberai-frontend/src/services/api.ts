@@ -1,6 +1,57 @@
+import type { AuthContextResponse, TenantSelectors } from '../types/tenant';
+
+/**
+ * NOTE ON TOKEN STORAGE & XSS:
+ * Access tokens are currently persisted in `localStorage` (`cyberai_token`) to match
+ * the backend Bearer JWT contract. Because `localStorage` is readable by any script
+ * running in the origin, strict XSS hygiene (no unescaped HTML sinks) is mandatory.
+ * Future hardening should migrate tokens to `HttpOnly; Secure; SameSite=Lax` cookies
+ * paired with backend CSRF protection once server-side cookie auth is implemented.
+ */
 const TOKEN_KEY = 'cyberai_token';
 const USER_KEY = 'cyberai_user';
 const API_PREFIX = '/api/v1';
+
+export class ApiError extends Error {
+  status: number;
+  detail: string;
+  code?: string;
+  endpoint: string;
+  details?: Record<string, any>;
+
+  constructor(
+    message: string,
+    status: number,
+    endpoint: string,
+    code?: string,
+    details?: Record<string, any>,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = message;
+    this.code = code;
+    this.endpoint = endpoint;
+    this.details = details;
+  }
+}
+
+let _activeTenantSelectors: TenantSelectors = { orgId: null, wsId: null };
+
+export function setActiveTenantSelectors(next: TenantSelectors): void {
+  _activeTenantSelectors = {
+    orgId: next.orgId && next.orgId.trim() ? next.orgId.trim() : null,
+    wsId: next.wsId && next.wsId.trim() ? next.wsId.trim() : null,
+  };
+}
+
+export function getActiveTenantSelectors(): TenantSelectors {
+  return { ..._activeTenantSelectors };
+}
+
+export function clearActiveTenantSelectors(): void {
+  _activeTenantSelectors = { orgId: null, wsId: null };
+}
 
 interface LoginResponse {
   access_token: string;
@@ -9,31 +60,23 @@ interface LoginResponse {
   plan: string;
 }
 
-interface UserInfo {
-  username: string;
+interface StoredUserInfo {
+  username?: string;
   role: string;
   plan: string;
   email?: string;
 }
 
 interface ConfigPayload {
-  claudeKey?: string;
-  deepseekKey?: string;
-  geminiKey?: string;
   geminiModel?: string;
-  virustotalKey?: string;
   redisHost?: string;
   redisPort?: number;
   model?: string;
   hexstrikeMode?: string;
-  hexstrikeApiKey?: string;
-  ollamaCloudKey?: string;
   ollamaModel?: string;
-  grokKey?: string;
   grokModel?: string;
   mcpEnabled?: boolean;
   hexstrikePrimaryModel?: string;
-
 }
 
 export interface OpenRouterModel {
@@ -61,9 +104,18 @@ export function getBaseUrl(): string {
     const saved = localStorage.getItem('cyberai_cfg');
     if (saved) {
       const cfg = JSON.parse(saved);
-      return cfg.apiUrl || '';
+      if (cfg.apiUrl) return cfg.apiUrl;
     }
   } catch { /* ignore */ }
+  if (typeof window !== 'undefined' && window.location && window.location.origin) {
+    if (window.location.port === '5173') {
+      return ''; // Vite proxy forwards /api to backend
+    }
+    if (window.location.port === '3000') {
+      return 'http://localhost:8005';
+    }
+    return window.location.origin;
+  }
   return 'http://localhost:8005';
 }
 
@@ -78,62 +130,217 @@ export function setToken(token: string): void {
 export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  clearActiveTenantSelectors();
 }
 
-export function getStoredUser(): UserInfo | null {
+export function getStoredUser(): StoredUserInfo | null {
   try {
     const raw = localStorage.getItem(USER_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch { return null; }
 }
 
-let _loginPromise: Promise<string | null> | null = null;
+const NO_TENANT_HEADER_PREFIXES = [
+  `${API_PREFIX}/auth/login`,
+  `${API_PREFIX}/auth/register`,
+  `${API_PREFIX}/auth/refresh`,
+  `${API_PREFIX}/health`,
+];
 
-async function ensureLoggedIn(): Promise<string | null> {
-  if (_loginPromise) return _loginPromise;
-  _loginPromise = (async () => {
+// Organization-only endpoints where backend rejects or disallows workspace-scoped contexts
+const ORG_ONLY_ENDPOINT_PREFIXES = [
+  `${API_PREFIX}/soc/audit`,
+  `${API_PREFIX}/soc/rules`,
+  `${API_PREFIX}/config/vault`,
+];
+
+function stripQuery(endpoint: string): string {
+  const idx = endpoint.indexOf('?');
+  return idx >= 0 ? endpoint.slice(0, idx) : endpoint;
+}
+
+function matchesPrefix(endpoint: string, prefixes: string[]): boolean {
+  const path = stripQuery(endpoint);
+  return prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+function findHeaderKey(headers: Record<string, string>, target: string): string | undefined {
+  const lower = target.toLowerCase();
+  return Object.keys(headers).find((k) => k.toLowerCase() === lower);
+}
+
+let _refreshPromise: Promise<string | null> | null = null;
+
+/**
+ * Single-flight JWT refresh.
+ * Keeps the existing access token intact while calling `/api/v1/auth/refresh`
+ * because the backend refresh endpoint authenticates via the current Bearer token.
+ * Concurrent 401 responses share the same in-flight refresh promise.
+ */
+async function refreshAccessTokenSingleFlight(): Promise<string | null> {
+  if (_refreshPromise) return _refreshPromise;
+
+  _refreshPromise = (async () => {
+    const currentToken = getToken();
+    if (!currentToken) return null;
+
     try {
-      const stored = getStoredUser();
-      if (!stored) return null;
-      const data = await authFetch(`${API_PREFIX}/auth/refresh`, { method: 'POST' }, true);
+      const url = getBaseUrl();
+      const res = await fetch(`${url}${API_PREFIX}/auth/refresh`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${currentToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      if (!data || typeof data.access_token !== 'string' || !data.access_token.trim()) {
+        return null;
+      }
       setToken(data.access_token);
       return data.access_token;
     } catch {
-      clearToken();
       return null;
     }
   })();
-  const result = await _loginPromise;
-  _loginPromise = null;
-  return result;
+
+  try {
+    return await _refreshPromise;
+  } finally {
+    _refreshPromise = null;
+  }
 }
 
 interface FetchOpts extends RequestInit {
   headers?: Record<string, string>;
+  responseType?: 'json' | 'blob' | 'text';
+  skipRefresh?: boolean;
+  timeoutMs?: number;
 }
 
 async function authFetch(endpoint: string, opts: FetchOpts = {}, _retried = false): Promise<any> {
   const url = getBaseUrl();
   const token = getToken();
-  const headers: Record<string, string> = { ...opts.headers as Record<string, string> };
+  const { responseType, skipRefresh, timeoutMs, ...fetchInit } = opts;
+  const headers: Record<string, string> = { ...(fetchInit.headers as Record<string, string> || {}) };
 
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (!(opts.body instanceof FormData)) headers['Content-Type'] = 'application/json';
+  const existingAuthKey = findHeaderKey(headers, 'Authorization');
+  if (!existingAuthKey && token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  const existingCtKey = findHeaderKey(headers, 'Content-Type');
+  if (!existingCtKey && !(fetchInit.body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
 
-  const res = await fetch(`${url}${endpoint}`, { ...opts, headers });
+  // Tenant selector header propagation (never overwrites explicit caller headers)
+  const skipTenantHeaders = matchesPrefix(endpoint, NO_TENANT_HEADER_PREFIXES);
+  const orgOnlyEndpoint = matchesPrefix(endpoint, ORG_ONLY_ENDPOINT_PREFIXES);
 
-  if (res.status === 401 && !_retried) {
+  const explicitOrgKey = findHeaderKey(headers, 'X-Organization-ID');
+  if (explicitOrgKey) {
+    if (!headers[explicitOrgKey]) delete headers[explicitOrgKey];
+  } else if (!skipTenantHeaders && _activeTenantSelectors.orgId) {
+    headers['X-Organization-ID'] = _activeTenantSelectors.orgId;
+  }
+
+  const explicitWsKey = findHeaderKey(headers, 'X-Workspace-ID');
+  if (explicitWsKey) {
+    if (!headers[explicitWsKey]) delete headers[explicitWsKey];
+  } else if (!skipTenantHeaders && !orgOnlyEndpoint && _activeTenantSelectors.wsId) {
+    headers['X-Workspace-ID'] = _activeTenantSelectors.wsId;
+  }
+
+  const signal =
+    fetchInit.signal ??
+    (timeoutMs && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined);
+
+  let res: Response;
+  try {
+    res = await fetch(`${url}${endpoint}`, { ...fetchInit, headers, ...(signal ? { signal } : {}) });
+  } catch (err: any) {
+    const errName = err?.name || '';
+    const errMsg = String(err?.message || '');
+    if (errName === 'AbortError' || errName === 'TimeoutError' || errMsg.toLowerCase().includes('timed out')) {
+      throw new ApiError('Request timed out waiting for server response', 408, endpoint, 'TIMEOUT');
+    }
+    throw new ApiError(errMsg || 'Network connection failed', 0, endpoint, 'NETWORK_ERROR');
+  }
+
+  const isAuthEndpoint =
+    matchesPrefix(endpoint, [`${API_PREFIX}/auth/login`, `${API_PREFIX}/auth/refresh`]);
+
+  if (res.status === 401) {
+    if (_retried || skipRefresh || isAuthEndpoint || !token) {
+      clearToken();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('cyberai:auth_expired', { detail: { endpoint } }));
+      }
+      throw new ApiError('AUTH_FAILED', 401, endpoint, 'AUTH_FAILED');
+    }
+
+    const newToken = await refreshAccessTokenSingleFlight();
+    if (newToken) {
+      return authFetch(endpoint, opts, true);
+    }
+
     clearToken();
-    const newToken = await ensureLoggedIn();
-    if (newToken) return authFetch(endpoint, opts, true);
-    throw new Error('AUTH_FAILED');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('cyberai:auth_expired', { detail: { endpoint } }));
+    }
+    throw new ApiError('AUTH_FAILED', 401, endpoint, 'AUTH_FAILED');
   }
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail || err.error || `HTTP ${res.status}`);
+    const rawDetail = err?.detail ?? err?.error;
+    const isDetailObj =
+      rawDetail !== null && typeof rawDetail === 'object' && !Array.isArray(rawDetail);
+    const detailObj = isDetailObj ? (rawDetail as Record<string, any>) : undefined;
+    const detail = Array.isArray(rawDetail)
+      ? rawDetail.map((d: any) => d?.msg || JSON.stringify(d)).join('; ')
+      : detailObj
+      ? (typeof detailObj.message === 'string' && detailObj.message.trim()
+          ? detailObj.message
+          : typeof detailObj.code === 'string' && detailObj.code.trim()
+          ? detailObj.code
+          : `HTTP ${res.status}`)
+      : typeof rawDetail === 'string' && rawDetail.trim()
+      ? rawDetail
+      : `HTTP ${res.status}`;
+    const rawCode =
+      (detailObj && typeof detailObj.code === 'string' && detailObj.code.trim()
+        ? detailObj.code
+        : undefined) ?? err?.code;
+    const isTenantRequired =
+      res.status === 400 && detail.includes('TENANT_SELECTION_REQUIRED');
+    const isPermissionDenied =
+      res.status === 403 && (detail.includes('PERMISSION_DENIED') || rawCode === 'PERMISSION_DENIED');
+
+    if (isTenantRequired && typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('cyberai:tenant_selection_required', { detail: { endpoint, detail } })
+      );
+    }
+
+    throw new ApiError(
+      detail,
+      res.status,
+      endpoint,
+      isTenantRequired
+        ? 'TENANT_SELECTION_REQUIRED'
+        : isPermissionDenied
+        ? 'PERMISSION_DENIED'
+        : rawCode,
+      detailObj,
+    );
   }
 
+  if (responseType === 'blob') return res.blob();
+  if (responseType === 'text') return res.text();
   const ct = res.headers.get('content-type') || '';
   if (ct.includes('application/pdf') || ct.includes('octet-stream')) return res.blob();
   return res.json();
@@ -151,11 +358,14 @@ export async function login(username: string, password: string): Promise<LoginRe
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || 'Identifiants incorrects');
+    throw new ApiError(err.detail || 'Invalid credentials', res.status, '/api/v1/auth/login');
   }
   const data: LoginResponse = await res.json();
+  if (!data || typeof data.access_token !== 'string' || !data.access_token.trim()) {
+    throw new ApiError('Invalid authentication response from server', 502, '/api/v1/auth/login');
+  }
   setToken(data.access_token);
-  localStorage.setItem(USER_KEY, JSON.stringify({ role: data.role, plan: data.plan }));
+  localStorage.setItem(USER_KEY, JSON.stringify({ username, role: data.role, plan: data.plan }));
   return data;
 }
 
@@ -163,43 +373,142 @@ export async function getCurrentUser(): Promise<any> {
   return authFetch(`${API_PREFIX}/auth/me`);
 }
 
-export async function refreshToken(): Promise<string | null> {
-  try {
-    const data = await authFetch(`${API_PREFIX}/auth/refresh`, { method: 'POST' });
-    setToken(data.access_token);
-    return data.access_token;
-  } catch {
-    return null;
+export async function getAuthContext(selectors?: { orgId?: string | null; wsId?: string | null }): Promise<AuthContextResponse> {
+  const headers: Record<string, string> = {};
+  if (selectors !== undefined) {
+    headers['X-Organization-ID'] = selectors.orgId ?? '';
+    headers['X-Workspace-ID'] = selectors.wsId ?? '';
   }
+  return authFetch(`${API_PREFIX}/auth/context`, { headers });
 }
 
-export async function getDashboardStats(): Promise<any> {
-  return authFetch(`${API_PREFIX}/dashboard/stats`);
+export async function refreshToken(): Promise<string | null> {
+  return refreshAccessTokenSingleFlight();
 }
 
-export async function getAlerts(): Promise<any> {
-  return authFetch(`${API_PREFIX}/soc/alerts`);
+export type QueryParams = string | Record<string, string | number | boolean | undefined | null>;
+
+function formatQueryString(params?: QueryParams): string {
+  if (!params) return '';
+  if (typeof params === 'string') {
+    if (!params.trim()) return '';
+    return params.startsWith('?') ? params : `?${params}`;
+  }
+  const searchParams = new URLSearchParams();
+  for (const [key, val] of Object.entries(params)) {
+    if (val !== undefined && val !== null && val !== '') {
+      searchParams.set(key, String(val));
+    }
+  }
+  const str = searchParams.toString();
+  return str ? `?${str}` : '';
 }
 
-export async function startNmapScan(target: string, scan_type = 'quick', options = ''): Promise<any> {
-  return authFetch(`${API_PREFIX}/red/nmap`, {
-    method: 'POST',
-    body: JSON.stringify({ target, scan_type, options }),
-  });
+export async function getDashboardStats(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/dashboard/stats`, 'GET');
 }
 
-export async function runNikto(target: string): Promise<any> {
-  return authFetch(`${API_PREFIX}/red/nikto`, {
-    method: 'POST',
-    body: JSON.stringify({ target, scan_type: 'nikto' }),
-  });
+export async function getAlerts(
+  paramsOrCaller?: QueryParams | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  const actualCaller = typeof paramsOrCaller === 'function' ? paramsOrCaller : caller;
+  const qs = typeof paramsOrCaller === 'function' ? '' : formatQueryString(paramsOrCaller);
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/soc/alerts${qs}`, 'GET');
 }
 
-export async function runSqlmap(target: string, options = ''): Promise<any> {
-  return authFetch(`${API_PREFIX}/red/sqlmap`, {
-    method: 'POST',
-    body: JSON.stringify({ target, scan_type: 'sqlmap', options }),
-  });
+export const getSocAlerts = getAlerts;
+
+export async function runRedNmap(
+  payload: { target: string; scan_type?: string; options?: string; [key: string]: any },
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/red/nmap`, 'POST', payload);
+}
+
+export async function startNmapScan(
+  target: string,
+  scan_type = 'quick',
+  options = '',
+  caller?: ApiCaller,
+): Promise<any> {
+  return runRedNmap({ target, scan_type, options }, caller);
+}
+
+export async function triggerAiRecon(
+  payload: { target: string; [key: string]: any },
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/red/airecon`, 'POST', payload);
+}
+
+export async function getRedStatus(
+  paramsOrCaller?: QueryParams | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  const actualCaller = typeof paramsOrCaller === 'function' ? paramsOrCaller : caller;
+  const qs = typeof paramsOrCaller === 'function' ? '' : formatQueryString(paramsOrCaller);
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/red/status${qs}`, 'GET');
+}
+
+export async function runFfuf(
+  targetOrPayload: string | { target: string; wordlist?: string; options?: string; [key: string]: any },
+  wordlistOrCaller?: string | ApiCaller,
+  optionsOrCaller?: string | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  let payload: Record<string, any>;
+  let actualCaller: ApiCaller | undefined;
+
+  if (typeof targetOrPayload === 'string') {
+    const wordlist = typeof wordlistOrCaller === 'string' ? wordlistOrCaller : 'common';
+    const options = typeof optionsOrCaller === 'string' ? optionsOrCaller : '';
+    payload = { target: targetOrPayload, wordlist, options };
+    actualCaller = typeof wordlistOrCaller === 'function'
+      ? wordlistOrCaller
+      : typeof optionsOrCaller === 'function'
+        ? optionsOrCaller
+        : caller;
+  } else {
+    payload = targetOrPayload;
+    actualCaller = typeof wordlistOrCaller === 'function'
+      ? wordlistOrCaller
+      : typeof optionsOrCaller === 'function'
+        ? optionsOrCaller
+        : caller;
+  }
+
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/red/ffuf`, 'POST', payload);
+}
+
+export async function runNikto(
+  targetOrPayload: string | { target: string; [key: string]: any },
+  caller?: ApiCaller,
+): Promise<any> {
+  const payload = typeof targetOrPayload === 'string'
+    ? { target: targetOrPayload, scan_type: 'nikto' }
+    : targetOrPayload;
+  return invokeEndpoint(caller, `${API_PREFIX}/red/nikto`, 'POST', payload);
+}
+
+export async function runSqlmap(
+  targetOrPayload: string | { target: string; options?: string; [key: string]: any },
+  optionsOrCaller?: string | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  let payload: Record<string, any>;
+  let actualCaller: ApiCaller | undefined;
+
+  if (typeof targetOrPayload === 'string') {
+    const options = typeof optionsOrCaller === 'string' ? optionsOrCaller : '';
+    payload = { target: targetOrPayload, scan_type: 'sqlmap', options };
+    actualCaller = typeof optionsOrCaller === 'function' ? optionsOrCaller : caller;
+  } else {
+    payload = targetOrPayload;
+    actualCaller = typeof optionsOrCaller === 'function' ? optionsOrCaller : caller;
+  }
+
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/red/sqlmap`, 'POST', payload);
 }
 
 export async function runGobuster(target: string): Promise<any> {
@@ -216,54 +525,265 @@ export async function runWhatweb(target: string): Promise<any> {
   });
 }
 
-export async function runMsfvenom(payload_type: string, lhost: string, lport: string, format: string): Promise<any> {
-  return authFetch(`${API_PREFIX}/red/msfvenom`, {
-    method: 'POST',
-    body: JSON.stringify({ payload_type, lhost, lport, format }),
-  });
+export async function getExploitStatus(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/red/exploit/status`, 'GET');
 }
 
-export async function execTerminal(command: string): Promise<any> {
-  return authFetch(`${API_PREFIX}/terminal/exec`, {
-    method: 'POST',
-    body: JSON.stringify({ command }),
-  });
+export async function searchExploits(
+  queryOrParams: string | { query?: string; [key: string]: any },
+  caller?: ApiCaller,
+): Promise<any> {
+  let queryStr = '';
+  if (typeof queryOrParams === 'string') {
+    queryStr = `?query=${encodeURIComponent(queryOrParams)}`;
+  } else if (queryOrParams && typeof queryOrParams === 'object') {
+    const q = queryOrParams.query ?? '';
+    queryStr = q ? `?query=${encodeURIComponent(q)}` : '';
+  }
+  return invokeEndpoint(caller, `${API_PREFIX}/red/searchsploit${queryStr}`, 'POST');
 }
 
-export async function getFirewallRules(): Promise<any> {
-  return authFetch(`${API_PREFIX}/blue/firewall`);
+export async function getPayloadStatus(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/red/payload/status`, 'GET');
 }
 
-export async function blockIP(ip: string): Promise<any> {
-  return authFetch(`${API_PREFIX}/blue/firewall/block`, {
-    method: 'POST',
-    body: JSON.stringify({ ip }),
-  });
+export async function runMsfvenom(
+  payloadOrType: string | { payload_type: string; lhost: string; lport: string; format: string; [key: string]: any },
+  lhostOrCaller?: string | ApiCaller,
+  lport?: string,
+  format?: string,
+  caller?: ApiCaller,
+): Promise<any> {
+  let payload: Record<string, any>;
+  let actualCaller: ApiCaller | undefined;
+
+  if (typeof payloadOrType === 'string') {
+    payload = {
+      payload_type: payloadOrType,
+      lhost: typeof lhostOrCaller === 'string' ? lhostOrCaller : '',
+      lport: lport || '',
+      format: format || '',
+    };
+    actualCaller = caller;
+  } else {
+    payload = payloadOrType;
+    actualCaller = typeof lhostOrCaller === 'function' ? lhostOrCaller : caller;
+  }
+
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/red/msfvenom`, 'POST', payload);
 }
 
-export async function networkScan(target: string): Promise<any> {
-  return authFetch(`${API_PREFIX}/blue/network-scan`, {
-    method: 'POST',
-    body: JSON.stringify({ target }),
-  });
+export async function getToolsStatus(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/red/tools/status`, 'GET');
 }
 
-export async function forensicAnalysis(filepath: string): Promise<any> {
-  return authFetch(`${API_PREFIX}/blue/forensic/metadata?filepath=${encodeURIComponent(filepath)}`, {
-    method: 'POST',
-  });
+export async function getTerminalCommands(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/terminal/commands`, 'GET');
 }
 
-export async function getIncidentLogs(): Promise<any> {
-  return authFetch(`${API_PREFIX}/blue/logs`);
+export async function getTerminalHistory(
+  paramsOrCaller?: QueryParams | string | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  let queryStr = '';
+  let actualCaller = caller;
+
+  if (typeof paramsOrCaller === 'string') {
+    queryStr = paramsOrCaller.startsWith('?') ? paramsOrCaller : `?${paramsOrCaller}`;
+  } else if (typeof paramsOrCaller === 'function') {
+    actualCaller = paramsOrCaller;
+  } else if (paramsOrCaller && typeof paramsOrCaller === 'object') {
+    queryStr = formatQueryString(paramsOrCaller);
+  }
+
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/terminal/history${queryStr}`, 'GET');
 }
 
-export async function getCVEFeed(): Promise<any> {
-  return authFetch(`${API_PREFIX}/threat/cve-feed`);
+export async function getTerminalSuggestions(
+  paramsOrCaller?: QueryParams | string | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  let queryStr = '';
+  let actualCaller = caller;
+
+  if (typeof paramsOrCaller === 'string') {
+    queryStr = paramsOrCaller.startsWith('?') ? paramsOrCaller : `?${paramsOrCaller}`;
+  } else if (typeof paramsOrCaller === 'function') {
+    actualCaller = paramsOrCaller;
+  } else if (paramsOrCaller && typeof paramsOrCaller === 'object') {
+    queryStr = formatQueryString(paramsOrCaller);
+  }
+
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/terminal/suggestions${queryStr}`, 'GET');
 }
 
-export async function checkIOC(indicator: string): Promise<any> {
-  return authFetch(`${API_PREFIX}/threat/ioc-check/${encodeURIComponent(indicator)}`);
+export async function execTerminal(
+  commandOrPayload: string | { command: string; [key: string]: any },
+  caller?: ApiCaller,
+): Promise<any> {
+  const payload = typeof commandOrPayload === 'string'
+    ? { command: commandOrPayload }
+    : commandOrPayload;
+  return invokeEndpoint(caller, `${API_PREFIX}/terminal/exec`, 'POST', payload);
+}
+
+export async function getFirewallRules(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/firewall`, 'GET');
+}
+
+export async function blockIP(ip: string, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/firewall/block`, 'POST', { ip });
+}
+
+export async function getBlueBlacklist(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/blacklist`, 'GET');
+}
+
+export async function unblockBlueIP(ip: string, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/firewall/unblock/${ip}`, 'DELETE');
+}
+
+export async function emergencyLockdown(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/emergency-lockdown`, 'POST');
+}
+
+export async function getBlueDecoys(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/decoys`, 'GET');
+}
+
+export async function toggleBlueDecoy(decoy_id: string, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/decoys/toggle`, 'POST', { decoy_id });
+}
+
+export async function getBlueAssets(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/assets`, 'GET');
+}
+
+export async function discoverBlueAssets(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/discover`, 'POST');
+}
+
+export async function getNetworkDevices(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/network/devices`, 'GET');
+}
+
+export interface WorkspaceWhitelistDetailItem {
+  cidr: string;
+  ip_version: number;
+  prefixlen: number;
+  classification: string;
+  num_addresses: number;
+}
+
+export interface WorkspaceWhitelistIssue {
+  code: string;
+  message: string;
+  raw_value?: string;
+  index?: number | null;
+}
+
+export interface WorkspaceWhitelistValidationError {
+  code: string;
+  message: string;
+  issues?: WorkspaceWhitelistIssue[];
+}
+
+export interface WorkspaceWhitelistResponse {
+  organization_id: string;
+  workspace_id: string;
+  workspace_name: string;
+  environment: string;
+  entries: string[];
+  details: WorkspaceWhitelistDetailItem[];
+  raw_count: number;
+  policy_valid: boolean;
+  validation_error?: WorkspaceWhitelistValidationError | null;
+  can_update: boolean;
+  updated_at: string | null;
+}
+
+export interface WorkspaceWhitelistUpdatePayload {
+  entries: string[];
+  expected_updated_at: string;
+  reason?: string;
+}
+
+export interface WorkspaceWhitelistUpdateResponse extends WorkspaceWhitelistResponse {
+  added: string[];
+  removed: string[];
+  unchanged: string[];
+  audit_logged: boolean;
+  cache_invalidated: boolean;
+  warning?: string;
+}
+
+export async function getWorkspaceWhitelist(caller?: ApiCaller): Promise<WorkspaceWhitelistResponse> {
+  return invokeEndpoint(caller, `${API_PREFIX}/workspaces/current/whitelist`, 'GET');
+}
+
+export async function updateWorkspaceWhitelist(
+  payload: WorkspaceWhitelistUpdatePayload,
+  caller?: ApiCaller,
+): Promise<WorkspaceWhitelistUpdateResponse> {
+  const expectedUpdatedAt =
+    typeof payload?.expected_updated_at === 'string' ? payload.expected_updated_at.trim() : '';
+  if (!expectedUpdatedAt) {
+    throw new ApiError(
+      'expected_updated_at is required for optimistic concurrency control.',
+      422,
+      `${API_PREFIX}/workspaces/current/whitelist`,
+      'MISSING_EXPECTED_TIMESTAMP',
+    );
+  }
+  const body: Record<string, any> = {
+    entries: Array.isArray(payload.entries) ? payload.entries : [],
+    expected_updated_at: expectedUpdatedAt,
+  };
+  if (typeof payload.reason === 'string' && payload.reason.trim()) {
+    body.reason = payload.reason.trim();
+  }
+  return invokeEndpoint(caller, `${API_PREFIX}/workspaces/current/whitelist`, 'PUT', body);
+}
+
+export async function triggerNetworkScan(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/network/scan-now`, 'POST');
+}
+
+export async function getIntegrationsStatus(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/integrations/status`, 'GET');
+}
+
+export async function networkScan(target: string, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/network-scan`, 'POST', { target });
+}
+
+export async function forensicAnalysis(filepath: string, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(
+    caller,
+    `${API_PREFIX}/blue/forensic/metadata?filepath=${encodeURIComponent(filepath)}`,
+    'POST',
+  );
+}
+
+export async function getIncidentLogs(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/logs`, 'GET');
+}
+
+export async function getCVEFeed(
+  paramsOrCaller?: QueryParams | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  const actualCaller = typeof paramsOrCaller === 'function' ? paramsOrCaller : caller;
+  const qs = typeof paramsOrCaller === 'function' ? '' : formatQueryString(paramsOrCaller);
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/threat/cve-feed${qs}`, 'GET');
+}
+
+export async function checkIOC(indicator: string, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(
+    caller,
+    `${API_PREFIX}/threat/ioc-check/${encodeURIComponent(indicator)}`,
+    'GET',
+  );
 }
 
 export async function sendChat(message: string, model = 'claude'): Promise<any> {
@@ -273,19 +793,183 @@ export async function sendChat(message: string, model = 'claude'): Promise<any> 
   });
 }
 
-export async function getLearningLog(): Promise<any> {
-  return authFetch(`${API_PREFIX}/ai/learning-log`);
+export async function getLearningLog(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/ai/learning-log`, 'GET');
 }
 
-export async function getSOCRules(): Promise<any> {
-  return authFetch(`${API_PREFIX}/soc/rules`);
+export async function getGraphAttack(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/graph/attack`, 'GET');
 }
 
-export async function addSOCRule(condition: string, action: string, priority = 'medium'): Promise<any> {
-  return authFetch(`${API_PREFIX}/soc/rules`, {
-    method: 'POST',
-    body: JSON.stringify({ condition, action, priority }),
-  });
+export async function getGraphChains(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/graph/chains`, 'GET');
+}
+
+export async function getSOCRules(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/rules`, 'GET');
+}
+
+export async function addSOCRule(
+  condition: string,
+  action: string,
+  priority = 'medium',
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/rules`, 'POST', { condition, action, priority });
+}
+
+export async function deleteSocRule(ruleId: string | number, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/rules/${ruleId}`, 'DELETE');
+}
+
+export async function getSocEvidence(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/evidence`, 'GET');
+}
+
+export async function getSocMetrics(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/metrics`, 'GET');
+}
+
+export async function getRiskHistory(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/telemetry/risk-history`, 'GET');
+}
+
+export async function getSocDashboard(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/dashboard`, 'GET');
+}
+
+export async function getSocAudit(
+  paramsOrCaller?: QueryParams | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  const actualCaller = typeof paramsOrCaller === 'function' ? paramsOrCaller : caller;
+  const qs = typeof paramsOrCaller === 'function' ? '' : formatQueryString(paramsOrCaller);
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/soc/audit${qs}`, 'GET');
+}
+
+export async function getSocIncidents(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/incidents`, 'GET');
+}
+
+export async function getSocIncident(id: string | number, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/incidents/${id}`, 'GET');
+}
+
+export async function createSocIncident(payload: any, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/incidents`, 'POST', payload);
+}
+
+export async function updateSocIncidentStatus(
+  id: string | number,
+  status: string,
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/incidents/${id}/status`, 'PUT', { status });
+}
+
+export async function assignSocIncident(
+  id: string | number,
+  assignee: string,
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/incidents/${id}/assign`, 'PUT', { assignee });
+}
+
+export async function addSocIncidentNote(
+  id: string | number,
+  note: { author: string; text: string },
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/incidents/${id}/notes`, 'POST', note);
+}
+
+export async function linkSocIncidentAlerts(
+  id: string | number,
+  alertIds: (string | number)[],
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/incidents/${id}/link-alerts`, 'POST', { alert_ids: alertIds });
+}
+
+export async function updateAlertStatus(
+  id: string | number,
+  status: string,
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/alerts/${id}/status`, 'PUT', { status });
+}
+
+export async function assignAlert(
+  id: string | number,
+  assignee: string,
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/alerts/${id}/assign`, 'PUT', { assignee });
+}
+
+export async function bulkUpdateAlerts(
+  ids: (string | number)[],
+  status: string,
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/soc/alerts/bulk`, 'POST', { ids, status });
+}
+
+export async function getUsers(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/auth/users`, 'GET');
+}
+
+export const getAuthUsers = getUsers;
+
+// ── AI & Missions ────────────────────────────────────────────────
+
+export async function getMissionStatus(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/ai/mission/status`, 'GET');
+}
+
+export async function stopAiMission(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/ai/stop`, 'POST');
+}
+
+export async function getMissions(
+  paramsOrCaller?: QueryParams | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  const actualCaller = typeof paramsOrCaller === 'function' ? paramsOrCaller : caller;
+  const qs = typeof paramsOrCaller === 'function' ? '' : formatQueryString(paramsOrCaller);
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/missions${qs}`, 'GET');
+}
+
+export async function getMission(
+  missionId: string | number,
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/missions/${encodeURIComponent(String(missionId))}`, 'GET');
+}
+
+export async function getAiTokens(
+  paramsOrCaller?: QueryParams | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  const actualCaller = typeof paramsOrCaller === 'function' ? paramsOrCaller : caller;
+  const qs = typeof paramsOrCaller === 'function' ? '' : formatQueryString(paramsOrCaller);
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/ai/tokens${qs}`, 'GET');
+}
+
+export async function getAiSessionReport(
+  paramsOrCaller?: QueryParams | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  const actualCaller = typeof paramsOrCaller === 'function' ? paramsOrCaller : caller;
+  const qs = typeof paramsOrCaller === 'function' ? '' : formatQueryString(paramsOrCaller);
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/ai/session-report${qs}`, 'GET');
+}
+
+export async function sendAiChat(
+  payload: any,
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/ai/chat`, 'POST', payload);
 }
 
 export async function generateReport(type = 'pentest', target = '192.168.1.0/24', findings: any[] = [], chat_history: any[] = []): Promise<any> {
@@ -295,29 +979,87 @@ export async function generateReport(type = 'pentest', target = '192.168.1.0/24'
   });
 }
 
-export async function updateBackendConfig(payload: ConfigPayload): Promise<any> {
-  return authFetch(`${API_PREFIX}/config/update`, {
-    method: 'POST',
-    body: JSON.stringify({
-      claudeKey: payload.claudeKey,
-      deepseekKey: payload.deepseekKey,
-      geminiKey: payload.geminiKey,
-      geminiModel: payload.geminiModel,
-      virustotalKey: payload.virustotalKey,
-      redisHost: payload.redisHost,
-      redisPort: payload.redisPort,
-      model: payload.model,
-      hexstrikeMode: payload.hexstrikeMode,
-      hexstrikeApiKey: payload.hexstrikeApiKey,
-      ollamaCloudKey: payload.ollamaCloudKey,
-      ollamaModel: payload.ollamaModel,
-      grokKey: payload.grokKey,
-      grokModel: payload.grokModel,
-      mcpEnabled: payload.mcpEnabled,
-      hexstrikePrimaryModel: payload.hexstrikePrimaryModel,
+export async function getCurrentConfig(): Promise<any> {
+  return authFetch(`${API_PREFIX}/config/current`);
+}
 
-    }),
+export async function getVaultStatus(): Promise<any> {
+  return authFetch(`${API_PREFIX}/config/vault/status`);
+}
+
+export async function setVaultCredential(provider: string, secret: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/config/vault/credentials`, {
+    method: 'POST',
+    body: JSON.stringify({ provider, secret }),
   });
+}
+
+export async function deleteVaultCredential(provider: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/config/vault/credentials/${encodeURIComponent(provider)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function updateBackendConfig(payload: ConfigPayload, caller?: ApiCaller): Promise<any> {
+  // Non-secret runtime model/bridge preferences only.
+  // Provider secrets must use Vault endpoints; unrestricted mode is server-controlled.
+  const sanitized = {
+    geminiModel: payload.geminiModel,
+    redisHost: payload.redisHost,
+    redisPort: payload.redisPort,
+    model: payload.model,
+    hexstrikeMode: payload.hexstrikeMode,
+    ollamaModel: payload.ollamaModel,
+    grokModel: payload.grokModel,
+    mcpEnabled: payload.mcpEnabled,
+    hexstrikePrimaryModel: payload.hexstrikePrimaryModel,
+  };
+  return invokeEndpoint(caller, `${API_PREFIX}/config/update`, 'POST', sanitized);
+}
+
+// ── Enterprise Authorization & Credentials ─────────────────────────
+
+export interface EnterpriseCredentialPayload {
+  request_id: string;
+  password: string;
+  mission_id?: string;
+  [key: string]: any;
+}
+
+export async function submitSudoPassword(
+  payloadOrRequestId: string | EnterpriseCredentialPayload,
+  passwordOrCaller?: string | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  let payload: EnterpriseCredentialPayload;
+  let actualCaller: ApiCaller | undefined = caller;
+
+  if (typeof payloadOrRequestId === 'object' && payloadOrRequestId !== null) {
+    payload = payloadOrRequestId;
+    actualCaller = typeof passwordOrCaller === 'function' ? passwordOrCaller : caller;
+  } else {
+    payload = { request_id: String(payloadOrRequestId), password: String(passwordOrCaller || '') };
+  }
+
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/enterprise/sudo_password`, 'POST', payload);
+}
+
+export async function submitSshCredentials(
+  payloadOrRequestId: string | EnterpriseCredentialPayload,
+  passwordOrCaller?: string | ApiCaller,
+  caller?: ApiCaller,
+): Promise<any> {
+  let payload: EnterpriseCredentialPayload;
+  let actualCaller: ApiCaller | undefined = caller;
+
+  if (typeof payloadOrRequestId === 'object' && payloadOrRequestId !== null) {
+    payload = payloadOrRequestId;
+    actualCaller = typeof passwordOrCaller === 'function' ? passwordOrCaller : caller;
+  } else {
+    payload = { request_id: String(payloadOrRequestId), password: String(passwordOrCaller || '') };
+  }
+
+  return invokeEndpoint(actualCaller, `${API_PREFIX}/enterprise/ssh_credentials`, 'POST', payload);
 }
 
 export async function checkHealth(): Promise<any> {
@@ -329,34 +1071,89 @@ export async function checkHealth(): Promise<any> {
   return res.json();
 }
 
-export function websocketConnect(onMessage?: WSCallback, onError?: WSErrorCallback): WebSocket {
-  const baseUrl = getBaseUrl().replace('http://', 'ws://').replace('https://', 'wss://');
+export interface WSConnectOptions {
+  orgId?: string | null;
+  wsId?: string | null;
+  onOpen?: () => void;
+  onMessage?: WSCallback;
+  onError?: WSErrorCallback;
+  onClose?: (event: CloseEvent) => void;
+}
+
+export function websocketConnect(
+  onMessageOrOpts?: WSCallback | WSConnectOptions,
+  onErrorArg?: WSErrorCallback,
+): WebSocket {
+  const opts: WSConnectOptions =
+    typeof onMessageOrOpts === 'function'
+      ? { onMessage: onMessageOrOpts, onError: onErrorArg }
+      : onMessageOrOpts || {};
+
+  const effectiveOrgId = opts.orgId !== undefined ? opts.orgId : _activeTenantSelectors.orgId;
+  const effectiveWsId = opts.wsId !== undefined ? opts.wsId : _activeTenantSelectors.wsId;
+
+  const rawBase =
+    getBaseUrl() || (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'http://localhost:8005');
+  const baseUrl = rawBase.replace(/^http:\/\//i, 'ws://').replace(/^https:\/\//i, 'wss://').replace(/\/+$/, '');
   const clientId = 'frontend-' + Date.now();
   const token = getToken();
-  const protocols = token ? [token] : [];
-  const ws = new WebSocket(`${baseUrl}/ws/${clientId}`, protocols.length ? protocols : undefined);
 
-  ws.onopen = () => console.log('[WS] Connected to backend');
+  // Pass tenant selectors in query params; NEVER place JWT in URL query params.
+  const params = new URLSearchParams();
+  if (effectiveOrgId) params.set('org_id', effectiveOrgId);
+  if (effectiveWsId) params.set('ws_id', effectiveWsId);
+  const qs = params.toString();
+
+  const protocols = token ? ['aegiscore.v1', token] : [];
+  const ws = new WebSocket(`${baseUrl}/ws/${clientId}${qs ? `?${qs}` : ''}`, protocols.length ? protocols : undefined);
+
+  ws.onopen = () => {
+    if (token && ws.protocol !== 'aegiscore.v1') {
+      console.error('[WS] Subprotocol negotiation failed, expected aegiscore.v1, got:', ws.protocol);
+      ws.close(4002, 'Subprotocol mismatch');
+      return;
+    }
+    console.log('[WS] Connected to backend');
+    if (opts.onOpen) opts.onOpen();
+  };
   ws.onmessage = (event: MessageEvent) => {
     try {
       const data = JSON.parse(event.data);
-      if (onMessage) onMessage(data);
+      if (!data || typeof data !== 'object' || typeof data.type !== 'string') {
+        console.warn('[WS] Ignoring malformed message frame');
+        return;
+      }
+      if (opts.onMessage) opts.onMessage(data);
     } catch (e) { console.error('[WS] Parse error', e); }
   };
   ws.onerror = (e: Event) => {
     console.error('[WS] Error', e);
-    if (onError) onError(e);
+    if (opts.onError) opts.onError(e);
   };
   ws.onclose = (e) => {
-    if (e.code === 4001 || e.code === 403) {
+    if (e.code === 4001) {
       clearToken();
       console.log('[WS] Auth failed — token cleared.');
     }
-    console.log('[WS] Disconnected, reconnecting in 5s...');
-    setTimeout(() => websocketConnect(onMessage, onError), 5000);
+    if (opts.onClose) opts.onClose(e);
+    console.log('[WS] Disconnected.');
   };
 
   return ws;
+}
+
+export type ApiCaller = (endpoint: string, method?: string, body?: any) => Promise<any>;
+
+function invokeEndpoint(
+  caller: ApiCaller | undefined,
+  endpoint: string,
+  method = 'GET',
+  body?: any,
+): Promise<any> {
+  if (caller) {
+    return body !== undefined ? caller(endpoint, method, body) : caller(endpoint, method);
+  }
+  return body !== undefined ? apiCall(endpoint, method, body) : apiCall(endpoint, method);
 }
 
 export async function apiCall(endpoint: string, method = 'GET', body: any = null): Promise<any> {
@@ -366,6 +1163,10 @@ export async function apiCall(endpoint: string, method = 'GET', body: any = null
 }
 
 // ── Ghidra RE Lab API ────────────────────────────────────────────
+
+export async function ghidraGetStatus(): Promise<any> {
+  return authFetch(`${API_PREFIX}/ghidra/status`);
+}
 
 export async function ghidraAnalyze(binaryPath: string): Promise<any> {
   return authFetch(`${API_PREFIX}/ghidra/analyze`, {
@@ -514,6 +1315,75 @@ export async function ghidraListStringsFiltered(binaryPath: string, filterStr = 
   });
 }
 
+// ── Tactical Loot & Capture Hub API ──────────────────────────────
+
+export interface LootItem {
+  id: number;
+  mission_id?: string;
+  target: string;
+  flag_type: string;
+  flag_hash: string;
+  points: number;
+  captured_by: string;
+  captured_at: string | null;
+  proof: string;
+}
+
+export interface LootStats {
+  total_loot: number;
+  total_points: number;
+  user_flags: number;
+  root_flags: number;
+  proof_trophies: number;
+  unique_targets_count: number;
+  unique_targets: string[];
+  rank: string;
+  recent_captures: LootItem[];
+}
+
+export async function getRedLoot(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/red/loot`, 'GET');
+}
+
+export async function getLootList(caller?: ApiCaller): Promise<LootItem[]> {
+  return getRedLoot(caller);
+}
+
+export async function getLootStats(): Promise<LootStats> {
+  return authFetch(`${API_PREFIX}/red/loot/stats`);
+}
+
+export async function captureRedFlag(
+  data: { target: string; flag: string; user?: string; flag_type?: string; [key: string]: any },
+  caller?: ApiCaller,
+): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/red/capture`, 'POST', data);
+}
+
+export async function submitCaptureFlag(
+  data: { target: string; flag: string; user?: string; flag_type?: string; [key: string]: any },
+  caller?: ApiCaller,
+): Promise<any> {
+  return captureRedFlag(data, caller);
+}
+
+export async function verifyLootProof(data: { loot_id?: number; target?: string; flag?: string; proof: string }): Promise<any> {
+  return authFetch(`${API_PREFIX}/red/loot/verify`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteLootItem(lootId: number): Promise<any> {
+  return authFetch(`${API_PREFIX}/red/loot/${lootId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function exportLootData(format = 'json'): Promise<any> {
+  return authFetch(`${API_PREFIX}/red/loot/export?format=${format}`);
+}
+
 // ── Phase 5: Bug Bounty ────────────────────────────────────
 
 export async function bugBountyScan(target: string, phases = ''): Promise<any> {
@@ -525,6 +1395,17 @@ export async function bugBountyScan(target: string, phases = ''): Promise<any> {
 
 export async function bugBountyPhases(): Promise<any> {
   return authFetch(`${API_PREFIX}/bugbounty/phases`);
+}
+
+export async function bugBountyStatus(): Promise<any> {
+  return authFetch(`${API_PREFIX}/bugbounty/status`);
+}
+
+export async function bugBountyExport(report: any, format = 'markdown'): Promise<any> {
+  return authFetch(`${API_PREFIX}/bugbounty/export?format=${format}`, {
+    method: 'POST',
+    body: JSON.stringify({ report, format }),
+  });
 }
 
 // ── Phase 5: CTF Workflow ──────────────────────────────────
@@ -552,6 +1433,17 @@ export async function ctfDetectCategory(goal: string, target = ''): Promise<any>
   return authFetch(`${API_PREFIX}/ctf-workflow/detect`, {
     method: 'POST',
     body: JSON.stringify({ goal, target }),
+  });
+}
+
+export async function ctfWorkflowStatus(): Promise<any> {
+  return authFetch(`${API_PREFIX}/ctf-workflow/status`);
+}
+
+export async function ctfWorkflowExport(playbook: any, format = 'markdown'): Promise<any> {
+  return authFetch(`${API_PREFIX}/ctf-workflow/export?format=${format}`, {
+    method: 'POST',
+    body: JSON.stringify({ playbook, format }),
   });
 }
 
@@ -624,6 +1516,25 @@ export async function decisionAvailableTypes(): Promise<any> {
   return authFetch(`${API_PREFIX}/decision/available-types`);
 }
 
+export async function decisionStatus(): Promise<any> {
+  return authFetch(`${API_PREFIX}/decision/status`);
+}
+
+export async function decisionExport(profile: any, format = 'markdown'): Promise<any> {
+  return authFetch(`${API_PREFIX}/decision/export?format=${encodeURIComponent(format)}`, {
+    method: 'POST',
+    body: JSON.stringify({ profile, format }),
+    responseType: format === 'markdown' ? 'text' : 'json',
+  });
+}
+
+export async function decisionEvaluate(data: { target?: string; goal?: string; scan_output?: string }): Promise<any> {
+  return authFetch(`${API_PREFIX}/decision/evaluate`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
 // ── Phase 3: Process Management ────────────────────────────────
 
 export async function listProcesses(): Promise<any> {
@@ -633,6 +1544,33 @@ export async function listProcesses(): Promise<any> {
 export async function processStatus(pid: number): Promise<any> {
   return authFetch(`${API_PREFIX}/processes/status/${pid}`);
 }
+
+export async function processAITriage(data: { pid?: number; name?: string; command?: string; cpu_percent?: number; memory_percent?: number; user?: string }): Promise<any> {
+  return authFetch(`${API_PREFIX}/processes/ai-triage`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function processAIScan(): Promise<any> {
+  return authFetch(`${API_PREFIX}/processes/ai-scan`);
+}
+
+export async function processAIQuery(query: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/processes/ai-query`, {
+    method: 'POST',
+    body: JSON.stringify({ query }),
+  });
+}
+
+export async function processExport(format = 'markdown'): Promise<any> {
+  return authFetch(`${API_PREFIX}/processes/export?format=${encodeURIComponent(format)}`, {
+    method: 'POST',
+    body: JSON.stringify({ format }),
+    responseType: format === 'markdown' ? 'text' : 'json',
+  });
+}
+
 
 export async function terminateProcess(pid: number): Promise<any> {
   return authFetch(`${API_PREFIX}/processes/terminate/${pid}`, { method: 'POST' });
@@ -821,6 +1759,32 @@ export async function strixTodoDelete(todoId: string): Promise<any> {
   return authFetch(`${API_PREFIX}/strix/todo/delete`, {
     method: 'POST',
     body: JSON.stringify({ todo_id: todoId }),
+  });
+}
+
+export async function strixGetStatus(): Promise<any> {
+  return authFetch(`${API_PREFIX}/strix/status`);
+}
+
+export async function strixProxyAIAnalyze(reqId?: string, request?: any, response?: any): Promise<any> {
+  return authFetch(`${API_PREFIX}/strix/proxy/ai-analyze`, {
+    method: 'POST',
+    body: JSON.stringify({ req_id: reqId, request, response }),
+  });
+}
+
+export async function strixTodoAIGenerate(targetType = 'web_application', targetHost = ''): Promise<any> {
+  return authFetch(`${API_PREFIX}/strix/todo/ai-generate`, {
+    method: 'POST',
+    body: JSON.stringify({ target_type: targetType, target_host: targetHost }),
+  });
+}
+
+export async function strixExportReport(format = 'markdown'): Promise<any> {
+  return authFetch(`${API_PREFIX}/strix/export?format=${encodeURIComponent(format)}`, {
+    method: 'POST',
+    body: JSON.stringify({ format }),
+    responseType: format === 'markdown' ? 'text' : 'json',
   });
 }
 
@@ -1064,6 +2028,10 @@ export async function listReports(): Promise<any> {
   return authFetch(`${API_PREFIX}/report/list`);
 }
 
+export async function downloadReportFile(filename: string): Promise<Blob> {
+  return authFetch(`${API_PREFIX}/report/download/${encodeURIComponent(filename)}`);
+}
+
 // ── Phase 8: Workflow Automation ───────────────────────────
 
 export async function automationRunWorkflow(workflowName: string, target = ''): Promise<any> {
@@ -1252,4 +2220,36 @@ export async function orchestratorPlan(target: string, focus = 'web'): Promise<a
 
 export async function orchestratorRoles(): Promise<any> {
   return authFetch(`${API_PREFIX}/orchestrator/roles`);
+}
+
+// ── Universal File Upload & Artifact Management ────────────
+
+export interface UploadResult {
+  status: string;
+  filename: string;
+  stored_name: string;
+  filepath: string;
+  size: number;
+  sha256: string;
+  content_type: string;
+  category: string;
+}
+
+export async function uploadFile(file: File, category = 'general'): Promise<UploadResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('category', category);
+
+  return authFetch(`${API_PREFIX}/upload/file`, {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export async function listUploadedFiles(): Promise<{ files: any[] }> {
+  return authFetch(`${API_PREFIX}/upload/list`);
+}
+
+export async function downloadUploadedFile(filename: string): Promise<Blob> {
+  return authFetch(`${API_PREFIX}/upload/download/${encodeURIComponent(filename)}`);
 }

@@ -2,10 +2,11 @@
 Cross-architecture detection for binary exploitation.
 Detects if a binary is ARM64 vs x86 and suggests appropriate execution method.
 """
-import subprocess
 import platform
 import re
+import shutil
 from typing import Optional, Tuple
+
 
 
 async def detect_architecture(filepath: str) -> Tuple[str, str]:
@@ -64,15 +65,17 @@ async def can_run_locally(filepath: str) -> Tuple[bool, str]:
 
     if arch in arch_map:
         qemu = arch_map[arch]
-        # Check if qemu is installed
-        qemu_check = subprocess.run(["which", qemu], capture_output=True, text=True, timeout=5)
-        if qemu_check.returncode == 0:
+        # P-AUDIT BYPASS-9 fix: use shutil.which() (pure Python PATH lookup).
+        # No child process is spawned for a read-only availability check.
+        if shutil.which(qemu):
             return True, f"Cross-arch via {qemu}"
         else:
             return False, (
+
                 f"Binary is {arch} but host is {host_arch}. "
                 f"Install {qemu} to run locally, or execute on the remote target."
             )
+
 
     return False, f"Architecture {arch} not supported on {host_arch}"
 

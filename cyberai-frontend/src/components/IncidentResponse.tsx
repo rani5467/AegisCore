@@ -1,8 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Activity, RefreshCw, Terminal, History, Shield, Zap, Search, Cpu, FileText } from 'lucide-react';
+import { getApiErrorMessage } from '../utils/apiError';
+import { getIncidentLogs } from '../services/api';
 
-export default function IncidentResponse({ call, backendOnline }) {
-  const [logs, setLogs] = useState('Initializing Evidence Bridge...');
+interface IncidentResponseProps {
+  call?: (url: string, method?: string, body?: any) => Promise<any>;
+  backendOnline?: boolean;
+}
+
+export default function IncidentResponse({ call, backendOnline }: IncidentResponseProps) {
+  const [logs, setLogs] = useState('Awaiting system log query...');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -13,12 +20,13 @@ export default function IncidentResponse({ call, backendOnline }) {
     if (!backendOnline) { setLogs('COMMUNICATION FAILURE: Direct system log access requires an active backend link.'); return; }
     setBusy(true);
     try {
-      const res = await call('/api/v1/blue/logs', 'GET');
-      setLogs(res.logs || 'TRUNCATION: No recent system logs indexed or file access restricted.');
-    } catch {
-      setLogs('EXCEPTION: Failed to query /var/log/syslog through MCP bridge.');
+      const res = await getIncidentLogs(call);
+      setLogs(res?.logs || 'TRUNCATION: No recent system logs indexed or file access restricted.');
+    } catch (e) {
+      setLogs(`EXCEPTION: ${getApiErrorMessage(e, 'Failed to query system logs through backend')}`);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   return (

@@ -17,6 +17,7 @@ rejected before execution by the planner preflight.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -51,6 +52,9 @@ TOOL_CATEGORIES: Dict[str, str] = {
     "nc": "tcp_interaction",
     "ncat": "tcp_interaction",
     "socat": "tcp_interaction",
+    "tcp_client": "tcp_interaction",
+    "tcp_hex": "tcp_interaction",
+    "tcp_interact": "tcp_interaction",
     "whatweb": "http_fingerprinting",
     "nikto": "web_vuln",
     "nuclei": "web_vuln",
@@ -60,6 +64,7 @@ TOOL_CATEGORIES: Dict[str, str] = {
     "curl": "http_request",
     "wget": "http_request",
     "local_http_fetch": "http_request",
+    "sandbox_python": "sandboxed_execution",
     "browser_observe": "http_fingerprinting",
     "http_request": "http_request",
     "gobuster": "http_enumeration",
@@ -97,7 +102,9 @@ TOOL_CATEGORIES: Dict[str, str] = {
     "john": "credential_cracking",
     "hashcat": "credential_cracking",
     "ping": "network_general",
+    "ip": "network_general",
     "traceroute": "network_general",
+
     "whois": "dns",
     "searchsploit": "file_search",
     "tcpdump": "network_general",
@@ -128,7 +135,27 @@ FORBIDDEN_TOOLS: Set[str] = {
     "python3", "python", "perl", "ruby", "bash", "sh", "zsh", "node", "php", "lua",
 }
 
-BUILTIN_TOOLS: Set[str] = {"local_http_fetch", "http_request", "browser_observe"}
+BUILTIN_TOOLS: Set[str] = {"local_http_fetch", "http_request", "browser_observe",
+                           "tcp_client", "tcp_hex", "tcp_interact", "sandbox_python"}
+
+WORDLIST_TOOLS: Set[str] = {
+    "gobuster", "ffuf", "dirb", "dirsearch", "feroxbuster", "wfuzz",
+}
+DEFAULT_RUNTIME_WORDLIST = "/usr/share/wordlists/dirb/common.txt"
+
+
+def runtime_wordlist_path() -> str:
+    """Return the operator-provided wordlist path accepted by the gate."""
+    return os.environ.get("AEGISCORE_WORDLIST_PATH", DEFAULT_RUNTIME_WORDLIST)
+
+
+def required_resource_status(tool: str) -> Tuple[bool, str]:
+    """Report real non-binary prerequisites without fabricating resources."""
+    if tool in WORDLIST_TOOLS:
+        resource_path = runtime_wordlist_path()
+        if not os.path.isfile(resource_path):
+            return False, f"required wordlist unavailable: {resource_path}"
+    return True, ""
 
 # Per-tool usage summaries (what the tool does + valid invocation shape).
 USAGE: Dict[str, str] = {
@@ -143,17 +170,18 @@ USAGE: Dict[str, str] = {
     "nuclei": "template vuln scan: nuclei -u <url> -silent",
     "sqlmap": "SQLi test: sqlmap -u <url> --batch --level 1",
     "wpscan": "WordPress scan: wpscan --url <url> --enumerate",
-    "curl": "HTTP client (SSRF policy applies): curl -s <url>",
-    "wget": "HTTP client (SSRF policy applies): wget -q -O - <url>",
-    "local_http_fetch": "loopback HTTP fetch (lab/test only): local_http_fetch <http://127.0.0.1:PORT/path> [--max-bytes N] [--timeout N]; POST form: -m POST --data 'k=v&k2=v2' <url>; JSON API: -m POST --data '{\"email\":\"a@b.c\",\"password\":\"x\"}' <url> (auto application/json)",
+    "curl": "HTTP client & banner probe: curl -s -i <url> or curl -s -I <url>; POST form: curl -s -X POST -d 'k=v' <url>; JSON: curl -s -X POST -H 'Content-Type: application/json' -d '{\"k\":\"v\"}' <url>",
+    "wget": "HTTP client: wget -q -O - <url>",
+    "local_http_fetch": "internal loopback HTTP fetch shim (use curl instead): curl -s -i <url>",
+    "sandbox_python": "execute custom security test scripts in isolated sandbox container: sandbox_python <script_path> [--timeout N]",
     "browser_observe": "observe ONE in-scope page (mission host only): browser_observe <http://HOST:PORT/path>; returns links/forms/inputs/scripts/API requests/security headers/cookie+storage METADATA (never values)/console/technologies; bounded+redacted, no JS execution",
     "http_request": "policy-controlled HTTP request (server-side, SSRF policy applies): http_request [-m GET|POST|HEAD] [--data 'k=v&k2=v2'] <url>",
-    "gobuster": "dir bruteforce: gobuster dir -u <url> -w /tmp/aegiscore-benchmark/wordlists/common.txt",
-    "ffuf": "fuzz dirs: ffuf -w /tmp/aegiscore-benchmark/wordlists/common.txt -u <url>/FUZZ",
-    "dirb": "dir bruteforce: dirb <url> /tmp/aegiscore-benchmark/wordlists/common.txt",
-    "dirsearch": "dir bruteforce: dirsearch -u <url> -w /tmp/aegiscore-benchmark/wordlists/common.txt",
-    "feroxbuster": "dir bruteforce: feroxbuster -u <url> -w /tmp/aegiscore-benchmark/wordlists/common.txt",
-    "wfuzz": "fuzz: wfuzz -w /tmp/aegiscore-benchmark/wordlists/common.txt -u <url>/FUZZ",
+    "gobuster": "dir bruteforce: gobuster dir -u <url> -w <configured-runtime-wordlist>",
+    "ffuf": "fuzz dirs: ffuf -w <configured-runtime-wordlist> -u <url>/FUZZ",
+    "dirb": "dir bruteforce: dirb <url> <configured-runtime-wordlist>",
+    "dirsearch": "dir bruteforce: dirsearch -u <url> -w <configured-runtime-wordlist>",
+    "feroxbuster": "feroxbuster -u <url> -w <configured-runtime-wordlist>",
+    "wfuzz": "fuzz: wfuzz -w <configured-runtime-wordlist> -u <url>/FUZZ",
     "httpx": "HTTP probe: httpx -u <url> -sc -title",
     "katana": "crawl: katana -u <url> -d 2",
     "dig": "DNS query: dig <domain> +short",
@@ -242,12 +270,15 @@ class Capability:
     valid_usage_summary: str
     supported_arguments: Tuple[str, ...] = field(default_factory=tuple)
     unavailable_reason: str = ""
+    resource_ready: bool = True
 
     def render_for_model(self, index: int) -> str:
         status = "available"
         if not self.installed:
             status = f"UNAVAILABLE ({self.unavailable_reason})"
         elif not self.policy_allowed:
+            status = f"UNAVAILABLE ({self.unavailable_reason})"
+        elif not self.resource_ready:
             status = f"UNAVAILABLE ({self.unavailable_reason})"
         return (
             f"{index}. {self.tool} [{self.category}] {status}\n"
@@ -297,11 +328,14 @@ def build_capabilities(*, scope_localhost: bool = True) -> Dict[str, Capability]
         installed = _installed(tool)
         policy_allowed = True
         unavailable_reason = ""
+        resource_ready, resource_reason = required_resource_status(tool)
         if tool == "local_http_fetch":
             policy_allowed = scope_localhost
             unavailable_reason = "" if scope_localhost else "scope: localhost only"
         if not installed:
             unavailable_reason = "not installed"
+        elif not resource_ready:
+            unavailable_reason = resource_reason
         caps[tool] = Capability(
             tool=tool,
             category=category,
@@ -312,6 +346,7 @@ def build_capabilities(*, scope_localhost: bool = True) -> Dict[str, Capability]
             valid_usage_summary=USAGE.get(tool, f"{tool}: see supported arguments"),
             supported_arguments=_supported_arguments(tool),
             unavailable_reason=unavailable_reason,
+            resource_ready=resource_ready,
         )
     return caps
 
@@ -329,18 +364,22 @@ def get_capabilities(goal: str, *, scope_localhost: bool = True,
 
     def sort_key(cap: Capability) -> Tuple[int, int, str]:
         relevance = 0 if cap.category in cats else 1
+        # This API may be used to display both ready and unavailable options;
+        # preserve goal relevance here. The model-facing prompt below removes
+        # unavailable capabilities entirely.
         usable = 0 if (cap.installed and cap.policy_allowed) else 1
         return (relevance, usable, cap.tool)
 
     ordered = sorted(all_caps.values(), key=sort_key)
     if not include_unavailable:
-        ordered = [c for c in ordered if c.installed and c.policy_allowed]
+        ordered = [c for c in ordered if c.installed and c.policy_allowed and c.resource_ready]
     return ordered[:max_items]
 
 
 def render_capability_prompt(goal: str, *, scope_localhost: bool = True) -> str:
     """The capability block injected into planner/reflection prompts."""
-    caps = get_capabilities(goal, scope_localhost=scope_localhost)
+    caps = get_capabilities(goal, scope_localhost=scope_localhost,
+                            include_unavailable=False)
     lines = [
         "<available-capabilities>",
         "ONLY the tools below are executable. Tools not listed DO NOT EXIST "
@@ -363,7 +402,7 @@ def nearby_capabilities(tool: str, *, scope_localhost: bool = True,
     for name, c in build_capabilities(scope_localhost=scope_localhost).items():
         if name == tool:
             continue
-        if c.category == cat and c.installed and c.policy_allowed:
+        if c.category == cat and c.installed and c.policy_allowed and c.resource_ready:
             out.append(name)
     return out[:limit]
 
@@ -420,6 +459,14 @@ def preflight_steps(steps: Iterable[Dict], *, scope_localhost: bool = True) -> L
                 "alternatives": nearby_capabilities(tool, scope_localhost=scope_localhost),
             })
             continue
+        if cap is not None and not cap.resource_ready:
+            violations.append({
+                "step_id": step.get("id"),
+                "tool": tool,
+                "reason": f"RESOURCE_UNAVAILABLE ({cap.unavailable_reason})",
+                "alternatives": nearby_capabilities(tool, scope_localhost=scope_localhost),
+            })
+            continue
         if cap is not None and not cap.policy_allowed:
             violations.append({
                 "step_id": step.get("id"),
@@ -435,29 +482,37 @@ def preflight_steps(steps: Iterable[Dict], *, scope_localhost: bool = True) -> L
 _REF_RE = re.compile(
     r"(?i)(?:127\.0\.0\.1|localhost|\[::1\])(?::(\d{2,5}))"
     r"|(?:port|ports?)\s+(\d{2,5})\s*(?:/tcp)?\s*(?:open|is open|running)"
+    r"|(\d{1,5})/(?:tcp|udp)\s+open"
 )
 
 _IP_PORT_RE = re.compile(r"127\.0\.0\.1:(\d{2,5})")
 
 
-def extract_service_hints(text: str, current_ports: Set[int]) -> List[str]:
-    """Discover references to OTHER loopback ports inside tool output.
+def extract_service_hints(text: str, current_ports: Set[int], host: str = "127.0.0.1") -> List[str]:
+    """Discover references to open/listening ports inside tool output.
 
     P4-B.6: when evidence references a service on a different port, the
-    planner may propose scanning that port — it must still pass scope -> gate
-    -> HITL like any other step.
+    planner may propose scanning that port — preserves the actual target host.
     """
     hints: List[str] = []
     if not text:
         return hints
+    target_h = host or "127.0.0.1"
     for m in _REF_RE.finditer(text):
-        p = m.group(1) or m.group(2)
+        p = m.group(1) or m.group(2) or m.group(3)
         if p and int(p) not in current_ports:
-            hints.append(f"127.0.0.1:{p}")
+            hints.append(f"{target_h}:{p}")
+    for m in re.finditer(r"\b(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})\b", text):
+        h_str, p_str = m.group(1), m.group(2)
+        p = int(p_str)
+        if p not in current_ports:
+            hint = f"{h_str}:{p}"
+            if hint not in hints:
+                hints.append(hint)
     for m in _IP_PORT_RE.finditer(text):
         p = int(m.group(1))
         if p not in current_ports:
-            hint = f"127.0.0.1:{p}"
+            hint = f"{target_h}:{p}"
             if hint not in hints:
                 hints.append(hint)
     # dedupe preserving order

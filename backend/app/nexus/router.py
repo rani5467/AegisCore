@@ -15,6 +15,11 @@ import json
 
 T = TypeVar("T", bound=BaseModel)
 
+
+class ProviderTemporaryFailure(Exception):
+    """Raised when an LLM provider encounters temporary 503/service unavailable/exhausted errors."""
+    pass
+
 # ── Phase 7 fix: bounded cooldown instead of a mission-long blacklist ────────
 # Benchmark shop_ctf_postfix_oxalpha_v3: two transient 429s permanently removed
 # the PRIMARY model from every generate_validated() queue for the rest of the
@@ -243,51 +248,82 @@ async def generate_validated(
         mode=instructor.Mode.MD_JSON,
     )
 
-    # Build model queue: try given model first, then fallbacks
-    model_queue = [model]
-    if config.HEXSTRIKE_PRIMARY_MODEL and config.HEXSTRIKE_PRIMARY_MODEL != model:
-        model_queue.append(config.HEXSTRIKE_PRIMARY_MODEL)
-    if config.HEXSTRIKE_FALLBACK_MODEL and config.HEXSTRIKE_FALLBACK_MODEL not in model_queue:
-        model_queue.append(config.HEXSTRIKE_FALLBACK_MODEL)
-
-    # Phase 7 fix: bounded cooldown filter (was: permanent mission blacklist).
-    # If every candidate is cooling down, the soonest-expiring one is still
-    # attempted — a last-resort attempt beats a guaranteed exception.
-    model_queue = _queue_with_cooldowns(model_queue)
+    # Build model queue: try given model first, then fallbacks (locked to single model in benchmark)
+    from app.nexus.benchmark import is_benchmark_mode
+    if is_benchmark_mode():
+        model_queue = [model]
+    else:
+        model_queue = [model]
+        if config.HEXSTRIKE_PRIMARY_MODEL and config.HEXSTRIKE_PRIMARY_MODEL != model:
+            model_queue.append(config.HEXSTRIKE_PRIMARY_MODEL)
+        if config.HEXSTRIKE_FALLBACK_MODEL and config.HEXSTRIKE_FALLBACK_MODEL not in model_queue:
+            model_queue.append(config.HEXSTRIKE_FALLBACK_MODEL)
+        model_queue = _queue_with_cooldowns(model_queue)
 
     last_error = None
     for current_model in model_queue:
         attempts_to_try = max_retries + 1
         for attempt in range(attempts_to_try):
             t0 = _time.time()
+            from app.core import vault
+            from app.core.tenant_context import get_current_tenant_context
+            prov = vault.get_provider_for_model(current_model)
+            _active_ctx = get_current_tenant_context()
+            api_key = (
+                vault.get_runtime_credential(
+                    prov,
+                    organization_id=_active_ctx.organization_id,
+                    user=f"user:{_active_ctx.user_id}" if _active_ctx.user_id is not None else "system",
+                )
+                if (prov and _active_ctx is not None and _active_ctx.is_valid and _active_ctx.organization_id)
+                else None
+            )
             try:
-                result, raw = await client.chat.completions.create_with_completion(
-                    model=current_model,
-                    messages=[
+                call_kwargs = {
+                    "model": current_model,
+                    "messages": [
                         {"role": "system", "content": system},
                         {"role": "user", "content": prompt},
                     ],
-                    response_model=response_model,
-                    # P15: no instructor-internal retry loop — with the
-                    # outer model queue that would multiply stalls
-                    # (2 x timeout per model) past the supervisor
-                    # keepalive. Validation failures fall through the
-                    # queue instead.
-                    max_retries=0,
-                    request_timeout=config.AI_COMPLETION_TIMEOUT,
-                )
+                    "response_model": response_model,
+                    "max_retries": 0,
+                    "request_timeout": config.AI_COMPLETION_TIMEOUT,
+                }
+                if api_key:
+                    call_kwargs["api_key"] = api_key
+                result, raw = await client.chat.completions.create_with_completion(**call_kwargs)
                 _latency_ms = (_time.time() - t0) * 1000.0
                 usage = getattr(raw, "usage", None)
+                _p_tokens = getattr(usage, "prompt_tokens", None) if usage else None
+                _c_tokens = getattr(usage, "completion_tokens", None) if usage else None
+                _r_tokens = 0
+                if usage:
+                    _cd = getattr(usage, "completion_tokens_details", None)
+                    if _cd:
+                        _r_tokens = getattr(_cd, "reasoning_tokens", 0) or 0
+                try:
+                    from app.nexus.token_tracker import token_tracker
+                    token_tracker.record_call(
+                        model=current_model,
+                        prompt_tokens=_p_tokens or 0,
+                        completion_tokens=_c_tokens or 0,
+                        reasoning_tokens=_r_tokens,
+                        operation="planning",
+                        latency_ms=_latency_ms,
+                    )
+                except Exception:
+                    pass
                 _log(model_used=current_model,
                      fallback=current_model != model,
                      attempt=attempt + 1,
                      status="ok",
                      latency_ms=round(_latency_ms, 1),
-                     prompt_tokens=getattr(usage, "prompt_tokens", None) if usage else None,
-                     completion_tokens=getattr(usage, "completion_tokens", None) if usage else None)
+                     prompt_tokens=_p_tokens,
+                     completion_tokens=_c_tokens)
                 return result
             except Exception as e:
-                err_str = str(e).lower()
+                safe_err = vault.redact_secrets(str(e))
+                err_str = safe_err.lower()
                 _latency_ms = (_time.time() - t0) * 1000.0
                 from app.services.provider_router import classify_failure
                 category = classify_failure(err_str)
@@ -297,31 +333,54 @@ async def generate_validated(
                      attempt=attempt + 1,
                      status="error",
                      latency_ms=round(_latency_ms, 1),
-                     provider_error=str(e)[:300],
+                     provider_error=safe_err[:300],
                      failure_category=category,
                      rate_limit_event=rate_limited)
+
+                # Transient 503 / ServiceUnavailable / ResourceExhausted exponential backoff
+                is_transient = any(t in err_str for t in (
+                    "503", "service unavailable", "serviceunavailable",
+                    "resource exhausted", "overloaded", "temporarily unavailable"
+                ))
+                if is_transient:
+                    if attempt < attempts_to_try - 1:
+                        backoff_delay = min(8.0, 1.0 * (2 ** attempt))
+                        logger.warning(
+                            f"Transient provider error ({current_model}) on attempt {attempt + 1}: {safe_err}. Retrying in {backoff_delay}s..."
+                        )
+                        import asyncio as _asyncio
+                        await _asyncio.sleep(backoff_delay)
+                        continue
+                    else:
+                        last_error = ProviderTemporaryFailure(f"Transient provider failure exhausted retries: {safe_err}")
+                        break
+
                 # Connection errors won't be fixed by retrying — bounded
                 # cooldown and skip to the next model in the queue.
                 if "cannot connect" in err_str or "connection refused" in err_str or "econnrefused" in err_str:
-                    blacklist_model(current_model, error=str(e))
+                    blacklist_model(current_model, error=safe_err)
                     break
                 # Rate limit errors — bounded cooldown instead of a
                 # permanent mission blacklist.
                 if "rate limit" in err_str or "429" in err_str or "quota exceeded" in err_str or "too many requests" in err_str:
-                    blacklist_model(current_model, error=str(e))
+                    blacklist_model(current_model, error=safe_err)
                     break
                 last_error = e
-                logger.warning(f"Validation ({current_model}) attempt {attempt + 1} failed: {e}")
+                logger.warning(f"Validation ({current_model}) attempt {attempt + 1} failed: {safe_err}")
                 if attempt < max_retries:
                     correction_prompt = (
-                        f"Your previous response was rejected because: {e}\n\n"
+                        f"Your previous response was rejected because: {safe_err}\n\n"
                         f"Original request: {prompt}\n\n"
                         f"Please provide a corrected response that matches the required format."
                     )
                     prompt = correction_prompt
                     continue
+            finally:
+                del api_key
         logger.warning(f"All attempts failed for model {current_model}, trying next...")
 
+    if isinstance(last_error, ProviderTemporaryFailure):
+        raise last_error
     raise last_error or ValueError("All models in validation queue failed")
 
 def score_complexity(task: str) -> int:

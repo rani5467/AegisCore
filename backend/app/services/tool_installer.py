@@ -81,6 +81,18 @@ async def auto_install(tool_name: str) -> bool:
     package = INSTALLABLE_TOOLS[tool_name]
     logger.info("Auto-installing %s (package: %s)...", tool_name, package)
 
+    # P-AUDIT BYPASS-8: record privileged installation in the audit trail.
+    # The package name is from the static INSTALLABLE_TOOLS whitelist (no user
+    # input), but the execution was previously invisible to ExecGate's auditor.
+    try:
+        from app.services.audit import audit_event
+        audit_event("system", "installer:apt_install",
+                    {"tool": tool_name, "package": package,
+                     "argv": ["sudo", "-n", "apt", "install", "-y", package],
+                     "whitelist_verified": True})
+    except Exception:
+        pass
+
     proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -95,6 +107,7 @@ async def auto_install(tool_name: str) -> bool:
         else:
             logger.error("Failed to install %s (exit code %d)", tool_name, retcode)
             return False
+
     except asyncio.TimeoutError:
         logger.error("Timeout installing %s", tool_name)
         if proc:

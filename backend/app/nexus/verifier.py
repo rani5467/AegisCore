@@ -15,10 +15,9 @@ def verify_command(command_str: str, mission_target: Optional[str] = None) -> Tu
     """
     Verify a command before execution. Returns (is_valid, reason).
     If invalid, the reason explains why.
-    Bypassed entirely when HEXSTRIKE_UNRESTRICTED_MODE is enabled.
+    Never bypassed by unrestricted-mode configuration.
     """
-    if config.HEXSTRIKE_UNRESTRICTED_MODE:
-        return True, ""
+    if not command_str or not command_str.strip():
         return False, "Empty command."
 
     parts = shlex.split(command_str)

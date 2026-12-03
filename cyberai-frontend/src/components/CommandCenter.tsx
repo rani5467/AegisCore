@@ -1,21 +1,88 @@
 import React, { useState, useEffect } from 'react';
-import { Zap, Power } from 'lucide-react';
+import { Zap, Power, Lock } from 'lucide-react';
 import AIChat from './AIChat';
 import ApprovalModal from './ApprovalModal';
 import SudoPasswordModal from './SudoPasswordModal';
+import ConfirmDialog from './ConfirmDialog';
 import LeftSidebar from './LeftSidebar';
 import TopHudBar from './TopHudBar';
 import DefaultSocContent from './DefaultSocContent';
+import { sanitizeConfigForStorage } from '../hooks/useApi';
+import { useTenant } from '../context/TenantContext';
+import { Permission, hasAnyPermission, hasPermission } from '../utils/permissions';
+import { getApiErrorMessage, notifyFeedback } from '../utils/apiError';
+import {
+  discoverBlueAssets,
+  emergencyLockdown,
+  getBlueAssets,
+  getMissionStatus,
+  getRiskHistory,
+  stopAiMission,
+  updateBackendConfig,
+} from '../services/api';
+
+interface CommandCenterProps {
+  stats?: any;
+  alerts?: any[];
+  backendOnline?: boolean;
+  wsConnected?: boolean;
+  clock?: string;
+  user?: any;
+  activeTab?: string;
+  setTab?: (tab: string) => void;
+  onReport?: () => void;
+  openModal?: () => void;
+  onLogout?: () => void;
+  call?: (url: string, method?: string, body?: any) => Promise<any>;
+  config?: any;
+  approvalRequest?: any;
+  onApprove?: (id: any) => Promise<void> | void;
+  onReject?: (id: any) => Promise<void> | void;
+  onDismissApproval?: () => void;
+  sudoRequest?: any;
+  onSudoSubmit?: (id: any, password: any) => Promise<void> | void;
+  onSudoCancel?: () => void;
+  children?: React.ReactNode;
+}
 
 export default function CommandCenter({
-  stats, alerts, backendOnline, clock, user, activeTab, setTab, onReport, openModal, call, config,
-  approvalRequest, onApprove, onReject,
-  sudoRequest, onSudoSubmit, onSudoCancel,
+  stats = {}, alerts = [], backendOnline = false, wsConnected, clock = '--:--:--', user = null,
+  activeTab = 'soc', setTab = () => {}, onReport = () => {}, openModal = () => {}, onLogout,
+  call, config,
+  approvalRequest, onApprove = () => {}, onReject = () => {}, onDismissApproval,
+  sudoRequest, onSudoSubmit = () => {}, onSudoCancel = () => {},
   children
-}) {
+}: CommandCenterProps) {
+  const {
+    activeContext,
+    effectivePermissions,
+    tenantSelectionRequired,
+    tenantEpoch,
+    isDemoMode,
+  } = useTenant();
+
   const [missionActive, setMissionActive] = useState(false);
   const [missionBusy, setMissionBusy] = useState(false);
-  const [discoveredAssets, setDiscoveredAssets] = useState([]);
+  const [lockdownConfirmOpen, setLockdownConfirmOpen] = useState(false);
+  const [lockdownBusy, setLockdownBusy] = useState(false);
+  const [lockdownError, setLockdownError] = useState<string | null>(null);
+  const [discoveredAssets, setDiscoveredAssets] = useState<any[]>([]);
+  const [isDiscovering, setIsDiscovering] = useState(false);
+  const [riskHistory, setRiskHistory] = useState<any[]>([]);
+
+  const canReadAssets = !isDemoMode && hasAnyPermission(effectivePermissions, [Permission.SCAN_READ, Permission.WS_READ]);
+  const canReadRisk = !isDemoMode && hasAnyPermission(effectivePermissions, [Permission.ORG_READ, Permission.WS_READ, Permission.INCIDENT_READ]);
+  const canReadNexus = !isDemoMode && hasPermission(effectivePermissions, Permission.NEXUS_MISSION_READ);
+  const canAbortNexus = !isDemoMode && hasPermission(effectivePermissions, Permission.NEXUS_MISSION_ABORT);
+  const canApproveHitl = !isDemoMode && hasPermission(effectivePermissions, Permission.NEXUS_HITL_APPROVE);
+  const canSubmitSudo = !isDemoMode && hasAnyPermission(effectivePermissions, [Permission.EXECGATE_TERMINAL, Permission.EXECGATE_TIER3_RUN]);
+
+  // Reset tenant-scoped component state immediately on tenant switch
+  useEffect(() => {
+    setMissionActive(false);
+    setDiscoveredAssets([]);
+    setRiskHistory([]);
+  }, [tenantEpoch]);
 
   useEffect(() => {
     if (config?.hexstrikeMode) {
@@ -24,68 +91,142 @@ export default function CommandCenter({
   }, [config?.hexstrikeMode]);
 
   useEffect(() => {
-    if (backendOnline) {
-      call('/api/v1/blue/assets', 'GET').then(res => {
-        if (res?.assets) setDiscoveredAssets(res.assets);
+    if (!backendOnline || isDemoMode || tenantSelectionRequired || !activeContext?.organization_id) {
+      return;
+    }
+
+    if (canReadAssets) {
+      getBlueAssets(call).then(res => {
+        if (Array.isArray(res?.assets)) setDiscoveredAssets(res.assets);
       }).catch(() => {});
-      const checkMission = () => {
-        call('/api/v1/ai/mission/status', 'GET').then(res => {
-          if (res) setMissionActive(res.active);
+    }
+
+    let riskInterval: ReturnType<typeof setInterval> | null = null;
+    if (canReadRisk) {
+      const loadRisk = () => {
+        getRiskHistory(call).then(res => {
+          if (Array.isArray(res?.risk_history) && res.risk_history.length > 0) {
+            setRiskHistory(res.risk_history);
+          }
         }).catch(() => {});
       };
-      checkMission();
-      const interval = setInterval(checkMission, 3000);
-      return () => clearInterval(interval);
+      loadRisk();
+      riskInterval = setInterval(loadRisk, 15000);
     }
-  }, [backendOnline, call]);
+
+    let missionInterval: ReturnType<typeof setInterval> | null = null;
+    const checkMission = () => {
+      getMissionStatus(call).then(res => {
+        if (res) setMissionActive(Boolean(res.active));
+      }).catch(() => {});
+    };
+    if (canReadNexus) {
+      checkMission();
+      missionInterval = setInterval(checkMission, 3000);
+    }
+
+    const handleWsUpdate = (e: Event) => {
+      const ce = e as CustomEvent;
+      if (ce.detail?.type === 'network_devices_update' && canReadAssets) {
+        getBlueAssets(call).then(res => {
+          if (Array.isArray(res?.assets)) setDiscoveredAssets(res.assets);
+        }).catch(() => {});
+      }
+    };
+    window.addEventListener('cyberai:ws', handleWsUpdate);
+
+    return () => {
+      if (missionInterval) clearInterval(missionInterval);
+      if (riskInterval) clearInterval(riskInterval);
+      window.removeEventListener('cyberai:ws', handleWsUpdate);
+    };
+  }, [
+    backendOnline,
+    isDemoMode,
+    tenantSelectionRequired,
+    activeContext?.organization_id,
+    activeContext?.workspace_id,
+    wsConnected,
+    canReadAssets,
+    canReadRisk,
+    canReadNexus,
+    call,
+  ]);
+
+  const handleDiscoverNetwork = async () => {
+    setIsDiscovering(true);
+    try {
+      const res = await discoverBlueAssets(call);
+      if (Array.isArray(res?.assets)) {
+        setDiscoveredAssets(res.assets);
+        notifyFeedback('success', `Discovered ${res.assets.length} network asset(s).`, 'Network Discovery');
+      }
+    } catch (e) {
+      notifyFeedback('error', getApiErrorMessage(e, 'Network discovery failed'), 'Network Discovery');
+    } finally {
+      setIsDiscovering(false);
+    }
+  };
 
   const handleSwitchModel = async (id: string) => {
     const modelMap: Record<string, string> = {
-      gemini: 'gemini-3.1-pro-preview',
+      gemini: 'gemini-3.8-flash',
       deepseek: 'deepseek/deepseek-chat',
       claude: 'claude-sonnet-4-20250514',
       grok: 'grok-4.20-reasoning',
       cloud: 'openrouter/auto',
       local: 'ollama/gemma:2b',
     };
-    const newCfg: Record<string, any> = { ...config, hexstrikeMode: id, geminiModel: modelMap[id] || config.geminiModel };
-    if (id === 'grok') { newCfg.grokModel = modelMap.grok; }
-    if (id === 'claude') { newCfg.geminiModel = modelMap.claude; }
-    await call('/api/v1/config/update', 'POST', newCfg);
-    localStorage.setItem('cyberai_cfg', JSON.stringify(newCfg));
-    window.location.reload();
+    const updatePayload: Record<string, any> = {
+      hexstrikeMode: id,
+      geminiModel: id === 'claude' ? modelMap.claude : modelMap[id] || config?.geminiModel,
+    };
+    if (id === 'grok') {
+      updatePayload.grokModel = modelMap.grok;
+    }
+    try {
+      await updateBackendConfig(updatePayload, call);
+      const nextCfg = { ...(config || {}), ...updatePayload };
+      localStorage.setItem('cyberai_cfg', JSON.stringify(sanitizeConfigForStorage(nextCfg)));
+      notifyFeedback('success', `Active provider switched to ${id.toUpperCase()}.`, 'Engine Updated');
+    } catch (e) {
+      notifyFeedback('error', getApiErrorMessage(e, 'Failed to switch engine'), 'Model Switch Rejected');
+    }
   };
 
-  const handleEmergencyLockdown = async () => {
-    if (!confirm("⚠️ ATTENTION: This will DROP ALL incoming network traffic via iptables. Only localhost and established connections will be allowed. Proceed?")) return;
+  const handleEmergencyLockdown = () => {
+    setLockdownError(null);
+    setLockdownConfirmOpen(true);
+  };
+
+  const confirmEmergencyLockdown = async () => {
+    setLockdownBusy(true);
+    setLockdownError(null);
     try {
-      const res = await call('/api/v1/blue/emergency-lockdown', 'POST');
-      alert(res?.message || 'Lockdown activated.');
-    } catch (e: any) {
-      alert('Lockdown failed: ' + (e.message || 'Backend error'));
+      const res = await emergencyLockdown(call);
+      setLockdownConfirmOpen(false);
+      notifyFeedback('success', res?.message || 'Emergency lockdown activated.', 'Sovereignty Lockdown');
+    } catch (e) {
+      const msg = getApiErrorMessage(e, 'Lockdown failed');
+      setLockdownError(msg);
+      notifyFeedback('error', msg, 'Lockdown Rejected');
+    } finally {
+      setLockdownBusy(false);
     }
   };
 
   const stopMission = async () => {
     setMissionBusy(true);
     try {
-      await call('/api/v1/ai/stop', 'POST');
+      await stopAiMission(call);
       setMissionActive(false);
-      window.dispatchEvent(new CustomEvent('cyberai:ws', {
-        detail: { type: 'nexus_update', data: { event: 'status', data: { status: 'Mission Aborted by User' } } }
-      }));
+      notifyFeedback('info', 'Mission termination requested.', 'NEXUS Engine');
     } catch (e) {
-      alert("Failed to stop mission.");
+      notifyFeedback('error', getApiErrorMessage(e, 'Failed to stop mission'), 'Mission Stop Failed');
+    } finally {
+      setMissionBusy(false);
     }
-    setMissionBusy(false);
   };
-
-  const baselineRisk = [
-    { t: '00', risk: 12 }, { t: '01', risk: 15 }, { t: '02', risk: 8 },
-    { t: '03', risk: 22 }, { t: '04', risk: 18 }, { t: '05', risk: 14 },
-    { t: '06', risk: 25 }, { t: '07', risk: 20 }, { t: '08', risk: 16 },
-    { t: '09', risk: 30 }, { t: '10', risk: 24 }, { t: '11', risk: 19 },
-  ];
 
   return (
     <div className="flex h-screen bg-ink text-text-main overflow-hidden font-sans">
@@ -96,26 +237,20 @@ export default function CommandCenter({
         stats={stats}
         onNavigate={setTab}
         onReport={onReport}
-        riskChartData={baselineRisk}
+        riskChartData={riskHistory}
       />
 
-      <div className="flex-1 flex flex-col relative overflow-hidden bg-ink">
+      <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden bg-ink">
         <TopHudBar
           config={config}
           backendOnline={backendOnline}
           clock={clock}
           user={user}
-          approvalRequest={approvalRequest}
-          sudoRequest={sudoRequest}
+          approvalRequest={canApproveHitl ? approvalRequest : null}
+          sudoRequest={canSubmitSudo ? sudoRequest : null}
           onOpenModal={openModal}
           onSwitchModel={handleSwitchModel}
-          onToggleUnrestricted={async () => {
-            const newVal = !config.hexstrikeUnrestricted;
-            await call('/api/v1/config/update', 'POST', { hexstrikeUnrestricted: newVal });
-            const newCfg = { ...config, hexstrikeUnrestricted: newVal };
-            localStorage.setItem('cyberai_cfg', JSON.stringify(newCfg));
-            window.location.reload();
-          }}
+          onLogout={onLogout}
         />
 
         <div className="flex-1 overflow-y-auto p-8 relative z-10 custom-scrollbar animate-fade-slide">
@@ -126,6 +261,8 @@ export default function CommandCenter({
               discoveredAssets={discoveredAssets}
               onSetTab={setTab}
               onEmergencyLockdown={handleEmergencyLockdown}
+              onDiscoverNetwork={handleDiscoverNetwork}
+              isDiscovering={isDiscovering}
             />
           ) : children}
         </div>
@@ -138,7 +275,7 @@ export default function CommandCenter({
             Neural Brain: AegisCore
           </h3>
           <div className="flex items-center gap-2">
-            {missionActive && (
+            {missionActive && canAbortNexus && (
               <button
                 onClick={stopMission}
                 disabled={missionBusy}
@@ -148,28 +285,67 @@ export default function CommandCenter({
                 {missionBusy ? 'Stopping...' : 'Stop Mission'}
               </button>
             )}
-            <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold animate-heartbeat ${backendOnline ? 'bg-cyber-lime/10 text-cyber-lime border border-cyber-lime/30' : 'bg-alert-red/10 text-alert-red border border-alert-red/30'}`}>
-              {backendOnline ? 'LIVE AGENT' : 'AGENT OFFLINE'}
+            <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold animate-heartbeat ${backendOnline && !isDemoMode ? 'bg-cyber-lime/10 text-cyber-lime border border-cyber-lime/30' : 'bg-alert-red/10 text-alert-red border border-alert-red/30'}`}>
+              {isDemoMode ? 'DEMO MODE' : backendOnline ? 'LIVE AGENT' : 'AGENT OFFLINE'}
             </span>
           </div>
         </div>
         <div className="flex-1 overflow-hidden">
-          <AIChat call={call} model={config?.model} config={config} backendOnline={backendOnline} />
+          {canReadNexus ? (
+            <AIChat call={call} model={config?.model} config={config} backendOnline={backendOnline} wsConnected={wsConnected} />
+          ) : (
+            <div className="h-full flex flex-col items-center justify-center p-6 text-center text-slate-400 space-y-3">
+              <Lock className="w-8 h-8 text-slate-600" />
+              <div className="text-xs font-black uppercase tracking-widest text-slate-300">
+                NEXUS Assistant Unavailable
+              </div>
+              <p className="text-[11px] font-mono text-slate-500 max-w-xs">
+                {isDemoMode
+                  ? 'Isolated demo mode cannot access live NEXUS operations.'
+                  : tenantSelectionRequired
+                  ? 'Select an active Organization and Workspace to initialize NEXUS.'
+                  : 'Requires workspace permission nexus:mission:read.'}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
-      <ApprovalModal
-        open={!!approvalRequest}
-        request={approvalRequest}
-        onApprove={onApprove}
-        onReject={onReject}
-      />
+      {canApproveHitl && (
+        <ApprovalModal
+          open={!!approvalRequest}
+          request={approvalRequest}
+          channelConnected={wsConnected}
+          onApprove={onApprove}
+          onReject={onReject}
+          onDismiss={onDismissApproval}
+        />
+      )}
 
-      <SudoPasswordModal
-        open={!!sudoRequest}
-        request={sudoRequest}
-        onSubmit={onSudoSubmit}
-        onCancel={onSudoCancel}
+      {canSubmitSudo && (
+        <SudoPasswordModal
+          open={!!sudoRequest}
+          request={sudoRequest}
+          onSubmit={onSudoSubmit}
+          onCancel={onSudoCancel}
+        />
+      )}
+
+      <ConfirmDialog
+        open={lockdownConfirmOpen}
+        title="Emergency Network Lockdown"
+        message="This will request iptables containment to DROP ALL incoming network traffic except localhost and established connections. Proceed only if active containment is required."
+        confirmLabel="Activate Lockdown"
+        danger={true}
+        busy={lockdownBusy}
+        error={lockdownError}
+        onConfirm={() => void confirmEmergencyLockdown()}
+        onCancel={() => {
+          if (!lockdownBusy) {
+            setLockdownConfirmOpen(false);
+            setLockdownError(null);
+          }
+        }}
       />
     </div>
   );

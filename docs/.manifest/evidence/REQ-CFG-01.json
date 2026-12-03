@@ -1,0 +1,20 @@
+{
+  "requirement_id": "REQ-CFG-01",
+  "verification_level": "unit",
+  "verification_command": "python3 -m unittest backend/tests/test_usq2_production_mode_regression.py backend/tests/test_usq2_skill_runner_isolation.py",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "backend/app/core/unrestricted.py": "9d74269423b0198b50681652ed401ca9414ee121590a2adb37f055b9c855d814"
+  },
+  "duration_sec": 0.42,
+  "exit_code": 0,
+  "status": "PASSED",
+  "test_count": 7,
+  "assertions_verified": true,
+  "output_summary": "Ran 7 tests in 0.233s | OK | <sys>:0: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f0475e467a0>",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

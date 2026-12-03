@@ -136,6 +136,12 @@ class RankContext:
     failed_tools: List[str] = field(default_factory=list)
     remaining_time: float = 180.0
     scope_localhost: bool = True
+    has_authenticated_api: bool = False
+    has_parameterized_urls: bool = False
+    has_reflected_input: bool = False
+    technologies: Set[str] = field(default_factory=set)
+    information_gain_history: List[Dict[str, Any]] = field(default_factory=list)
+    state: Any = None
 
     @property
     def strong_facts(self) -> bool:
@@ -211,6 +217,34 @@ def build_rank_context(state: Any, *, scope_localhost: Optional[bool] = None,
             if tool and tool not in ctx.failed_tools:
                 ctx.failed_tools.append(tool)
 
+    # Token vault or active principal -> authenticated API
+    tv = getattr(state, "token_vault", None) or {}
+    ctx.has_authenticated_api = bool(tv) or ctx.has_principal
+
+    # Check surfaces for parameters
+    reg = getattr(state, "surfaces", None) or {}
+    for s in reg.values():
+        p = s.get("path", "")
+        if "?" in p or s.get("parameters"):
+            ctx.has_parameterized_urls = True
+            break
+    if not ctx.has_parameterized_urls:
+        for _facts in af.values():
+            if isinstance(_facts, dict):
+                if _facts.get("parameters"):
+                    ctx.has_parameterized_urls = True
+                    break
+                for _e in _facts.get("endpoints") or []:
+                    if "?" in (_e.get("path") or ""):
+                        ctx.has_parameterized_urls = True
+                        break
+
+    ctx.has_reflected_input = "reflected" in ctx.facts_signals
+    ctx.technologies = set(str(t).lower() for t in (getattr(state, "technologies", None) or []))
+    for sig in ctx.facts_signals:
+        if sig in ("express", "angular", "node", "wordpress", "php"):
+            ctx.technologies.add(sig)
+
     # remaining budget (report reserve is protected downstream by the loop;
     # here it makes unaffordable actions lose rank)
     start = getattr(state, "start_time", 0) or 0
@@ -219,6 +253,8 @@ def build_rank_context(state: Any, *, scope_localhost: Optional[bool] = None,
         now = time.time()
     elapsed = (now - start) if start and now else 0.0
     ctx.remaining_time = max(0.0, max_dur - elapsed)
+    ctx.information_gain_history = list(getattr(state, "information_gain_history", []) or [])
+    ctx.state = state
     return ctx
 
 
@@ -314,6 +350,59 @@ def score_capability(cap: Capability, ctx: RankContext) -> Tuple[float, List[str
     if cost > ctx.remaining_time:
         score += _UNAFFORDABLE
         reasons.append("not affordable within remaining budget")
+
+    # 12. DYNAMIC DISCOVERY BOOSTS (Section 5)
+    # A. Authenticated API / session captured
+    if getattr(ctx, "has_authenticated_api", False):
+        if cap.tool in ("local_http_fetch", "http_request"):
+            score += 2.0
+            reasons.append("promoted: tests authenticated API endpoints")
+        elif cap.category in ("authorization_testing", "web_vuln"):
+            score += 1.5
+            reasons.append("promoted: tests access control with captured credentials")
+
+    # B. Parameterized URLs discovered
+    if getattr(ctx, "has_parameterized_urls", False):
+        if cap.category in ("web_vuln", "http_request"):
+            score += 1.8
+            reasons.append("promoted: parameterized URL discovered")
+        if cap.tool in ("sqlmap", "ffuf", "wfuzz"):
+            score += 1.5
+            reasons.append("promoted: parameter fuzzing/injection")
+        if getattr(ctx, "has_reflected_input", False) and cap.tool == "dalfox":
+            score += 2.0
+            reasons.append("promoted: input reflection observed")
+
+    # C. Technology indicators
+    if getattr(ctx, "technologies", None):
+        if "wordpress" in ctx.technologies and cap.tool == "wpscan":
+            score += 2.5
+            reasons.append("promoted: WordPress technology detected")
+        elif "wordpress" not in ctx.technologies and cap.tool == "wpscan":
+            score -= 3.0
+            reasons.append("unsuitable: target does not run WordPress")
+
+    # D. Capability Failure Learning (Section 3 & 13)
+    from app.nexus.tool_failure_learning import get_tool_penalty, get_tool_health_status, TOOL_STATE_AVAILABLE
+    penalty = get_tool_penalty(getattr(ctx, "state", None), cap.tool)
+    if penalty < 0:
+        score += penalty
+        health = get_tool_health_status(getattr(ctx, "state", None), cap.tool)
+        reasons.append(f"failure learning penalty: health={health} ({penalty:+.1f})")
+
+    # E. Zero-Information Action Diminishing Returns (Section 14)
+    info_hist = getattr(ctx, "information_gain_history", None)
+    if info_hist is None and getattr(ctx, "state", None):
+        info_hist = getattr(ctx.state, "information_gain_history", []) or []
+    if info_hist:
+        zero_info_count = sum(
+            1 for entry in info_hist
+            if isinstance(entry, dict) and entry.get("tool") == cap.tool and not entry.get("has_new_information", False)
+        )
+        if zero_info_count > 0:
+            zero_penalty = min(zero_info_count * 1.5, 6.0)
+            score -= zero_penalty
+            reasons.append(f"diminishing priority: {zero_info_count} prior zero-information action(s) (-{zero_penalty:.1f})")
 
     return round(score, 3), reasons
 
@@ -417,7 +506,7 @@ def render_capability_prompt_stateful(state: Any, *, scope_localhost: bool = Tru
     deterministic <ranking-guidance> note. The LLM still chooses the action.
     """
     ctx = build_rank_context(state, scope_localhost=scope_localhost)
-    caps = get_capabilities(state.goal or "", scope_localhost=scope_localhost,
+    caps = get_capabilities(getattr(state, "goal", "") or "", scope_localhost=scope_localhost,
                             max_items=max_items)
     ranked = rank_capabilities(caps, ctx, max_items=max_items)
     guide = _guidance(ranked, ctx)

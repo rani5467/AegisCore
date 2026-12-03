@@ -1,0 +1,20 @@
+{
+  "requirement_id": "REQ-API-01",
+  "verification_level": "static",
+  "verification_command": "python3 scripts/living_doc.py routes",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "backend/app/api/": "2d0dd82cebf3f81c641d39a55e3eff71d01291a1e5ca266ef8494dc47dec509c"
+  },
+  "duration_sec": 0.217,
+  "exit_code": 0,
+  "status": "PASSED",
+  "test_count": 0,
+  "assertions_verified": true,
+  "output_summary": "====================================================================== | Protected Endpoints (with auth gate): 272 / 280 (97.1%) | Public / Unauthenticated Endpoints:  8 / 280",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

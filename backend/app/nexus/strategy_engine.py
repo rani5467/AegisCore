@@ -43,13 +43,16 @@ SERVICE_ANALYSIS = "SERVICE_ANALYSIS"
 TECHNOLOGY_ANALYSIS = "TECHNOLOGY_ANALYSIS"
 BINARY_ANALYSIS = "BINARY_ANALYSIS"
 NETWORK_SERVICE_ANALYSIS = "NETWORK_SERVICE_ANALYSIS"
+LINUX_PRIVILEGE_ESCALATION = "LINUX_PRIVILEGE_ESCALATION"
+APPLICATION_DISCOVERY = "APPLICATION_DISCOVERY"
+
 
 STRATEGY_CATEGORIES: Tuple[str, ...] = (
     WEB_RECON, API_ENUMERATION, ENDPOINT_ANALYSIS, PARAMETER_ANALYSIS,
     AUTHENTICATION_ANALYSIS, ACCESS_CONTROL_ANALYSIS, FILE_EXPOSURE,
     CONFIGURATION_ANALYSIS, CLIENT_SIDE_ANALYSIS, INJECTION_ANALYSIS,
     SERVICE_ANALYSIS, TECHNOLOGY_ANALYSIS, BINARY_ANALYSIS,
-    NETWORK_SERVICE_ANALYSIS,
+    NETWORK_SERVICE_ANALYSIS, APPLICATION_DISCOVERY,
 )
 
 # Deterministic per-category knowledge:
@@ -63,6 +66,7 @@ _STRATEGY_COST: Dict[str, float] = {
     API_ENUMERATION: 0.45, SERVICE_ANALYSIS: 0.50,
     INJECTION_ANALYSIS: 0.50, BINARY_ANALYSIS: 0.50,
     NETWORK_SERVICE_ANALYSIS: 0.60,
+    APPLICATION_DISCOVERY: 0.20,
 }
 _STRATEGY_GAIN: Dict[str, float] = {
     PARAMETER_ANALYSIS: 0.80, API_ENUMERATION: 0.75, FILE_EXPOSURE: 0.70,
@@ -71,6 +75,7 @@ _STRATEGY_GAIN: Dict[str, float] = {
     CONFIGURATION_ANALYSIS: 0.50, SERVICE_ANALYSIS: 0.50,
     NETWORK_SERVICE_ANALYSIS: 0.50, TECHNOLOGY_ANALYSIS: 0.45,
     CLIENT_SIDE_ANALYSIS: 0.40, WEB_RECON: 0.35,
+    APPLICATION_DISCOVERY: 0.85,
 }
 
 # Surface value class -> exploitability signal (0..1)
@@ -452,9 +457,12 @@ def generate_strategies(state: MissionState) -> List[Strategy]:
                      f"file surface {path} takes parameters — probe path "
                      "handling")
         elif vc == "auth":
-            _add(AUTHENTICATION_ANALYSIS, [s],
-                 f"authentication surface {path} — exercise the login "
-                 "mechanism", prerequisites=("local_http_fetch",))
+            from app.nexus.surface_tracker import ASSET_FRONTEND_ROUTE
+            if s.get("asset_type") != ASSET_FRONTEND_ROUTE:
+                _add(AUTHENTICATION_ANALYSIS, [s],
+                     f"authentication surface {path} — exercise the login "
+                     "mechanism", prerequisites=("local_http_fetch",))
+
         elif vc == "data":
             if _has_params(state, s):
                 _add(PARAMETER_ANALYSIS, [s],
@@ -526,7 +534,15 @@ def generate_strategies(state: MissionState) -> List[Strategy]:
              "single-page-app signals in evidence — client-side analysis "
              "may expose API contracts")
 
+    # ── domain/goal-driven privilege escalation ──────────────────────────
+    goal_low = (getattr(state, "goal", "") or "").lower()
+    dom = getattr(state, "active_domain", "")
+    if "privilege escalation" in goal_low or "privesc" in goal_low or dom.lower() == "linux" or (state.canonical_asset and getattr(state.canonical_asset, "os", "").lower() == "linux"):
+        _add(LINUX_PRIVILEGE_ESCALATION, surfaces[:1] if surfaces else [{"path": "/", "host": ""}],
+             "target or goal indicates Linux privilege escalation — perform local privilege checks")
+
     # ── evidence-driven (only when the evidence itself names the area) ────
+
     tech_surfaces = [s for s in surfaces
                      if any(_hint_in_evidence(state, s, _TECH_HINTS) for s in [s])]
     if tech_surfaces:
@@ -559,6 +575,62 @@ def generate_strategies(state: MissionState) -> List[Strategy]:
         _add(WEB_RECON, target,
              "early mission: broad surface discovery before any targeted "
              "strategy is justified")
+
+    # ── application discovery (structure unknown) ───────────────────────
+    # Fire when we have a web target but lack API/SPA/auth surfaces.
+    # This drives the planner to fetch metadata endpoints (sitemap, security.txt,
+    # well-known, API docs) before expensive scanners run.
+    def _has_api_surface() -> bool:
+        return any(s.get("value_class") == "api" for s in surfaces)
+
+    def _has_spa_surface() -> bool:
+        return any(s.get("value_class") == "auth" and s.get("asset_type") == "FRONTEND_ROUTE" for s in surfaces)
+
+    def _has_auth_surface() -> bool:
+        return any(s.get("value_class") == "auth" for s in surfaces)
+
+    def _has_config_surface() -> bool:
+        return any(s.get("value_class") == "config" for s in surfaces)
+
+    is_web_target = False
+    try:
+        from app.nexus.target_classifier import classify_target
+        classification = classify_target(
+            goal=getattr(state, "goal", "") or "",
+            target=getattr(state, "target", "") or "",
+            state=state,
+        )
+        if not classification.is_web_application:
+            is_web_target = False
+        else:
+            from app.nexus.web_capabilities import detect_target_class
+            tgt_class = detect_target_class(state)
+            is_web_target = tgt_class in ("spa", "api", "legacy", "unknown")
+    except Exception:
+        is_web_target = any("http" in (s.get("host") or "") for s in surfaces) or (state.target or "").startswith("http")
+
+    structure_unknown = (
+        is_web_target
+        and not _has_api_surface()
+        and not _has_spa_surface()
+        and not _has_auth_surface()
+        and not _has_config_surface()
+        and known <= 5
+        and tested <= 2
+    )
+
+    if structure_unknown and _time_ratio(state) > 0.5:
+        # Use root surface as anchor for discovery strategy
+        root = next((s for s in surfaces if (s.get("path") or "/") == "/"), None)
+        target_surf = [root] if root else [{"path": "/", "host": "", "value_class": "regular",
+                                            "value_score": 0.35, "probed": False,
+                                            "evidence_refs": [], "evidence_item_refs": [],
+                                            "failed_tests": 0, "negative_verdicts": 0,
+                                            "informative_tests": 0, "status": "DISCOVERED"}]
+        _add(APPLICATION_DISCOVERY, target_surf,
+             "application structure unknown — fetch generic metadata endpoints "
+             "(sitemap, security.txt, well-known, API docs) to discover catalog "
+             "endpoints, API contracts, and additional attack surfaces")
 
     return out
 

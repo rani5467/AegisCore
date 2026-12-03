@@ -19,9 +19,17 @@ COMMUNICATION :
 from app.services import local_gemma_agent, ctf_logger
 
 async def call_local_gemma(message: str) -> Dict:
-    """Native Local Gemma Entry Point with Evidence Injection"""
-    # Fetch recent evidence to maintain context
-    recent_evidence = ctf_logger.get_recent_evidence(limit=5)
+    """Native Local Gemma Entry Point with Tenant-Scoped Evidence Injection."""
+    recent_evidence = []
+    try:
+        recent_evidence = ctf_logger.get_recent_evidence(limit=5)
+    except ValueError as e:
+        msg = str(e)
+        if "CROSS_TENANT_DENIED" in msg or "MISMATCH" in msg or "EXPIRED" in msg:
+            raise
+        # When no active workspace TenantContext is bound (e.g., unscoped or org-only calls),
+        # inject zero evidence rather than falling back to a shared/legacy log.
+        recent_evidence = []
     evidence_context = "\n".join(recent_evidence) if recent_evidence else "None"
     
     enriched_message = f"--- EVIDENCE LOG ---\n{evidence_context}\n\nUser Question: {message}"

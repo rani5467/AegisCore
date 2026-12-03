@@ -385,7 +385,11 @@ def test_surface_probes_still_gate_validated(monkeypatch):
 
 def test_p8_control_invariants_hold_with_surfaces():
     """Abandoned candidates still drop out of pending validation, probes, and
-    candidate generation even when surface candidates exist."""
+    candidate generation even when surface candidates exist. P47 update: with
+    no application surface, the generic web-discovery bootstrap now fires
+    instead of returning None — the probe is the FIRST cheap discovery action
+    for a fresh host. Once an application surface is registered, the original
+    behaviour (no probe when no pending candidate) resumes."""
     from app.nexus.validation import pending_validation_candidates, \
         cheap_validation_probe, generate_validation_candidates
     from app.nexus.validation_control import apply_validation_control
@@ -398,8 +402,28 @@ def test_p8_control_invariants_hold_with_surfaces():
     st.potential_findings = [dead]
     st.objective_phase = "VALIDATION"
     assert pending_validation_candidates(st) == []
-    assert cheap_validation_probe(st) is None
     assert generate_validation_candidates(st) == []
+    # P47: the discovery bootstrap now fires on a fresh host. Pin the
+    # target-agnostic generic URL.
+    probe = cheap_validation_probe(st)
+    assert probe is not None, (
+        "P47: discovery bootstrap must fire on a fresh host with no "
+        "application surface")
+    assert probe.tool == "local_http_fetch"
+    assert probe.command.startswith("local_http_fetch http://127.0.0.1:3000")
+    # Once a surface is registered AND tested the bootstrap must yield
+    # to the original "no candidate -> no probe" behaviour. We mark
+    # the surface as probed so the untested-high-value probe path
+    # (P9) is not triggered.
+    from app.nexus.surface_tracker import register_surfaces
+    register_surfaces(
+        st,
+        [("/rest", None)],
+        source_tool="nmap", evidence_ref="seed", host="127.0.0.1:3000")
+    from app.nexus.surface_tracker import mark_surface_activity
+    mark_surface_activity(st, "/rest", "nmap", "INFORMATIVE",
+                          host="127.0.0.1:3000")
+    assert cheap_validation_probe(st) is None
 
 
 # ── mocks / fixtures ─────────────────────────────────────────────────────────

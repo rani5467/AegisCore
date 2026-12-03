@@ -43,6 +43,13 @@ class ObjectReferenceFact:
     parameter: str
     current_identifier: str
     principal: Optional[str] = None
+    # P42 F-16: access class hint. ``read`` / ``write`` / ``admin`` /
+    # ``unknown``. The candidate generator uses this to decide
+    # whether a parameterized endpoint warrants an authorization
+    # hypothesis even when the identifier is not numeric (e.g.
+    # ``/rest/admin/application-configuration`` is admin-class even
+    # though its body is a configuration blob).
+    access_class: str = "unknown"
 
 @dataclass
 class AuthenticationFact:
@@ -74,7 +81,9 @@ class ApplicationFacts:
                             "semantic_type": p.semantic_type} for p in self.parameters],
             "object_refs": [{"path": o.path, "parameter": o.parameter,
                              "current_identifier": o.current_identifier,
-                             "principal": o.principal} for o in self.object_refs],
+                             "principal": o.principal,
+                             "access_class": o.access_class}
+                            for o in self.object_refs],
             "authentication": ({"principal": self.authentication.principal,
                                 "principal_id": self.authentication.principal_id,
                                 "session_hints": self.authentication.session_hints}
@@ -133,10 +142,23 @@ def _semantic_type(name: str, value: str) -> str:
 
 def _path_of(url_or_path: str) -> str:
     """Normalize a link target to a path (keeps the query string)."""
-    s = urlsplit(url_or_path.strip())
+    p = url_or_path.strip()
+    s = urlsplit(p)
     if s.scheme:
+        _host = (s.netloc or "").split(":")[0].lower()
+        if _host and _host not in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "localhost.localdomain"):
+            import ipaddress as _ipa
+            try:
+                _ip = _ipa.ip_address(_host)
+                if not (_ip.is_private or _ip.is_loopback):
+                    return ""
+            except ValueError:
+                # External / third-party domain (e.g. httpd.apache.org, launchpad.net, google.com)
+                return ""
         return (s.path or "/") + (f"?{s.query}" if s.query else "")
-    return url_or_path
+    if p.startswith("./"):
+        p = "/" + p[2:].lstrip("/")
+    return p
 
 
 def extract_application_facts(output: str, tool: str = "") -> ApplicationFacts:
@@ -151,13 +173,15 @@ def extract_application_facts(output: str, tool: str = "") -> ApplicationFacts:
         from app.nexus.browser_intelligence import browser_dump_facts
         return browser_dump_facts(output)
 
+    from app.nexus.surface_tracker import is_doc_path
+
     # 1. Links / forms / absolute URLs / JS endpoints → endpoints + query parameters.
     for m in _LINK_RE.finditer(output):
         target = m.group(1).strip()
         if target.startswith(("javascript:", "mailto:", "data:", "#")):
             continue
         path = _path_of(target)
-        if not path.startswith("/"):
+        if not path or not path.startswith("/") or is_doc_path(path):
             continue
         method = "POST" if "<form" in output[max(0, m.start() - 60):m.start()] else "GET"
         facts.endpoints.append(EndpointFact(method=method, path=path, source="link"))
@@ -166,6 +190,8 @@ def extract_application_facts(output: str, tool: str = "") -> ApplicationFacts:
     for m in _JS_ENDPOINT_RE.finditer(output):
         target = m.group(1).strip()
         path = _path_of(target)
+        if not path or is_doc_path(path):
+            continue
         if not path.startswith("/"):
             path = "/" + path
         facts.endpoints.append(EndpointFact(method="GET", path=path, source="javascript"))
@@ -269,16 +295,63 @@ def extract_application_facts(output: str, tool: str = "") -> ApplicationFacts:
         for e in facts.endpoints:
             q = urlsplit(e.path).query
             if q and p.name in parse_qs(q):
+                # P42 F-16: derive access_class from the endpoint
+                # path and the authentication hint. ``/rest/admin``
+                # and ``/rest/admin/application-configuration`` are
+                # ``admin`` even when the identifier is non-numeric;
+                # ``/rest/user`` paths are ``user``; everything else
+                # is ``unknown`` (the candidate generator will fall
+                # back to the numeric-id branch).
+                _orf_path = e.path.split("?", 1)[0]
+                _ac = _classify_access_class(
+                    _orf_path, facts.authentication
+                )
                 orf = ObjectReferenceFact(
-                    path=e.path.split("?", 1)[0], parameter=p.name,
+                    path=_orf_path, parameter=p.name,
                     current_identifier=p.value,
                     principal=(facts.authentication.principal
-                               if facts.authentication else None))
+                               if facts.authentication else None),
+                    access_class=_ac,
+                )
                 key = (orf.path, orf.parameter, orf.current_identifier)
                 if key not in seen_orf:
                     seen_orf.add(key)
                     facts.object_refs.append(orf)
                 break
+
+    # P42 F-16 (separate pass): also mint object-ref hypotheses for
+    # admin / role-restricted endpoints even when the parameter is
+    # NOT numeric (the ``/profile?id=`` branch cannot catch a path
+    # like ``/rest/admin/application-configuration``). The access
+    # class is the discriminator — admin endpoints with an
+    # authentication hint always warrant a validation hypothesis.
+    for e in facts.endpoints:
+        _e_path = e.path.split("?", 1)[0]
+        _ac = _classify_access_class(_e_path, facts.authentication)
+        if _ac not in ("admin", "role_restricted"):
+            continue
+        # Pick a representative query parameter (any) so the
+        # candidate has a target shape.
+        _q = urlsplit(e.path).query
+        _qs = parse_qs(_q)
+        _param = next(iter(_qs.keys()), "")
+        if not _param:
+            _param = "id"
+        # Skip if already covered.
+        _existing = {(o.path, o.parameter) for o in facts.object_refs}
+        if (_e_path, _param) in _existing:
+            continue
+        orf = ObjectReferenceFact(
+            path=_e_path, parameter=_param,
+            current_identifier=next(iter(_qs.get(_param, ["1"])), "1"),
+            principal=(facts.authentication.principal
+                       if facts.authentication else None),
+            access_class=_ac,
+        )
+        facts.object_refs.append(orf)
+        # Mark the signal so the candidate generator picks it up.
+        if "authorization_candidate" not in facts.signals:
+            facts.signals.append("authorization_candidate")
 
     # 5. Class-agnostic signals (hypotheses/enrichment only — never proof).
     signals: List[str] = []
@@ -356,7 +429,8 @@ def application_facts_render(state: Any, max_entries: int = 6) -> str:
             principal = f", principal={o.get('principal')}" if o.get("principal") else ""
             lines.append(
                 f"- object reference: {url} (param={o['parameter']}, "
-                f"current={o['current_identifier']}{principal})")
+                f"current={o['current_identifier']}{principal}, "
+                f"access_class={o.get('access_class', 'unknown')})")
     params_seen: set = set()
     for _facts in af.values():
         for p in _facts.get("parameters") or []:
@@ -375,9 +449,9 @@ def application_facts_render(state: Any, max_entries: int = 6) -> str:
     for _facts in af.values():
         auth = _facts.get("authentication")
         if auth and auth.get("principal"):
-            lines.append(
-                f"- principal: {auth['principal']}"
-                + (f" (id={auth.get('principal_id')})" if auth.get("principal_id") else ""))
+            pid = auth.get("principal_id")
+            extra = f" (id={pid})" if pid else ""
+            lines.append(f"- principal: {auth['principal']}{extra}")
             break
     for _facts in af.values():
         for rb in _facts.get("responses") or []:
@@ -387,3 +461,37 @@ def application_facts_render(state: Any, max_entries: int = 6) -> str:
     if not lines:
         return "- none yet"
     return "\n".join(lines[:max_entries])
+
+
+def _classify_access_class(path: str,
+                           auth: Optional["AuthenticationFact"]) -> str:
+    """P42 F-16: classify an endpoint path's access class.
+
+    Returns one of ``read``, ``write``, ``admin``, ``role_restricted``,
+    ``authenticated``, ``public``, ``unknown``. The candidate
+    generator uses the result to decide whether a parameterized
+    endpoint warrants an authorization hypothesis even when the
+    identifier is non-numeric.
+    """
+    if not path:
+        return "unknown"
+    p = path.lower()
+    # Admin / role-restricted tokens.
+    admin_tokens = ("admin", "administration", "role", "permission",
+                    "configuration", "config", "settings", "manage",
+                    "console", "dashboard", "internal", "private",
+                    "secret", "debug")
+    for tok in admin_tokens:
+        if f"/{tok}" in p or f"/{tok}s" in p:
+            return "admin"
+    if auth and auth.principal:
+        # Authenticated endpoints — the URL itself doesn't say admin
+        # but the principal is set; classify as role_restricted so
+        # the candidate generator can opt to validate.
+        if "/user" in p or "/account" in p or "/profile" in p \
+                or "/me" in p:
+            return "authenticated"
+    if "/login" in p or "/signin" in p or "/auth" in p \
+            or "/register" in p:
+        return "public"
+    return "unknown"

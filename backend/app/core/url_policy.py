@@ -98,10 +98,21 @@ def validate_host(host: str) -> list[str]:
     return ips
 
 
+def is_unrestricted() -> bool:
+    try:
+        from app.core.unrestricted import is_unrestricted_active
+        return is_unrestricted_active()
+    except Exception:
+        return False
+
+
 def _port_allowed(parsed) -> int:
     port = parsed.port
     if port is None:
         port = 443 if parsed.scheme == "https" else 80
+    if is_unrestricted():
+        if 1 <= port <= 65535:
+            return port
     if port not in ALLOWED_PORTS:
         raise SSRFError(f"Port {port} is not in the allowed set")
     return port
@@ -127,10 +138,27 @@ def validate_url(url: str, *, resolve: bool = True,
         raise SSRFError("URL has no host")
     port = _port_allowed(parsed)
     host = parsed.hostname
-    if host.lower() in ("localhost", "localhost.localdomain") or host.startswith("127.") or host == "::1":
+    if is_unrestricted():
+        return host, port, host
+    # Lab-scope check: loopback AND Docker/private lab ranges (172.17/16,
+    # 192.168/16, 10/8) are allowed when allow_loopback=True so that
+    # tools running inside a container can reach co-located lab services.
+    _is_loopback_host = (
+        host.lower() in ("localhost", "localhost.localdomain")
+        or host.startswith("127.")
+        or host == "::1"
+    )
+    _is_lab_private = False
+    try:
+        import ipaddress as _ipa
+        _lip = _ipa.ip_address(host)
+        _is_lab_private = _lip.is_private and not _lip.is_loopback and not _lip.is_link_local
+    except ValueError:
+        pass
+    if _is_loopback_host or _is_lab_private:
         if allow_loopback:
             return host, port, host
-        raise SSRFError("Local addresses are not allowed")
+        raise SSRFError("Local/lab addresses are not allowed (use allow_loopback scope)")
     if not resolve:
         # Still block raw literals that look private.
         literal = host
@@ -176,13 +204,14 @@ async def fetch_with_policy(url: str, *, method: str = "GET", headers: Optional[
                 resp = await client.request(method, safe_url, headers=request_headers,
                                             content=body.encode() if body else None)
         except httpx.HTTPError as e:
-            raise SSRFError(f"Request failed: {e}")
+            raise ConnectionError(f"Request failed: {e}")
 
         # Post-connect re-resolution: the IP we actually used must still be
         # among the current DNS answers (defeats rebinding windows).
-        recheck = resolve_host(host)
-        if connect_ip not in recheck:
-            raise SSRFError(f"DNS rebinding detected: {connect_ip} no longer resolves for {host}")
+        if not is_unrestricted():
+            recheck = resolve_host(host)
+            if connect_ip not in recheck:
+                raise SSRFError(f"DNS rebinding detected: {connect_ip} no longer resolves for {host}")
 
         final_status = resp.status_code
         final_headers = dict(resp.headers)
@@ -193,7 +222,7 @@ async def fetch_with_policy(url: str, *, method: str = "GET", headers: Optional[
             if not location:
                 raise SSRFError("Redirect without Location header")
             next_url = urljoin(current_url, location)
-            host2, port2, ip2 = validate_url(next_url)  # re-validate redirect target
+            host2, port2, ip2 = validate_url(next_url, allow_loopback=allow_loopback)  # re-validate redirect target
             connect_ip, host, port = ip2, host2, port2
             current_url = next_url.replace(host2, f"{host2}:{port2}") if urlparse(next_url).port is None else next_url
             continue

@@ -10,8 +10,109 @@ const SCENARIOS = [
   { id: 'windows_jump', label: 'Windows Jump Box' },
 ];
 
+export interface PivotToolInfo {
+  tool?: string;
+  description?: string;
+  available?: boolean;
+}
+
+export function parsePivotToolsPayload(raw: unknown): {
+  tools: Record<string, PivotToolInfo>;
+  malformed: boolean;
+} {
+  if (raw === null || raw === undefined) {
+    return { tools: {}, malformed: false };
+  }
+
+  let parsed: unknown = raw;
+  if (typeof parsed === 'string') {
+    const trimmed = parsed.trim();
+    if (!trimmed) {
+      return { tools: {}, malformed: false };
+    }
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return { tools: {}, malformed: true };
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { tools: {}, malformed: true };
+  }
+
+  const out: Record<string, PivotToolInfo> = {};
+
+  if (Array.isArray(parsed)) {
+    if (parsed.length === 0) {
+      return { tools: {}, malformed: false };
+    }
+    for (const item of parsed) {
+      if (typeof item === 'string') {
+        const name = item.trim();
+        if (name && !Object.prototype.hasOwnProperty.call(out, name)) {
+          out[name] = { tool: name, description: '' };
+        }
+      } else if (item && typeof item === 'object' && !Array.isArray(item)) {
+        const record = item as Record<string, unknown>;
+        const rawName =
+          typeof record.tool === 'string'
+            ? record.tool
+            : typeof record.name === 'string'
+              ? record.name
+              : typeof record.id === 'string'
+                ? record.id
+                : '';
+        const name = rawName.trim();
+        if (name && !Object.prototype.hasOwnProperty.call(out, name)) {
+          out[name] = {
+            tool: name,
+            description: typeof record.description === 'string' ? record.description : '',
+            available: typeof record.available === 'boolean' ? record.available : undefined,
+          };
+        }
+      }
+    }
+    return { tools: out, malformed: Object.keys(out).length === 0 };
+  }
+
+  const entries = Object.entries(parsed as Record<string, unknown>);
+  if (entries.length === 0) {
+    return { tools: {}, malformed: false };
+  }
+
+  for (const [rawKey, rawVal] of entries) {
+    const name = rawKey.trim();
+    if (!name || !rawVal || typeof rawVal !== 'object' || Array.isArray(rawVal)) {
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(out, name)) {
+      const info = rawVal as Record<string, unknown>;
+      out[name] = {
+        tool: typeof info.tool === 'string' ? info.tool : name,
+        description: typeof info.description === 'string' ? info.description : '',
+        available: typeof info.available === 'boolean' ? info.available : undefined,
+      };
+    }
+  }
+
+  return { tools: out, malformed: Object.keys(out).length === 0 };
+}
+
+/**
+ * Normalize the `/api/v1/pivoting/tools` payload into a tool dictionary keyed by tool name.
+ * The backend may return a JSON-serialized dictionary string (shared with MCP tooling),
+ * a parsed object dictionary, or an array of tool descriptors/names.
+ * Invalid, primitive, or malformed payloads safely return an empty map without fabricating tools.
+ */
+export function normalizePivotTools(raw: unknown): Record<string, PivotToolInfo> {
+  return parsePivotToolsPayload(raw).tools;
+}
+
 export default function Pivoting({ backendOnline }: { backendOnline: boolean }) {
-  const [tools, setTools] = useState<Record<string, any>>({});
+  const [tools, setTools] = useState<Record<string, PivotToolInfo>>({});
+  const [toolsLoading, setToolsLoading] = useState(true);
+  const [toolsError, setToolsError] = useState<string | null>(null);
   const [selectedTool, setSelectedTool] = useState('ssh');
   const [jumpHost, setJumpHost] = useState('');
   const [targetNet, setTargetNet] = useState('');
@@ -24,12 +125,39 @@ export default function Pivoting({ backendOnline }: { backendOnline: boolean }) 
   const [output, setOutput] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
+    setToolsLoading(true);
+    setToolsError(null);
     (async () => {
       try {
         const res = await pivotingTools();
-        if (res?.tools) setTools(res.tools);
-      } catch {}
+        if (cancelled) return;
+        const rawTools = res && typeof res === 'object' && 'tools' in res ? res.tools : res;
+        const { tools: normalized, malformed } = parsePivotToolsPayload(rawTools);
+        const toolKeys = Object.keys(normalized);
+        if (malformed) {
+          setTools({});
+          setToolsError('Tool catalog returned an unreadable format.');
+          return;
+        }
+        setTools(normalized);
+        if (toolKeys.length > 0) {
+          setSelectedTool((prev) =>
+            Object.prototype.hasOwnProperty.call(normalized, prev) ? prev : toolKeys[0]
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setTools({});
+          setToolsError('Unable to load pivoting tools.');
+        }
+      } finally {
+        if (!cancelled) setToolsLoading(false);
+      }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const doSetup = useCallback(async () => {
@@ -91,18 +219,34 @@ export default function Pivoting({ backendOnline }: { backendOnline: boolean }) 
                 <List className="w-3.5 h-3.5 text-cyan-400" /> Tools
               </h4>
               <div className="space-y-2">
-                {Object.entries(tools).map(([name, info]: [string, any]) => (
-                  <button key={name} onClick={() => setSelectedTool(name)}
-                    className={`w-full text-left px-3 py-2 rounded-lg border text-[10px] font-bold transition-all ${
-                      selectedTool === name ? 'bg-cyan-400/20 text-white border-cyan-400/40' : 'bg-ink/40 text-slate-400 border-slate-800 hover:text-white'
-                    }`}>
-                    <div className="flex items-center justify-between">
-                      <span className="uppercase tracking-widest">{name.replace(/_/g, ' ')}</span>
-                      {info?.available !== undefined && (info.available ? <CheckCircle2 className="w-3 h-3 text-cyber-lime" /> : <XCircle className="w-3 h-3 text-slate-600" />)}
-                    </div>
-                    <div className="text-[8px] text-slate-500 mt-0.5 font-normal truncate">{info.description}</div>
-                  </button>
-                ))}
+                {toolsLoading ? (
+                  <div className="text-[10px] font-mono text-slate-500 py-2">Loading pivoting tools...</div>
+                ) : toolsError ? (
+                  <div className="text-[10px] font-mono text-alert-red bg-alert-red/10 border border-alert-red/30 rounded-lg px-3 py-2">
+                    {toolsError}
+                  </div>
+                ) : Object.keys(tools).length === 0 ? (
+                  <div className="text-[10px] font-mono text-slate-500 py-2">No pivoting tools available.</div>
+                ) : (
+                  Object.entries(tools).map(([name, info]) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => setSelectedTool(name)}
+                      className={`w-full text-left px-3 py-2 rounded-lg border text-[10px] font-bold transition-all ${
+                        selectedTool === name ? 'bg-cyan-400/20 text-white border-cyan-400/40' : 'bg-ink/40 text-slate-400 border-slate-800 hover:text-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="uppercase tracking-widest truncate">{name.replace(/_/g, ' ')}</span>
+                        {info?.available !== undefined && (info.available ? <CheckCircle2 className="w-3 h-3 text-cyber-lime shrink-0" /> : <XCircle className="w-3 h-3 text-slate-600 shrink-0" />)}
+                      </div>
+                      {info?.description && (
+                        <div className="text-[8px] text-slate-500 mt-0.5 font-normal truncate">{info.description}</div>
+                      )}
+                    </button>
+                  ))
+                )}
               </div>
             </div>
           </div>
@@ -146,9 +290,16 @@ export default function Pivoting({ backendOnline }: { backendOnline: boolean }) 
                     <p className="tracking-[0.2em] uppercase font-black text-xs">Configure and setup tunnel</p>
                   </div>
                 ) : (
-                  (result?.result?.commands || result?.result || []).map((cmd: string, i: number) => (
+                  (Array.isArray(result?.result?.commands)
+                    ? result.result.commands
+                    : Array.isArray(result?.result)
+                      ? result.result
+                      : typeof result?.result === 'string' && result.result.trim()
+                        ? result.result.split(/\n---\n/).filter(Boolean)
+                        : []
+                  ).map((cmd: string, i: number) => (
                     <div key={i} className="flex items-start gap-2 p-3 bg-slate-800/40 rounded-xl border border-slate-700/50 group">
-                      <code className="flex-1 text-[10px] text-nexus-blue font-mono">{cmd}</code>
+                      <code className="flex-1 text-[10px] text-nexus-blue font-mono whitespace-pre-wrap">{cmd}</code>
                       <button onClick={() => copyToClipboard(cmd)} className="text-slate-600 hover:text-cyber-lime opacity-0 group-hover:opacity-100 transition-all">
                         <Copy className="w-3 h-3" />
                       </button>

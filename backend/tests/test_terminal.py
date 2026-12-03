@@ -1,3 +1,45 @@
+import pytest
+
+
+@pytest.fixture
+def auth_headers(admin_token):
+    from app.db import models
+    from app.db.session import SessionLocal
+
+    db = SessionLocal()
+    try:
+        admin = db.query(models.User).filter(models.User.username == "admin").first()
+        if admin:
+            if not db.query(models.OrganizationMembership).filter(
+                models.OrganizationMembership.user_id == admin.id,
+                models.OrganizationMembership.organization_id == models.LEGACY_ORG_ID,
+            ).first():
+                db.add(models.OrganizationMembership(
+                    user_id=admin.id,
+                    organization_id=models.LEGACY_ORG_ID,
+                    role="owner",
+                    status="active",
+                ))
+            if not db.query(models.WorkspaceMembership).filter(
+                models.WorkspaceMembership.user_id == admin.id,
+                models.WorkspaceMembership.workspace_id == models.LEGACY_WS_ID,
+            ).first():
+                db.add(models.WorkspaceMembership(
+                    user_id=admin.id,
+                    workspace_id=models.LEGACY_WS_ID,
+                    role="lead",
+                ))
+            db.commit()
+    finally:
+        db.close()
+
+    return {
+        "Authorization": f"Bearer {admin_token}",
+        "X-Organization-ID": models.LEGACY_ORG_ID,
+        "X-Workspace-ID": models.LEGACY_WS_ID,
+    }
+
+
 def test_terminal_blocked_command(client, auth_headers):
     """Commands like sudo, bash, sh should be blocked."""
     response = client.post("/api/terminal/exec", json={

@@ -2,6 +2,7 @@ import React from 'react';
 
 interface QuickCommandsProps {
   onSend: (msg: string) => void;
+  disabled?: boolean;
 }
 
 const QUICK_CMDS = [
@@ -11,7 +12,7 @@ const QUICK_CMDS = [
   { label: '🛡️ Linux Hardening', msg: 'Complete Linux hardening guide: iptables, fail2ban, secure SSH, Lynis audit, Suricata IDS' },
 ];
 
-export default function QuickCommands({ onSend }: QuickCommandsProps) {
+export default function QuickCommands({ onSend, disabled = false }: QuickCommandsProps) {
   return (
     <div className="p-4 border-t border-slate-800/50 bg-slate-900/30">
       <div className="text-[9px] font-bold text-slate-500 uppercase tracking-[0.2em] mb-3">Tactical Presets</div>
@@ -19,8 +20,10 @@ export default function QuickCommands({ onSend }: QuickCommandsProps) {
         {QUICK_CMDS.map((qc, i) => (
           <button
             key={i}
+            type="button"
+            disabled={disabled}
             onClick={() => onSend(qc.msg)}
-            className="text-[10px] text-left p-2 bg-panel/40 border border-slate-800/50 rounded-lg text-text-dim hover:text-white hover:border-nexus-blue/40 transition-all truncate"
+            className="text-[10px] text-left p-2 bg-panel/40 border border-slate-800/50 rounded-lg text-text-dim hover:text-white hover:border-nexus-blue/40 transition-all truncate disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {qc.label}
           </button>

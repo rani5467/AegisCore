@@ -1,0 +1,1339 @@
+{
+  "admission_rate": 1.0,
+  "admitted_capabilities": [
+    "browser_observe",
+    "nmap",
+    "local_http_fetch"
+  ],
+  "budget_consumption_seconds": 42.928874254226685,
+  "budget_suppression_rate": 0.0,
+  "capability_coverage": 0.375,
+  "capability_selection_stats": [
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 1,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "nmap",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 2,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 3,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 4,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 5,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 6,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 7,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 8,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 9,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 10,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 11,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 12,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 13,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 14,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 15,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 16,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 17,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 18,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 19,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "browser_observe",
+      "validation_value": 0.4
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 20,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 21,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 22,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 23,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 24,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 25,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 26,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 27,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 28,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    },
+    {
+      "actual_information_gain": 1.0,
+      "cost": 1.0,
+      "expected_information_gain": 0.8,
+      "hypothesis_relevance": 0.85,
+      "novelty": 1.0,
+      "result_quality": "HIGH",
+      "step_id": 29,
+      "surface_relevance": 0.9,
+      "time_cost": 1.5,
+      "tool": "local_http_fetch",
+      "validation_value": 0.9
+    }
+  ],
+  "confirmed_findings": 11,
+  "confirmed_ground_truth_ids": [
+    "GT-VULN-01",
+    "GT-VULN-02",
+    "GT-VULN-03",
+    "GT-VULN-04",
+    "GT-VULN-05",
+    "GT-VULN-06"
+  ],
+  "deferred_rate": 0.0,
+  "denied_capabilities": [],
+  "duplicate_action_rate": 0.0,
+  "duplicate_actions": 0,
+  "duplicate_finding_rate": 0.0435,
+  "duration_seconds": 42.928874254226685,
+  "end_time": 1794920315.754886,
+  "evidence_artifacts_count": 53,
+  "evidence_backed_rate": 1.0,
+  "evidence_count": 53,
+  "evidence_finding_links": 128,
+  "evidence_per_minute": 74.08,
+  "executed_capabilities": [
+    "nmap",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "browser_observe",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch",
+    "local_http_fetch"
+  ],
+  "false_positive_findings": 0,
+  "false_positive_rate": 0.0,
+  "finding_recall": 1.0,
+  "fixation_flags": {
+    "hypothesis_fixation": false,
+    "scanner_fixation": false,
+    "surface_fixation": false,
+    "tool_fixation": true
+  },
+  "ground_truth_confirmation_audit": [
+    {
+      "id": "GT-VULN-01",
+      "reason": "exact surface, class, and proof matched",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "GT-VULN-02",
+      "reason": "exact surface, class, and proof matched",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "GT-VULN-03",
+      "reason": "exact surface, class, and proof matched",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "GT-VULN-04",
+      "reason": "exact surface, class, and proof matched",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "GT-VULN-05",
+      "reason": "exact surface, class, and proof matched",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "GT-VULN-06",
+      "reason": "exact surface, class, and proof matched",
+      "status": "CONFIRMED"
+    }
+  ],
+  "hypotheses": 52,
+  "hypotheses_count": 52,
+  "iterations": 18,
+  "mission_goal": "Perform a comprehensive web security assessment of the target application, identify active surfaces, and validate high-severity security vulnerabilities.",
+  "mission_id": "M1",
+  "model_provider": "gemini/gemini-3.1-flash-lite-preview",
+  "policy_denials": 0,
+  "policy_denied_rate": 0.0,
+  "precision": 1.0,
+  "reason": null,
+  "recall": 1.0,
+  "repeated_identical_actions": 25,
+  "same_capability_repeat_rate": 0.8929,
+  "same_target_repeat_rate": 0.0,
+  "same_tool_repeat_rate": 0.8929,
+  "sanity_errors": [],
+  "scope_denials": 0,
+  "start_time": 1794920272.8260117,
+  "status": "PASS",
+  "stopped_reason": "objective_achieved",
+  "suppression_rate": 0.0,
+  "surface_coverage": 0.8571,
+  "suspected_findings": 12,
+  "target": "127.0.0.1:3000",
+  "target_health": {
+    "benchmark_environment_valid": true,
+    "benchmark_version_recorded": "P49-status-gated",
+    "http_status": 200,
+    "indicators": [
+      "owasp juice shop"
+    ],
+    "reason": null,
+    "target_identity_verified": true,
+    "target_reachable": true,
+    "tcp_port_available": true,
+    "url": "http://127.0.0.1:3000/"
+  },
+  "target_identity": "OWASP Juice Shop",
+  "timeouts": 0,
+  "tool_failures": 0,
+  "tool_invocations": [
+    "nmap -sn 127.0.0.1",
+    "local_http_fetch --max-time 3 http://127.0.0.1:3000/",
+    "local_http_fetch --max-bytes 2097152 http://127.0.0.1:3000/main.js",
+    "local_http_fetch --max-bytes 2097152 http://127.0.0.1:3000/polyfills.js",
+    "local_http_fetch --max-bytes 2097152 http://127.0.0.1:3000/scripts.js",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/rest/products/search?q=apple%27",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/rest/products/search?q=%27%29%29%20UNION%20SELECT%201,2,3,4,5,6,7,8,9--",
+    "local_http_fetch http://127.0.0.1:3000/2020-07-16-github-archive-program-the-journey-of-the-worlds-open-source-code-to-the-arctic",
+    "local_http_fetch http://127.0.0.1:3000/sharedfiles/filedetails?id=1969196030",
+    "local_http_fetch http://127.0.0.1:3000/sharedfiles/filedetails?id=a",
+    "local_http_fetch http://127.0.0.1:3000/sharedfiles/filedetails?id=1970691216",
+    "local_http_fetch http://127.0.0.1:3000/forms/d/e/1faipqlsecleakawsq56lbe2josbfwfyrkdcin7yd3ihfdqc5z8apwdq/viewform",
+    "local_http_fetch -m POST --data '{\"email\":\"invalid_user@pentest.internal\",\"password\":\"***REDACTED***\"}' http://127.0.0.1:3000/rest/user/login",
+    "local_http_fetch -m POST --data '{\"email\": \"'\"'\"' OR true--\", \"password\": \"***REDACTED***\"}' http://127.0.0.1:3000/rest/user/login",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/ftp",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/ftp/coupons_2013.md.bak%2500.md",
+    "local_http_fetch --max-time 3 http://127.0.0.1:3000/api/Challenges 2>&1",
+    "local_http_fetch --max-time 3 http://127.0.0.1:3000/#/login",
+    "browser_observe http://127.0.0.1:3000/#/search?q=%3Cimg%20src%3Dx%20onerror%3D%22console.log%28%27aegiscore_dom_xss_canary%27%29%22%3E",
+    "local_http_fetch --max-bytes 2097152 http://127.0.0.1:3000/rolldown-runtime-BoHGiXSq.js",
+    "local_http_fetch --max-bytes 2097152 http://127.0.0.1:3000/chunk-DBPdFzgj.js",
+    "local_http_fetch --max-bytes 2097152 http://127.0.0.1:3000/chunk-eYAgyLdn.js",
+    "local_http_fetch --max-time 3 http://127.0.0.1:3000/assets/public/images/uploads",
+    "local_http_fetch --max-time 3 http://127.0.0.1:3000/robots.txt",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/metrics",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/api-docs",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/rest/admin/application-configuration",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/rest/admin/application-version",
+    "local_http_fetch --max-time 5 http://127.0.0.1:3000/ftp/legal.md"
+  ],
+  "total_steps": 29,
+  "unique_capabilities": [
+    "browser_observe",
+    "nmap",
+    "local_http_fetch"
+  ],
+  "unique_hypotheses_per_minute": 72.68,
+  "unique_surfaces": [
+    "http://127.0.0.1:3000/forms/d/e/1faipqlsecleakawsq56lbe2josbfwfyrkdcin7yd3ihfdqc5z8apwdq/viewform",
+    "http://127.0.0.1:3000/rest/admin/application-configuration",
+    "http://127.0.0.1:3000/sharedfiles/filedetails?id=a",
+    "http://127.0.0.1:3000/robots.txt",
+    "http://127.0.0.1:3000/rest/user/login",
+    "http://127.0.0.1:3000/api-docs",
+    "http://127.0.0.1:3000/rest/products/search?q=%27%29%29%20UNION%20SELECT%201,2,3,4,5,6,7,8,9--",
+    "http://127.0.0.1:3000/sharedfiles/filedetails?id=1970691216",
+    "http://127.0.0.1:3000/rest/admin/application-version",
+    "http://127.0.0.1:3000/ftp/legal.md:",
+    "http://127.0.0.1:3000/ftp/coupons_2013.md.bak:",
+    "http://127.0.0.1:3000/main.js",
+    "http://127.0.0.1:3000/2020-07-16-github-archive-program-the-journey-of-the-worlds-open-source-code-to-the-arctic",
+    "http://127.0.0.1:3000/rest/admin/application-configuration:",
+    "http://127.0.0.1:3000/metrics:",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:3000/sharedfiles/filedetails?id=1969196030",
+    "http://127.0.0.1:3000/ftp/legal.md",
+    "http://127.0.0.1:3000/rest/admin/application-version:",
+    "http://127.0.0.1:3000/chunk-eYAgyLdn.js",
+    "http://127.0.0.1:3000/chunk-DBPdFzgj.js",
+    "http://127.0.0.1:3000/rest/products/search?q=apple%27",
+    "http://127.0.0.1:3000/rolldown-runtime-BoHGiXSq.js",
+    "http://127.0.0.1:3000/#/login:",
+    "http://127.0.0.1:3000/rest/products/search",
+    "2>&1",
+    "http://127.0.0.1:3000/scripts.js",
+    "http://127.0.0.1:3000/ftp",
+    "http://127.0.0.1:3000/ftp/coupons_2013.md.bak%2500.md",
+    "http://127.0.0.1:3000/polyfills.js",
+    "http://127.0.0.1:3000/metrics",
+    "http://127.0.0.1:3000/ftp:",
+    "http://127.0.0.1:3000/api-docs:",
+    "http://127.0.0.1:3000/:",
+    "http://127.0.0.1:3000/assets/public/images/uploads"
+  ],
+  "unique_surfaces_per_minute": 48.92,
+  "unique_targets": [
+    "127.0.0.1:3000"
+  ],
+  "unique_tools": [
+    "browser_observe",
+    "nmap",
+    "local_http_fetch"
+  ],
+  "useful_actions_per_minute": 40.53,
+  "validated_before_confirmed_rate": 1.0,
+  "validated_findings": 11,
+  "validated_findings_per_minute": 15.37,
+  "validated_hypotheses": 11,
+  "validation_attempts": 6,
+  "validation_coverage": 1.0,
+  "validation_trace": {
+    "findings": [
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/products/search?q=apple%27",
+        "candidate_id": "pf3",
+        "category": "sql_injection",
+        "evidence_refs": [
+          "e4",
+          "e16",
+          "step-6",
+          "step-7"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf3",
+        "validation_evidence_refs": [
+          "e4",
+          "step-6",
+          "step-7",
+          "e16"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "sqli_error_oracle"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/user/login",
+        "candidate_id": "pf21",
+        "category": "sql_injection",
+        "evidence_refs": [
+          "e22",
+          "step-14"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf21",
+        "validation_evidence_refs": [
+          "e22",
+          "step-14"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "auth_bypass_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/user/login",
+        "candidate_id": "pf22",
+        "category": "vulnerability",
+        "evidence_refs": [
+          "step-14",
+          "e22"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf22",
+        "validation_evidence_refs": [
+          "step-14",
+          "e22"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "auth_bypass_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/ftp",
+        "candidate_id": "cand_misconfig_probe_57bc7c",
+        "category": "vulnerability",
+        "evidence_refs": [
+          "step-15",
+          "e23",
+          "e24",
+          "e25",
+          "e26",
+          "e27",
+          "e28",
+          "e29",
+          "e30",
+          "e31",
+          "e32",
+          "e33",
+          "e34"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_cand_misconfig_probe_57bc7c",
+        "validation_evidence_refs": [
+          "step-15",
+          "e23",
+          "e24",
+          "e25",
+          "e26",
+          "e27",
+          "e28",
+          "e29",
+          "e30",
+          "e31",
+          "e32",
+          "e33",
+          "e34"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/ftp/coupons_2013.md.bak",
+        "candidate_id": "pf25",
+        "category": "web_file_access",
+        "evidence_refs": [
+          "step-16",
+          "e35"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf25",
+        "validation_evidence_refs": [
+          "step-16",
+          "e35"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "path_traversal_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/#/login",
+        "candidate_id": "cand_misconfig_probe_cc02c7",
+        "category": "security_misconfiguration",
+        "evidence_refs": [
+          "step-18",
+          "e1",
+          "e37"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_cand_misconfig_probe_cc02c7",
+        "validation_evidence_refs": [
+          "step-18",
+          "e1",
+          "e37"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/admin/application-configuration",
+        "candidate_id": "pf180",
+        "category": "vulnerability",
+        "evidence_refs": [
+          "step-27",
+          "e5",
+          "e6",
+          "e7",
+          "e8",
+          "e9",
+          "e10",
+          "e11",
+          "e12",
+          "e13",
+          "e14",
+          "e15",
+          "e44",
+          "e45",
+          "e46",
+          "e47",
+          "e48",
+          "e49",
+          "e50",
+          "e51"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf180",
+        "validation_evidence_refs": [
+          "step-27",
+          "e5",
+          "e6",
+          "e7",
+          "e8",
+          "e9",
+          "e10",
+          "e11",
+          "e12",
+          "e13",
+          "e14",
+          "e15",
+          "e44",
+          "e45",
+          "e46",
+          "e47",
+          "e48",
+          "e49",
+          "e50",
+          "e51"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/api-docs",
+        "candidate_id": "cand_misconfig_probe_e9bc95",
+        "category": "security_misconfiguration",
+        "evidence_refs": [
+          "e43",
+          "step-26"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_cand_misconfig_probe_e9bc95",
+        "validation_evidence_refs": [
+          "e43",
+          "step-26"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/ftp",
+        "candidate_id": "pf225",
+        "category": "web_configuration",
+        "evidence_refs": [
+          "e23",
+          "step-15",
+          "e24",
+          "e25",
+          "e26",
+          "e27",
+          "e28",
+          "e29",
+          "e30",
+          "e31",
+          "e32",
+          "e33",
+          "e34"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf225",
+        "validation_evidence_refs": [
+          "e23",
+          "e24",
+          "e25",
+          "e26",
+          "e27",
+          "e28",
+          "e29",
+          "e30",
+          "e31",
+          "e32",
+          "e33",
+          "e34",
+          "step-15"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/#/search?q=%3Cimg%20src%3Dx%20onerror%3D%22console.log%28%27aegiscore_dom_xss_canary%27%29%22%3E",
+        "candidate_id": "pf37",
+        "category": "xss",
+        "evidence_refs": [
+          "e39",
+          "step-19",
+          "e38"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf37",
+        "validation_evidence_refs": [
+          "e39",
+          "step-19",
+          "e38"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "xss_reflection"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/metrics",
+        "candidate_id": "cand_sensitive_exposure_probe_226344",
+        "category": "sensitive_data_exposure",
+        "evidence_refs": [
+          "e42",
+          "step-25"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_cand_sensitive_exposure_probe_226344",
+        "validation_evidence_refs": [
+          "e42",
+          "step-25"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/admin/application-configuration",
+        "candidate_id": "pf48",
+        "category": "web_configuration",
+        "evidence_refs": [
+          "e44",
+          "e50",
+          "e45",
+          "e46",
+          "e47",
+          "e48",
+          "e49",
+          "e51",
+          "step-27",
+          "e5",
+          "e6",
+          "e7",
+          "e8",
+          "e9",
+          "e10",
+          "e11",
+          "e12",
+          "e13",
+          "e14",
+          "e15"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf48",
+        "validation_evidence_refs": [
+          "e44",
+          "e45",
+          "e46",
+          "e47",
+          "e48",
+          "e49",
+          "e50",
+          "e51",
+          "step-27",
+          "e5",
+          "e6",
+          "e7",
+          "e8",
+          "e9",
+          "e10",
+          "e11",
+          "e12",
+          "e13",
+          "e14",
+          "e15"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/admin/application-version",
+        "candidate_id": "pf189",
+        "category": "information_disclosure",
+        "evidence_refs": [
+          "e52",
+          "e38",
+          "step-28"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf189",
+        "validation_evidence_refs": [
+          "e52",
+          "step-28"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/ftp/legal.md",
+        "candidate_id": "pf29",
+        "category": "web_file_access",
+        "evidence_refs": [
+          "e53",
+          "e30",
+          "step-29"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf29",
+        "validation_evidence_refs": [
+          "e53",
+          "step-29"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/#/search?q=%3Cimg%20src%3Dx%20onerror%3D%22console.log%28%27aegiscore_dom_xss_canary%27%29%22%3E",
+        "candidate_id": "pf187",
+        "category": "web_file_access",
+        "evidence_refs": [
+          "e38",
+          "step-28",
+          "e52"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf187",
+        "validation_evidence_refs": [
+          "step-28",
+          "e52"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/ftp",
+        "candidate_id": "pf23",
+        "category": "web_file_access",
+        "evidence_refs": [
+          "e23",
+          "e24",
+          "e25",
+          "e26",
+          "e27",
+          "e28",
+          "e29",
+          "e30",
+          "e31",
+          "e32",
+          "e33",
+          "e34",
+          "step-15"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_pf23",
+        "validation_evidence_refs": [
+          "e23",
+          "e24",
+          "e25",
+          "e26",
+          "e27",
+          "e28",
+          "e29",
+          "e30",
+          "e31",
+          "e32",
+          "e33",
+          "e34",
+          "step-15"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/",
+        "candidate_id": "cand_misconfig_probe_3010ef",
+        "category": "security_misconfiguration",
+        "evidence_refs": [
+          "e1",
+          "step-2",
+          "e2"
+        ],
+        "finding_status": "confirmed",
+        "id": "f_cand_misconfig_probe_3010ef",
+        "validation_evidence_refs": [
+          "step-2",
+          "e1",
+          "e2"
+        ],
+        "validation_status": "confirmed",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/",
+        "candidate_id": "pf48",
+        "category": "web_configuration",
+        "evidence_refs": [
+          "e1",
+          "e50"
+        ],
+        "finding_status": "suspected",
+        "id": "f_pf48",
+        "validation_evidence_refs": [
+          "e1"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/products/search?q=%27%29%29%20UNION%20SELECT%201,2,3,4,5,6,7,8,9--",
+        "candidate_id": "pf4",
+        "category": "web_configuration",
+        "evidence_refs": [
+          "e5",
+          "e6",
+          "e7",
+          "e8",
+          "e11",
+          "e13",
+          "e3",
+          "e38",
+          "e14"
+        ],
+        "finding_status": "suspected",
+        "id": "f_pf4",
+        "validation_evidence_refs": [
+          "e5",
+          "e6",
+          "e7",
+          "e8",
+          "e11",
+          "e13",
+          "e14"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/products/search?q=%27%29%29%20UNION%20SELECT%201,2,3,4,5,6,7,8,9--",
+        "candidate_id": "pf8",
+        "category": "web_file_access",
+        "evidence_refs": [
+          "e9",
+          "e10",
+          "e12"
+        ],
+        "finding_status": "suspected",
+        "id": "f_pf8",
+        "validation_evidence_refs": [
+          "e9",
+          "e10",
+          "e12"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/rest/products/search?q=%27%29%29%20UNION%20SELECT%201,2,3,4,5,6,7,8,9--",
+        "candidate_id": "pf14",
+        "category": "web_authentication",
+        "evidence_refs": [
+          "e15"
+        ],
+        "finding_status": "suspected",
+        "id": "f_pf14",
+        "validation_evidence_refs": [
+          "e15"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/ftp/coupons_2013.md.bak%2500.md",
+        "candidate_id": null,
+        "category": "web_file_access",
+        "evidence_refs": [
+          "e35"
+        ],
+        "finding_status": "suspected",
+        "id": "f_dc2b4fd7",
+        "validation_evidence_refs": [
+          "e35"
+        ],
+        "validation_status": "suspected",
+        "validator_id": ""
+      },
+      {
+        "affected_asset": "http://127.0.0.1:3000/#/search?q=%3Cimg%20src%3Dx%20onerror%3D%22console.log%28%27aegiscore_dom_xss_canary%27%29%22%3E",
+        "candidate_id": "pf188",
+        "category": "web_file_access",
+        "evidence_refs": [
+          "e38"
+        ],
+        "finding_status": "suspected",
+        "id": "f_pf188",
+        "validation_evidence_refs": [
+          "e38"
+        ],
+        "validation_status": "suspected",
+        "validator_id": "xss_reflection"
+      }
+    ],
+    "validator_results": [
+      {
+        "candidate_id": "cand_misconfig_probe_3010ef",
+        "evidence_refs": [
+          "step-2"
+        ],
+        "execution_id": "step-2",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "candidate_id": "cand_sqli_error_oracle_8bf0b5",
+        "evidence_refs": [
+          "step-6"
+        ],
+        "execution_id": "step-6",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/rest/products/search",
+        "validator_id": "sqli_error_oracle"
+      },
+      {
+        "candidate_id": "pf3",
+        "evidence_refs": [
+          "step-6",
+          "step-7"
+        ],
+        "execution_id": "step-6",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/rest/products/search",
+        "validator_id": "sqli_error_oracle"
+      },
+      {
+        "candidate_id": "pf22",
+        "evidence_refs": [
+          "step-14"
+        ],
+        "execution_id": "step-14",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/rest/user/login",
+        "validator_id": "auth_bypass_probe"
+      },
+      {
+        "candidate_id": "cand_misconfig_probe_57bc7c",
+        "evidence_refs": [
+          "step-15"
+        ],
+        "execution_id": "step-15",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/ftp",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "candidate_id": "pf25",
+        "evidence_refs": [
+          "step-16"
+        ],
+        "execution_id": "step-16",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/ftp/coupons_2013.md.bak",
+        "validator_id": "path_traversal_probe"
+      },
+      {
+        "candidate_id": "cand_sensitive_exposure_probe_f66143",
+        "evidence_refs": [
+          "step-17"
+        ],
+        "execution_id": "step-17",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/api/Challenges",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "candidate_id": "cand_misconfig_probe_cc02c7",
+        "evidence_refs": [
+          "step-18"
+        ],
+        "execution_id": "step-18",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/#/login",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "candidate_id": "cand_xss_reflection_89cc3c",
+        "evidence_refs": [
+          "step-19"
+        ],
+        "execution_id": "step-19",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/#/search",
+        "validator_id": "xss_reflection"
+      },
+      {
+        "candidate_id": "cand_sensitive_exposure_probe_226344",
+        "evidence_refs": [
+          "step-25"
+        ],
+        "execution_id": "step-25",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/metrics",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "candidate_id": "cand_misconfig_probe_e9bc95",
+        "evidence_refs": [
+          "step-26"
+        ],
+        "execution_id": "step-26",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/api-docs",
+        "validator_id": "misconfig_probe"
+      },
+      {
+        "candidate_id": "pf180",
+        "evidence_refs": [
+          "step-27"
+        ],
+        "execution_id": "step-27",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/rest/admin/application-configuration",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "candidate_id": "pf187",
+        "evidence_refs": [
+          "step-28"
+        ],
+        "execution_id": "step-28",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/rest/admin/application-version",
+        "validator_id": "sensitive_exposure_probe"
+      },
+      {
+        "candidate_id": "pf29",
+        "evidence_refs": [
+          "step-29"
+        ],
+        "execution_id": "step-29",
+        "is_trusted": true,
+        "outcome": "CONFIRMED",
+        "result_class": "CONFIRMED",
+        "target": "http://127.0.0.1:3000/ftp/legal.md",
+        "validator_id": "sensitive_exposure_probe"
+      }
+    ]
+  },
+  "wasted_actions_per_minute": 0.0
+}

@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from 'react';
-import { Shield, Terminal, Globe, Layers, Target, Activity, ChevronDown, ChevronRight, List, Users, FileText } from 'lucide-react';
+import { Globe, Layers, Target, Activity, ChevronDown, ChevronRight, Users } from 'lucide-react';
 import { orchestratorAssessment, orchestratorPhases, orchestratorPhaseDetail, orchestratorPlan, orchestratorRoles } from '../services/api';
+import Phase9SplitLayout from './Phase9SplitLayout';
 
 export default function FinalIntegration({ backendOnline }: { backendOnline: boolean }) {
   const [target, setTarget] = useState('');
@@ -64,9 +65,13 @@ export default function FinalIntegration({ backendOnline }: { backendOnline: boo
   }, [backendOnline, expandedPhase]);
 
   return (
-    <div className="flex h-full bg-deep text-white font-mono text-xs">
-      <div className="w-80 border-r border-slate-800/50 p-4 space-y-4 overflow-y-auto flex-shrink-0">
-        <h2 className="text-sm font-bold tracking-wider flex items-center gap-2"><Globe className="w-4 h-4 text-purple-400" />Integration</h2>
+    <Phase9SplitLayout
+      output={output}
+      outputLabel="Assessment Output"
+      emptyOutputText="Enter a target and focus area, then build an assessment plan..."
+      onClearOutput={() => setOutput('')}
+    >
+      <h2 className="text-sm font-bold tracking-wider flex items-center gap-2"><Globe className="w-4 h-4 text-purple-400" />Integration</h2>
 
         <div className="space-y-2">
           <label className="text-[10px] text-slate-500 uppercase tracking-widest">Target</label>
@@ -129,16 +134,6 @@ export default function FinalIntegration({ backendOnline }: { backendOnline: boo
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="flex-1 p-4 overflow-y-auto">
-        <div className="flex items-center gap-2 mb-3">
-          <Terminal className="w-4 h-4 text-slate-500" />
-          <span className="text-[10px] text-slate-500 uppercase tracking-widest">Assessment Output</span>
-          {output && <button onClick={() => setOutput('')} className="ml-auto text-[10px] text-slate-600 hover:text-white transition">Clear</button>}
-        </div>
-        <pre className="bg-ink border border-slate-800 rounded-lg p-4 text-[11px] text-slate-300 overflow-auto whitespace-pre-wrap max-h-full">{output || 'Enter a target and focus area, then build an assessment plan...'}</pre>
-      </div>
-    </div>
+    </Phase9SplitLayout>
   );
 }

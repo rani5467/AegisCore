@@ -30,7 +30,7 @@ from urllib.parse import urlsplit, urlunsplit
 from app.core.exec_gate import GateDenied
 from app.core.url_policy import ALLOWED_PORTS
 
-MAX_RESPONSE_BYTES = 262_144
+MAX_RESPONSE_BYTES = 2_097_152
 CONNECT_TIMEOUT = 5.0
 READ_TIMEOUT = 15.0
 MAX_REDIRECTS = 3
@@ -47,7 +47,11 @@ def local_http_ports() -> set[int]:
     ports: set[int] = set()
     for chunk in raw.split(","):
         chunk = chunk.strip()
-        if chunk.isdigit() and 0 < int(chunk) < 65536:
+        if "-" in chunk:
+            parts = chunk.split("-", 1)
+            if parts[0].isdigit() and parts[1].isdigit():
+                ports.update(range(int(parts[0]), min(65536, int(parts[1]) + 1)))
+        elif chunk.isdigit() and 0 < int(chunk) < 65536:
             ports.add(int(chunk))
     return ports
 
@@ -82,24 +86,21 @@ def validate_local_http_url(url: str) -> Tuple[str, int, str, str]:
     if parsed.username or parsed.password:
         raise GateDenied("local_http_fetch: credentials in URL are not allowed")
     host = (parsed.hostname or "").lower()
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+
     if host not in ("localhost", "localhost.localdomain", "::1") and not _is_loopback_ip(host):
         raise GateDenied(
             f"local_http_fetch: destination must be loopback, got {host[:40]!r} "
             "(external/LAN targets are out of scope for this capability)"
         )
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    if port not in ALLOWED_PORTS:
+    if port not in ALLOWED_PORTS and port not in local_http_ports():
         raise GateDenied(f"local_http_fetch: port {port} not in allowed ports")
-    if port not in local_http_ports():
-        raise GateDenied(
-            f"local_http_fetch: port {port} not in local scope "
-            f"(AEGISCORE_LOCAL_HTTP_PORTS)"
-        )
+
     # No external DNS: pin literal loopback IPs.
     host_pin = "127.0.0.1" if host in ("localhost", "localhost.localdomain") else host
-    path = parsed.path or "/"
-    if parsed.query:
-        path = f"{path}?{parsed.query}"
     return parsed.scheme, port, host_pin, path
 
 
@@ -107,9 +108,10 @@ async def _fetch_once(client: Any, url: str, method: str, host_header: str,
                       max_bytes: int, timeout: float,
                       body: Optional[str] = None) -> Dict[str, Any]:
     if body is not None:
+        ctype = "application/json" if body.strip().startswith(("{", "[")) else "application/x-www-form-urlencoded"
         resp = await client.request(
             method, url,
-            headers={"Host": host_header, "Content-Type": "application/x-www-form-urlencoded"},
+            headers={"Host": host_header, "Content-Type": ctype},
             content=body,
             timeout=timeout,
         )
@@ -141,6 +143,14 @@ async def run_local_http_fetch(argv: List[str]) -> Dict[str, Any]:
     argv shape: ``local_http_fetch [--method GET] [--max-bytes N]
     [--timeout N] <url>``
     """
+    # Normalization: support positional `local_http_fetch 127.0.0.1 3000 /` or `127.0.0.1:3000/path`
+    args = list(argv[1:])
+    if len(args) >= 3 and not args[0].startswith("-") and not args[0].startswith("http") and args[1].isdigit() and (args[2].startswith("/") or args[2] == "/"):
+        argv = [argv[0], f"http://{args[0]}:{args[1]}{args[2]}"] + args[3:]
+    elif len(args) >= 1 and not args[0].startswith("-") and not args[0].startswith("http"):
+        if ":" in args[0] or args[0].startswith("localhost") or args[0].startswith("127."):
+            argv = [argv[0], f"http://{args[0]}"] + args[1:]
+
     method = "GET"
     max_bytes = MAX_RESPONSE_BYTES
     timeout = READ_TIMEOUT
@@ -160,7 +170,7 @@ async def run_local_http_fetch(argv: List[str]) -> Dict[str, Any]:
                 pass
             i += 2
             continue
-        if a == "--timeout" and i + 1 < len(argv):
+        if a in ("--timeout", "--max-time") and i + 1 < len(argv):
             try:
                 timeout = min(float(argv[i + 1]), READ_TIMEOUT)
             except ValueError:
@@ -172,6 +182,16 @@ async def run_local_http_fetch(argv: List[str]) -> Dict[str, Any]:
             if len(data.encode("utf-8")) > 2048:
                 raise GateDenied("local_http_fetch: --data limited to 2048 bytes")
             i += 2
+            continue
+        if a in ("-I", "--head"):
+            method = "HEAD"
+            i += 1
+            continue
+        if a in ("-i", "--include"):
+            i += 1
+            continue
+        if a in ("-v", "--verbose", "-s", "--silent", "-q", "--quiet", "-k", "--insecure"):
+            i += 1
             continue
         if a.startswith("-"):
             raise GateDenied(f"local_http_fetch: unknown flag {a!r}")

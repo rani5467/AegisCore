@@ -77,17 +77,37 @@ def _tool_fn(name):
 
 
 @pytest.mark.asyncio
-async def test_run_find_argv_is_gate_valid(monkeypatch):
+async def test_run_find_argv_is_gate_valid(tmp_path, monkeypatch):
+    from app.core.tenant_context import ContextLifecycle, TenantContext, current_tenant_ctx
+
     captured = {}
+    monkeypatch.setenv("AEGISCORE_UPLOADS_DIR", str(tmp_path / "uploads"))
 
     async def fake_run_tool(tool, cmd, **kw):
         captured.update(cmd=cmd)
         return "ok"
 
     monkeypatch.setattr(mcp_bridge_module(), "run_tool", fake_run_tool)
-    await _tool_fn("run_find")("/tmp", pattern="*.pcap", type="f")
+    lc = ContextLifecycle(context_type="test")
+    ctx = TenantContext(
+        user_id=1,
+        username="tester",
+        organization_id="org-p1f",
+        workspace_id="ws-p1f",
+        organization_role="admin",
+        workspace_role="operator",
+        scope="workspace",
+        lifecycle=lc,
+    )
+    tok = current_tenant_ctx.set(ctx)
+    try:
+        await _tool_fn("run_find")(".", pattern="*.pcap", type="f")
+    finally:
+        lc.close(reason="test_done")
+        current_tenant_ctx.reset(tok)
     assert "2>/dev/null" not in captured["cmd"]
-    assert captured["cmd"][:2] == ["find", "/tmp"]
+    assert captured["cmd"][0] == "find"
+    assert "/tenants/" in captured["cmd"][1]
 
 
 def mcp_bridge_module():
@@ -162,8 +182,39 @@ async def test_metasploit_rejects_disallowed_verbs(monkeypatch):
     assert "[!]" in out and "not allowed" in out
 
 
+from contextlib import contextmanager
+
+
+@contextmanager
+def _p1f_tenant_ctx(tmp_path=None, monkeypatch=None):
+    from app.core.tenant_context import ContextLifecycle, TenantContext, current_tenant_ctx
+
+    if tmp_path is not None and monkeypatch is not None:
+        monkeypatch.setenv("AEGISCORE_UPLOADS_DIR", str(tmp_path / "uploads"))
+        monkeypatch.setenv("AEGISCORE_REPORTS_DIR", str(tmp_path / "reports"))
+        monkeypatch.setenv("AEGISCORE_EVIDENCE_LOG_DIR", str(tmp_path / "evidence_logs"))
+
+    lc = ContextLifecycle(context_type="test")
+    ctx = TenantContext(
+        user_id=1,
+        username="tester",
+        organization_id="org-p1f",
+        workspace_id="ws-p1f",
+        organization_role="admin",
+        workspace_role="operator",
+        scope="workspace",
+        lifecycle=lc,
+    )
+    tok = current_tenant_ctx.set(ctx)
+    try:
+        yield ctx
+    finally:
+        lc.close(reason="test_done")
+        current_tenant_ctx.reset(tok)
+
+
 @pytest.mark.asyncio
-async def test_tcp_client_no_longer_builds_python_command(monkeypatch):
+async def test_tcp_client_no_longer_builds_python_command(tmp_path, monkeypatch):
     """The native service is used directly — no subprocess at all."""
     import asyncio as _aio
 
@@ -175,13 +226,14 @@ async def test_tcp_client_no_longer_builds_python_command(monkeypatch):
     server = await _aio.start_server(fake_server, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     async with server:
-        out = await _tool_fn("run_tcp_client")("127.0.0.1", port,
-                                               send_data="ping\n")
+        with _p1f_tenant_ctx(tmp_path, monkeypatch):
+            out = await _tool_fn("run_tcp_client")("127.0.0.1", port,
+                                                   send_data="ping\n")
         assert "hello" in out
 
 
 @pytest.mark.asyncio
-async def test_tcp_interact_multi_step_single_connection(monkeypatch):
+async def test_tcp_interact_multi_step_single_connection(tmp_path, monkeypatch):
     import asyncio as _aio
     lines = [b"name:", b"menu:"]
     conns = []
@@ -203,8 +255,9 @@ async def test_tcp_interact_multi_step_single_connection(monkeypatch):
     steps = [{"send": "admin\n", "expect": "menu:"},
              {"send": "secret\n"}]
     async with server:
-        out = await _tool_fn("run_tcp_interact")(
-            "127.0.0.1", port, steps_json=__import__("json").dumps(steps))
+        with _p1f_tenant_ctx(tmp_path, monkeypatch):
+            out = await _tool_fn("run_tcp_interact")(
+                "127.0.0.1", port, steps_json=__import__("json").dumps(steps))
         parsed = __import__("json").loads(out)
     assert parsed["success"] is True
     assert len(conns) == 1          # ONE connection for the whole session
@@ -221,7 +274,7 @@ def test_identity_defaults_to_explicit_unauthenticated_name():
 
 
 @pytest.mark.asyncio
-async def test_run_tool_uses_context_identity(monkeypatch):
+async def test_run_tool_uses_context_identity(tmp_path, monkeypatch):
     from app.core.request_identity import set_current_user
     set_current_user("analyst-9")
     captured = {}
@@ -237,7 +290,8 @@ async def test_run_tool_uses_context_identity(monkeypatch):
     import importlib
     m = mcp_bridge_module()
     importlib.reload  # keep reference stable
-    out = await m.run_tool("ls", ["ls"])
+    with _p1f_tenant_ctx(tmp_path, monkeypatch):
+        out = await m.run_tool("ls", ["ls"])
     assert captured["user"] == "analyst-9"
 
 

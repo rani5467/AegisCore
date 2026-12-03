@@ -1,1 +1,0 @@
-# Nmap 7.99 scan initiated Wed Apr 22 12:26:17 2026 as: /usr/lib/nmap/nmap --privileged -sV -p- -oN nmap_scan_10.128.146.60.nmap 10.128.146.60

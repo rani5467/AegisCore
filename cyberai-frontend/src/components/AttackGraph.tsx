@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ReactFlow,
   Background,
@@ -12,6 +12,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Cpu, Target, AlertTriangle, Shield, Link2 } from 'lucide-react'
+import { getGraphAttack, getGraphChains } from '../services/api'
+import { getApiErrorMessage } from '../utils/apiError'
 
 const PHASE_COLORS: Record<string, string> = {
   recon: '#3b82f6',
@@ -59,9 +61,9 @@ const CHAIN_TYPE_ICON: Record<string, string> = {
   OBJECTIVE: '🎯',
 }
 
-function ChainNodeView({ data }: NodeProps) {
-  const typeColor = CHAIN_TYPE_COLORS[data.type] || '#94a3b8'
-  const statusColor = CHAIN_STATUS_COLORS[data.status] || '#64748b'
+function ChainNodeView({ data }: { data: any }) {
+  const typeColor = CHAIN_TYPE_COLORS[data?.type] || '#94a3b8'
+  const statusColor = CHAIN_STATUS_COLORS[data?.status] || '#64748b'
   return (
     <div
       className="rounded-2xl border-2 px-4 py-3 shadow-lg min-w-[180px]"
@@ -73,21 +75,21 @@ function ChainNodeView({ data }: NodeProps) {
     >
       <Handle type="target" position={Position.Top} style={{ background: statusColor }} />
       <div className="flex items-center gap-2 mb-1">
-        <span className="text-lg">{CHAIN_TYPE_ICON[data.type] || '❓'}</span>
+        <span className="text-lg">{CHAIN_TYPE_ICON[data?.type] || '❓'}</span>
         <span className="text-[10px] font-black uppercase tracking-widest" style={{ color: typeColor }}>
-          {data.type}
+          {data?.type}
         </span>
         <span className="text-[10px] ml-auto" style={{ color: statusColor }}>
-          {CHAIN_STATUS_DOT[data.status] || '●'} {data.status}
+          {CHAIN_STATUS_DOT[data?.status] || '●'} {data?.status}
         </span>
       </div>
-      <div className="text-xs text-white font-medium leading-tight">{data.label}</div>
+      <div className="text-xs text-white font-medium leading-tight">{data?.label}</div>
       <div className="flex items-center gap-2 mt-2">
         <span className="text-[9px] uppercase tracking-wider text-slate-500">
-          conf {data.confidence}
+          conf {data?.confidence}
         </span>
-        {data.value_class && (
-          <span className="text-[9px] text-slate-500">{data.value_class}</span>
+        {data?.value_class && (
+          <span className="text-[9px] text-slate-500">{data?.value_class}</span>
         )}
       </div>
       <Handle type="source" position={Position.Bottom} style={{ background: statusColor }} />
@@ -95,27 +97,27 @@ function ChainNodeView({ data }: NodeProps) {
   )
 }
 
-function TechniqueNode({ data }: NodeProps) {
+function TechniqueNode({ data }: { data: any }) {
   return (
     <div
       className="rounded-2xl border-2 px-4 py-3 shadow-lg min-w-[180px]"
       style={{
-        borderColor: data.color || '#334155',
+        borderColor: data?.color || '#334155',
         background: 'rgba(15, 23, 42, 0.95)',
         backdropFilter: 'blur(12px)',
       }}
     >
       <Handle type="target" position={Position.Top} style={{ background: '#3b82f6' }} />
       <div className="flex items-center gap-2 mb-1">
-        <span className="text-lg">{data.icon || '❓'}</span>
-        <span className="text-[10px] font-black uppercase tracking-widest" style={{ color: data.color }}>
-          {data.id}
+        <span className="text-lg">{data?.icon || '❓'}</span>
+        <span className="text-[10px] font-black uppercase tracking-widest" style={{ color: data?.color }}>
+          {data?.id}
         </span>
       </div>
-      <div className="text-xs text-white font-medium leading-tight">{data.label}</div>
+      <div className="text-xs text-white font-medium leading-tight">{data?.label}</div>
       <div className="flex items-center gap-2 mt-2">
-        <span className="text-[9px] uppercase tracking-wider text-slate-500">{data.tactic}</span>
-        {data.port && <span className="text-[9px] text-slate-500">:{data.port}</span>}
+        <span className="text-[9px] uppercase tracking-wider text-slate-500">{data?.tactic}</span>
+        {data?.port && <span className="text-[9px] text-slate-500">:{data?.port}</span>}
       </div>
       <Handle type="source" position={Position.Bottom} style={{ background: '#3b82f6' }} />
     </div>
@@ -130,7 +132,31 @@ interface GraphData {
 }
 
 interface Props {
-  call: (endpoint: string, method?: string, body?: any) => Promise<any>
+  call?: (endpoint: string, method?: string, body?: any) => Promise<any>
+}
+
+function layoutChainGraph(res: any) {
+  const laidOut = res.graph.nodes.map((n: any, i: number) => ({
+    ...n,
+    position: { x: 250, y: i * 120 + 20 },
+  }))
+  const formattedNodes = laidOut.map((n: any) => ({ ...n, type: 'chain' }))
+  const formattedEdges = (res.graph.edges || []).map((e: any, i: number) => ({
+    ...e,
+    id: e.id || `ce${i}`,
+    label: e.type,
+    style: { stroke: '#f59e0b', strokeWidth: 1.5 },
+    labelStyle: { fill: '#94a3b8', fontSize: 9 },
+  }))
+  return { laidOut, formattedNodes, formattedEdges }
+}
+
+function layoutTechniqueGraph(res: any) {
+  const laidOut = (res.graph.nodes || []).map((n: any, i: number) => ({
+    ...n,
+    position: { x: 250, y: i * 140 + 20 },
+  }))
+  return { laidOut, edges: res.graph.edges || [] }
 }
 
 export default function AttackGraph({ call }: Props) {
@@ -139,84 +165,127 @@ export default function AttackGraph({ call }: Props) {
   const [chains, setChains] = useState<any[]>([])
   const [chainSummary, setChainSummary] = useState<any>(null)
   const [view, setView] = useState<'techniques' | 'chains'>('chains')
+  const viewRef = useRef<'techniques' | 'chains'>('chains')
+  viewRef.current = view
   const [loading, setLoading] = useState(true)
+  const [chainError, setChainError] = useState<string | null>(null)
+  const [techniqueError, setTechniqueError] = useState<string | null>(null)
 
-  const [nodes, setNodes, onNodesChange] = useNodesState([])
-  const [edges, setEdges, onEdgesChange] = useEdgesState([])
+  const [nodes, setNodes, onNodesChange] = useNodesState<any>([])
+  const [edges, setEdges, onEdgesChange] = useEdgesState<any>([])
 
   useEffect(() => {
-    if (!call) return
+    let active = true
     setLoading(true)
+    setChainError(null)
+    setTechniqueError(null)
+
     // Phase 6: the same graph infra now also serves the deterministic
     // mission attack chains (same router /graph, same React Flow shape).
-    call('/api/v1/graph/chains', 'GET')
+    getGraphChains(call)
       .then((res: any) => {
+        if (!active) return
         if (res?.graph?.nodes?.length > 0) {
-          const laidOut = res.graph.nodes.map((n: any, i: number) => ({
-            ...n,
-            position: { x: 250, y: i * 120 + 20 },
-          }))
-          setNodes(laidOut.map((n: any) => ({ ...n, type: 'chain' })))
-          setEdges(
-            (res.graph.edges || []).map((e: any, i: number) => ({
-              ...e,
-              id: e.id || `ce${i}`,
-              label: e.type,
-              style: { stroke: '#f59e0b', strokeWidth: 1.5 },
-              labelStyle: { fill: '#94a3b8', fontSize: 9 },
-            })),
-          )
+          const { laidOut, formattedNodes, formattedEdges } = layoutChainGraph(res)
+          if (viewRef.current === 'chains') {
+            setNodes(formattedNodes)
+            setEdges(formattedEdges)
+            setGraph({ nodes: laidOut, edges: res.graph.edges || [] })
+          }
+          setChains(res.chains || [])
+          setChainSummary(res.summary)
+        }
+      })
+      .catch((err) => {
+        if (active) setChainError(getApiErrorMessage(err, 'Unable to load mission chains'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    getGraphAttack(call)
+      .then((res: any) => {
+        if (!active || !res?.graph) return
+        const { laidOut, edges: techEdges } = layoutTechniqueGraph(res)
+        if (viewRef.current === 'techniques') {
+          setNodes(laidOut)
+          setEdges(techEdges)
+          setGraph({ nodes: laidOut, edges: techEdges })
+        }
+        setStats({
+          total_nodes: res.total_nodes,
+          total_edges: res.total_edges,
+          findings_count: res.findings_count,
+          cvss: res.cvss_scores,
+        })
+      })
+      .catch((err) => {
+        if (active) setTechniqueError(getApiErrorMessage(err, 'Unable to load ATT&CK techniques'))
+      })
+
+    return () => {
+      active = false
+    }
+  }, [call, setNodes, setEdges])
+
+  const showChains = useCallback(() => {
+    viewRef.current = 'chains'
+    setView('chains')
+    setChainError(null)
+    getGraphChains(call)
+      .then((res: any) => {
+        if (viewRef.current !== 'chains') return
+        if (res?.graph?.nodes?.length > 0) {
+          const { laidOut, formattedNodes, formattedEdges } = layoutChainGraph(res)
+          setNodes(formattedNodes)
+          setEdges(formattedEdges)
           setGraph({ nodes: laidOut, edges: res.graph.edges || [] })
           setChains(res.chains || [])
           setChainSummary(res.summary)
-          setView('chains')
+        } else {
+          setNodes([])
+          setEdges([])
+          setGraph(null)
+          setChains(res?.chains || [])
+          setChainSummary(res?.summary || null)
         }
       })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-
-    call('/api/v1/graph/attack', 'GET')
-      .then((res: any) => {
-        if (res?.graph) {
-          const laidOut = res.graph.nodes.map((n: any, i: number) => ({
-            ...n,
-            position: { x: 250, y: i * 140 + 20 },
-          }))
-          if (view === 'techniques') {
-            setNodes(laidOut)
-            setEdges(res.graph.edges || [])
-            setGraph(res.graph)
-          }
-          if (!stats) {
-            setStats({
-              total_nodes: res.total_nodes,
-              total_edges: res.total_edges,
-              findings_count: res.findings_count,
-              cvss: res.cvss_scores,
-            })
-          }
+      .catch((err) => {
+        if (viewRef.current === 'chains') {
+          setChainError(getApiErrorMessage(err, 'Unable to load mission chains'))
         }
       })
-      .catch(() => {})
-  }, [call, setNodes, setEdges, view, stats])
+  }, [call, setNodes, setEdges])
 
   const showTechniques = useCallback(() => {
+    viewRef.current = 'techniques'
     setView('techniques')
-    call('/api/v1/graph/attack', 'GET').then((res: any) => {
-      if (res?.graph) {
-        const laidOut = res.graph.nodes.map((n: any, i: number) => ({
-          ...n,
-          position: { x: 250, y: i * 140 + 20 },
-        }))
-        setNodes(laidOut)
-        setEdges(res.graph.edges || [])
-        setGraph(res.graph)
-      }
-    })
+    setTechniqueError(null)
+    getGraphAttack(call)
+      .then((res: any) => {
+        if (viewRef.current !== 'techniques') return
+        if (res?.graph) {
+          const { laidOut, edges: techEdges } = layoutTechniqueGraph(res)
+          setNodes(laidOut)
+          setEdges(techEdges)
+          setGraph({ nodes: laidOut, edges: techEdges })
+          setStats({
+            total_nodes: res.total_nodes,
+            total_edges: res.total_edges,
+            findings_count: res.findings_count,
+            cvss: res.cvss_scores,
+          })
+        }
+      })
+      .catch((err) => {
+        if (viewRef.current === 'techniques') {
+          setTechniqueError(getApiErrorMessage(err, 'Unable to load ATT&CK techniques'))
+        }
+      })
   }, [call, setNodes, setEdges])
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full min-h-[600px] flex flex-col">
       {/* Header */}
       <div className="p-4 border-b border-slate-800/50 shrink-0">
         <h2 className="text-sm font-black uppercase tracking-widest flex items-center gap-2">
@@ -224,7 +293,7 @@ export default function AttackGraph({ call }: Props) {
         </h2>
         <div className="flex gap-2 mt-3">
           <button
-            onClick={() => setView('chains')}
+            onClick={showChains}
             className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${
               view === 'chains'
                 ? 'bg-nexus-blue/20 border-nexus-blue text-nexus-blue'
@@ -244,6 +313,12 @@ export default function AttackGraph({ call }: Props) {
             Techniques
           </button>
         </div>
+        {view === 'chains' && chainError && (
+          <p role="alert" className="mt-3 text-[10px] text-alert-red">Mission chains unavailable: {chainError}</p>
+        )}
+        {view === 'techniques' && techniqueError && (
+          <p role="alert" className="mt-3 text-[10px] text-alert-red">ATT&amp;CK techniques unavailable: {techniqueError}</p>
+        )}
       </div>
 
       {/* Stats bar */}
@@ -312,11 +387,19 @@ export default function AttackGraph({ call }: Props) {
       )}
 
       {/* React Flow canvas */}
-      <div className="flex-1">
+      <div className="flex-1 min-h-[420px]">
         {loading ? (
           <div className="flex items-center justify-center h-full text-slate-500 text-xs">Loading attack graph...</div>
+        ) : view === 'chains' && chainError ? (
+          <div className="flex items-center justify-center h-full text-alert-red text-xs">Mission-chain data could not be loaded.</div>
+        ) : view === 'techniques' && techniqueError && nodes.length === 0 ? (
+          <div className="flex items-center justify-center h-full text-alert-red text-xs">ATT&amp;CK technique data could not be loaded.</div>
         ) : nodes.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-slate-500 text-xs">No mission chains yet — run a mission to see the attack graph</div>
+          <div className="flex items-center justify-center h-full text-slate-500 text-xs">
+            {view === 'techniques'
+              ? 'No ATT&CK techniques detected yet — run a mission or scan to populate the graph'
+              : 'No mission chains yet — run a mission to see the attack graph'}
+          </div>
         ) : (
           <ReactFlow
             nodes={nodes}

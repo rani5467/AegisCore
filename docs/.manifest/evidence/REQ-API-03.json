@@ -1,0 +1,18 @@
+{
+  "requirement_id": "REQ-API-03",
+  "verification_level": "integration",
+  "verification_command": "python3 -m unittest backend/tests/test_auxiliary_routers.py",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "backend/app/api/": "2d0dd82cebf3f81c641d39a55e3eff71d01291a1e5ca266ef8494dc47dec509c"
+  },
+  "exit_code": 0,
+  "status": "ACCEPTED_LIMITATION",
+  "waiver_verified": true,
+  "output_summary": "Accepted limitation with approved waiver: All 35 auxiliary router modules enforce JWT token authentication, and 25 execution-triggering endpoi...",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

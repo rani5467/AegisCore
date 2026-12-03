@@ -2,10 +2,17 @@ import aiohttp
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.orm import Session
 from app.core import config
+from app.core.tenant_context import (
+    ContextLifecycle,
+    current_tenant_ctx,
+    resolve_optional_tenant_context,
+)
 from app.core.url_policy import assert_pinned_host as _pin
 from app.api.auth import get_current_user
+from app.db.session import get_db
 
 _logger = logging.getLogger(__name__)
 
@@ -55,9 +62,24 @@ async def get_cve_feed(limit: int = 20):
     return {"cves": [], "source": "API Unavailable", "total": 0}
 
 @router.get("/ioc-check/{indicator}")
-async def check_ioc(indicator: str, user=Depends(get_current_user)):
+async def check_ioc(
+    indicator: str,
+    request: Request,
+    user=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     """Smart IOC routing: Uses Free Authless APIs (CIRCL, EmailRep) or VT for IPs"""
     indicator = indicator.strip()
+
+    _tc_lifecycle = ContextLifecycle(context_type="request")
+    _tenant_ctx = resolve_optional_tenant_context(
+        db=db,
+        current_user=user,
+        org_selector=request.headers.get("X-Organization-ID"),
+        ws_selector=request.headers.get("X-Workspace-ID"),
+        request_id=request.headers.get("X-Request-ID") or request.headers.get("X-Correlation-ID"),
+        lifecycle=_tc_lifecycle,
+    )
     
     # 1. CVE Check (CIRCL CVE Search)
     if re.match(r"^CVE-\d{4}-\d{4,}$", indicator, re.IGNORECASE):
@@ -124,7 +146,24 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
             return {"error": "EmailRep API inaccessible."}
 
     # 4. IP / Domain Fallback (VirusTotal - Requires API Key)
-    vt_key = config.VIRUSTOTAL_API_KEY
+    from app.core import vault
+    vt_key = None
+    try:
+        if _tenant_ctx is not None and _tenant_ctx.organization_id:
+            _ctx_token = current_tenant_ctx.set(_tenant_ctx)
+            try:
+                _caller_user = f"user:{_tenant_ctx.user_id}" if _tenant_ctx.user_id is not None else "system"
+                vt_key = vault.get_runtime_credential(
+                    "virustotal",
+                    db=db,
+                    organization_id=_tenant_ctx.organization_id,
+                    user=_caller_user,
+                )
+            finally:
+                current_tenant_ctx.reset(_ctx_token)
+    finally:
+        _tc_lifecycle.close(reason="request_completed")
+    vt_key = vt_key or config.VIRUSTOTAL_API_KEY
     if vt_key:
         is_ip = re.match(r"^\d{1,3}(\.\d{1,3}){3}$", indicator)
         endpoint = f"https://www.virustotal.com/api/v3/ip_addresses/{indicator}" if is_ip else f"https://www.virustotal.com/api/v3/domains/{indicator}"
@@ -143,6 +182,8 @@ async def check_ioc(indicator: str, user=Depends(get_current_user)):
                             }
                         }
         except Exception as _e:
-            _logger.warning("VT check failed for %s: %s", indicator, _e)
+            _logger.warning("VirusTotal lookup failed for %s: %s", indicator, vault.redact_secrets(str(_e)))
+        finally:
+            del vt_key
     
     return {"error": "Les IPs et Domaines requièrent une clé VirusTotal. Les APIs gratuites supportent: Hashes (MD5/SHA1/SHA256), CVEs (CVE-XXXX-XXXX), et Emails."}

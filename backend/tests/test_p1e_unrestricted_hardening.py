@@ -49,16 +49,18 @@ def test_flag_on_without_ack_still_restricted(monkeypatch):
         validate_exec_request(ExecRequest.from_string(_deny_cmd(), source="test"))
 
 
-def test_flag_on_with_matching_boot_ack_activates(monkeypatch):
+def test_flag_on_with_matching_boot_ack_still_enforces_host_and_gate(monkeypatch):
+    """Phase 1.3 hardening: matching boot ACK on host is rejected, and even in
+    isolated dev sandbox mode unrestricted config cannot bypass ToolSpec or interpreter bans."""
     _reset_ack(monkeypatch)
     monkeypatch.setattr(cfg, "HEXSTRIKE_UNRESTRICTED_MODE", True)
     monkeypatch.setenv(ACK_ENV, _boot_id())
     from app.core.unrestricted import effective_mode
-    active, _ = effective_mode(True)
-    assert active
-    # interpreter ban is skipped under genuinely acknowledged unrestricted mode
-    v = validate_exec_request(ExecRequest.from_string(_deny_cmd(), source="test"))
-    assert v.tool == "python3"
+    active, reason = effective_mode(True)
+    assert not active
+    assert reason in ("host_deployment_forbidden", "operator_authorization_required")
+    with pytest.raises(GateDenied):
+        validate_exec_request(ExecRequest.from_string(_deny_cmd(), source="test"))
 
 
 def test_flag_on_with_stale_ack_denied(monkeypatch):

@@ -28,7 +28,17 @@ const SIDEBAR_ITEMS = [
 
 const KALI_TOOLS = ['nmap', 'msf', 'nikto', 'sqlmap', 'ffuf', 'exploitdb', 'hashcat', 'john'];
 
-export default function Sidebar({ activeTab, setTab, onReport, backendOnline, kaliTools, stats }) {
+interface SidebarProps {
+  activeTab?: string;
+  setTab?: (tab: string) => void;
+  onReport?: () => void;
+  backendOnline?: boolean;
+  kaliTools?: Record<string, boolean>;
+  stats?: any;
+}
+
+export default function Sidebar({ activeTab, setTab, onReport, backendOnline, kaliTools = {}, stats = {} }: SidebarProps) {
+  const safeSetTab = setTab || (() => {});
   return (
     <nav className="sidebar">
       {SIDEBAR_ITEMS.map((item, idx) => {
@@ -39,11 +49,11 @@ export default function Sidebar({ activeTab, setTab, onReport, backendOnline, ka
             key={item.id}
             className={`ni ${activeTab === item.id ? 'on' : ''} ${item.red ? 'ri' : ''}`}
             data-pro={item.pro ? 'true' : 'false'}
-            onClick={() => item.action === 'report' ? (onReport && onReport()) : setTab(item.id)}
+            onClick={() => item.action === 'report' ? (onReport && onReport()) : safeSetTab(item.id || '')}
           >
             <span className="ic">{item.icon}</span>
             {item.label}
-            {item.id === 'alerts' && stats.alerts_count > 0 && (
+            {item.id === 'alerts' && stats?.alerts_count > 0 && (
               <span className="nbadge red">{stats.alerts_count}</span>
             )}
           </div>
@@ -57,7 +67,7 @@ export default function Sidebar({ activeTab, setTab, onReport, backendOnline, ka
             <div
               key={t}
               className={`ktool ${kaliTools[t] || kaliTools[t === 'msf' ? 'metasploit' : t] ? 'active' : ''}`}
-              onClick={() => setTab('terminal')}
+              onClick={() => safeSetTab('terminal')}
             >{t}</div>
           ))}
         </div>

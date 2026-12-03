@@ -135,13 +135,13 @@ def detect_ctf_category(goal: str, target: str = "") -> str:
     combined = (goal + " " + target).lower()
     scores: dict[str, int] = {}
     patterns = {
-        "web": ["web", "http", "sql", "xss", "ssrf", "lfi", "upload", "login", "cookie", "jwt", "api"],
-        "pwn": ["pwn", "overflow", "rop", "shellcode", "binary", "elf", "format string", "heap", "stack"],
-        "rev": ["rev", "reverse", "decompile", "obfuscated", "crackme", "keygen", "license"],
-        "crypto": ["crypto", "encrypt", "decrypt", "hash", "cipher", "rsa", "aes", "xor", "signature"],
-        "forensics": ["forensic", "pcap", "memory", "disk", "carve", "stego", "image", "dump", "capture"],
-        "misc": ["misc", "esoteric", "brainfuck", "base", "encoding", "puzzle", "qr", "barcode"],
-        "osint": ["osint", "social", "geo", "location", "track", "find", "search", "people"],
+        "web": ["web", "http", "sql", "xss", "ssrf", "lfi", "rfi", "upload", "login", "cookie", "jwt", "api", "burp", "html"],
+        "pwn": ["pwn", "overflow", "rop", "shellcode", "binary", "elf", "format string", "heap", "stack", "ret2libc", "bof", "canary"],
+        "rev": ["rev", "reverse", "decompile", "obfuscated", "crackme", "keygen", "license", "disassemble", "ida", "ghidra", "radare"],
+        "crypto": ["crypto", "encrypt", "decrypt", "hash", "cipher", "rsa", "aes", "xor", "signature", "sha", "md5", "des", "ecc"],
+        "forensics": ["forensic", "pcap", "memory", "disk", "carve", "stego", "image", "dump", "capture", "wireshark", "volatility"],
+        "osint": ["osint", "social", "geo", "location", "track", "find", "search", "people", "recon", "domain", "whois"],
+        "misc": ["misc", "esoteric", "brainfuck", "base", "encoding", "puzzle", "qr", "barcode", "jail", "sandbox"],
     }
     for cat, keywords in patterns.items():
         score = sum(1 for kw in keywords if kw in combined)
@@ -150,23 +150,58 @@ def detect_ctf_category(goal: str, target: str = "") -> str:
     return max(scores, key=scores.get) if scores else "misc"
 
 
+def detect_ctf_category_detailed(goal: str, target: str = "") -> dict:
+    best_cat = detect_ctf_category(goal, target)
+    mgr = CTFWorkflowManager()
+    info = mgr.get_workflow(best_cat)
+    return {
+        "category": best_cat,
+        "name": info.get("name", best_cat.upper()),
+        "description": info.get("description", ""),
+        "tools": info.get("common_tools", []),
+        "methodology": info.get("methodology", "")
+    }
+
+
 async def run_ctf_workflow(goal: str, target: str = "", category: str = "") -> dict:
     from app.services.gated_exec import gated_exec
     from app.nexus.router import get_tactical_recommendations
 
     if not category:
-        category = detect_ctf_category(goal)
+        category = detect_ctf_category(goal, target)
     mgr = CTFWorkflowManager()
     info = mgr.get_workflow(category)
 
-    results = {"category": category, "info": info, "recon_steps": [], "flag": None}
+    results = {
+        "category": category,
+        "goal": goal,
+        "target": target,
+        "info": info,
+        "recon_steps": [],
+        "flag": None
+    }
     tactical = get_tactical_recommendations(goal)
 
     if target:
-        for argv in (["file", target], ["strings", target]):
-            res = await gated_exec(argv, source="ctf-workflow", timeout=30)
-            if res.return_code == 0:
-                results["recon_steps"].append({"command": " ".join(argv), "output": res.stdout[:500]})
+        is_remote = target.startswith("http://") or target.startswith("https://") or (target.count(".") == 3 and "/" not in target and not target.endswith(".elf") and not target.endswith(".bin"))
+        if is_remote:
+            url = target if target.startswith("http") else f"http://{target}"
+            probes = [["curl", "-s", "-I", url]]
+            for argv in probes:
+                res = await gated_exec(argv, source="ctf-workflow", timeout=30)
+                results["recon_steps"].append({
+                    "command": " ".join(argv),
+                    "output": res.stdout[:1000] if res.return_code == 0 else (res.stderr[:500] or "(Remote host did not return HTTP headers)"),
+                    "return_code": res.return_code
+                })
+        else:
+            for argv in (["file", target], ["strings", target]):
+                res = await gated_exec(argv, source="ctf-workflow", timeout=30)
+                results["recon_steps"].append({
+                    "command": " ".join(argv),
+                    "output": res.stdout[:1000] if res.return_code == 0 else (res.stderr[:500] or "(Unable to inspect local file)"),
+                    "return_code": res.return_code
+                })
 
     results["tactical_recommendations"] = tactical
     return results

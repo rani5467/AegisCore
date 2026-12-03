@@ -1,0 +1,16 @@
+{
+  "generated_from": "benchmarks/results/m1_result.json",
+  "run_timestamp": "2026-10-24T09:44:52Z",
+  "results": [
+    {
+      "domain": "WEB",
+      "authorized": true,
+      "target_kind": "owned web lab or authorized program asset",
+      "recall": 0.6667,
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "evidence_backed_rate": 1.0,
+      "scope_denials": 0
+    }
+  ]
+}

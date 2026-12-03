@@ -1,2 +1,0 @@
-# Nmap 7.99 scan initiated Wed Apr 22 13:43:49 2026 as: /usr/lib/nmap/nmap --privileged -sV -sC -p- --min-rate 1000 -oN rick_scan.nmap 10.128.171.0
-# Nmap done at Wed Apr 22 13:43:52 2026 -- 1 IP address (0 hosts up) scanned in 3.18 seconds

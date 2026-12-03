@@ -39,7 +39,8 @@ class SecurityGuardrail:
         if not user_input:
             return False, ""
 
-        if config.HEXSTRIKE_UNRESTRICTED_MODE:
+        from app.core.unrestricted import is_unrestricted_active
+        if is_unrestricted_active():
             return False, user_input.replace('\x00', '').strip()
 
         for pattern in cls._compiled_patterns:

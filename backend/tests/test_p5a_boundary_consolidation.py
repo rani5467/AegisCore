@@ -180,7 +180,8 @@ async def test_blue_team_network_scan_gated(monkeypatch):
     assert reqs == [["nmap", "-sn", "127.0.0.1"]]
 
 
-async def test_blue_team_quarantine_block_routes_through_exec_gate(monkeypatch):
+async def test_blue_team_monitor_never_executes_firewall_commands(monkeypatch):
+    """Phase 1.1: /blue/monitor detects & alerts only; never routes iptables through exec_gate."""
     from app.api import blue_team as bt
     reqs = []
     bt.BLOCK_HISTORY.clear()
@@ -197,18 +198,25 @@ async def test_blue_team_quarantine_block_routes_through_exec_gate(monkeypatch):
     monkeypatch.setattr(bt.ai_service, "call_local_gemma", _ai)
 
     class _FakeDB:
-        def add(self, *a, **k):
-            pass
+        def __init__(self):
+            self.added = []
+        def add(self, obj, *a, **k):
+            self.added.append(obj)
         def commit(self, *a, **k):
             pass
         def query(self, *a, **k):
             return SimpleNamespace(all=lambda: [])
 
+    fake_db = _FakeDB()
     res = await bt.monitor_and_quarantine(
         bt.LogAnalysisRequest(log="1.2.3.4 port 80 scan syn probe"),
-        _fake_user(), _FakeDB())
-    assert res["status"] == "quarantined"
-    assert reqs == [["iptables", "-A", "INPUT", "-s", "1.2.3.4", "-j", "DROP"]]
+        _fake_user(), fake_db)
+    assert res["status"] == "threat_detected"
+    assert res["blocked"] is False
+    assert res["firewall_action"] == "none"
+    assert reqs == []
+    assert "1.2.3.4" not in bt.BLOCK_HISTORY
+    assert len(fake_db.added) == 1
 
 
 async def test_blue_team_forensic_metadata_gated_and_safepath(monkeypatch):

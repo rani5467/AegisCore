@@ -145,4 +145,96 @@ describe('AIChat mission lifecycle', () => {
     });
     await waitFor(() => expect(document.body.textContent).toContain('System Status: FAILED'));
   });
+
+  it('Juice Shop benchmark button launches guided profile and renders live progress + final score', async () => {
+    const call = makeCall({
+      status: 'mission_started',
+      response: 'Juice Shop 10-Minute Validated Benchmark Initiated.',
+      model: 'coverage-first benchmark profile',
+    });
+    render(<AIChat call={call} config={{ target: '127.0.0.1:3000' }} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Juice Shop · 10 min validated benchmark/i }));
+
+    await waitFor(() => {
+      expect(call).toHaveBeenCalledWith('/api/v1/ai/chat', 'POST', expect.objectContaining({
+        mode: 'mission',
+        is_benchmark: true,
+        benchmark_profile: 'juice_shop_10m',
+        target: '127.0.0.1:3000',
+      }));
+    });
+
+    const panel = await screen.findByTestId('benchmark-status-panel');
+    expect(panel.textContent).toContain('10:00 remaining');
+    expect(panel.textContent).toContain('Phase: RECON');
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('cyberai:ws', {
+        detail: {
+          type: 'nexus_update',
+          data: {
+            event: 'benchmark_progress',
+            data: {
+              phase: 'VALIDATION',
+              completed_steps: 7,
+              total_steps: 16,
+              confirmed_findings: 4,
+              rejected_false_positives: 2,
+              elapsed_seconds: 32,
+              remaining_seconds: 568,
+              target_score: 6,
+            },
+          },
+        },
+      }));
+    });
+
+    await waitFor(() => {
+      expect(panel.textContent).toContain('Phase: VALIDATION');
+      expect(panel.textContent).toContain('7/16');
+      expect(panel.textContent).toContain('Confirmed valid: 4');
+      expect(panel.textContent).toContain('Rejected FP: 2');
+      expect(panel.textContent).toContain('9:28 remaining');
+    });
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('cyberai:ws', {
+        detail: {
+          type: 'nexus_update',
+          data: {
+            event: 'mission_complete',
+            data: {
+              state: {
+                status: 'complete',
+                stopped_reason: 'objective_achieved',
+                iteration: 16,
+                steps: Array.from({ length: 16 }, (_, idx) => ({ id: idx + 1, status: 'done' })),
+                findings: Array.from({ length: 6 }, (_, idx) => ({ id: `f${idx}`, validation_status: 'confirmed' })),
+                evidence: ['e1'],
+                benchmark_score: {
+                  found: 6,
+                  total: 6,
+                  confirmed_ground_truth_ids: ['GT-VULN-01', 'GT-VULN-02', 'GT-VULN-03', 'GT-VULN-04', 'GT-VULN-05', 'GT-VULN-06'],
+                  confirmed_findings: 6,
+                  rejected_false_positives: 3,
+                  false_positives: 0,
+                  precision: 1.0,
+                  elapsed_seconds: 48,
+                },
+              },
+            },
+          },
+        },
+      }));
+    });
+
+    await waitFor(() => {
+      expect(panel.textContent).toContain('Phase: COMPLETE');
+      expect(panel.textContent).toContain('6 / 6');
+      expect(panel.textContent).toContain('Precision: 100%');
+      expect(panel.textContent).toContain('Rejected FP: 3');
+      expect(panel.textContent).toContain('0:48 elapsed');
+    });
+  });
 });

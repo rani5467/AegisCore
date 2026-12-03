@@ -272,6 +272,11 @@ def test_p4c_run_mission_loop_still_works(monkeypatch):
     monkeypatch.setattr("app.nexus.planner.route_task",
                         lambda *a, **kw: type("D", (), {"model": "e2b"})())
     monkeypatch.setattr("app.nexus.planner.get_model_name", lambda m: "test-model")
+    # Suppress P47 bootstrap so only the queued nmap step executes.
+    monkeypatch.setattr("app.nexus.planner.cheap_validation_probe",
+                        lambda state: None)
+    monkeypatch.setattr("app.nexus.attack_chain.chain_probe_step",
+                        lambda state: None)
 
     st = _mission()
     st.steps = [MissionStep(id=1, description="scan", tool="nmap",
@@ -280,7 +285,8 @@ def test_p4c_run_mission_loop_still_works(monkeypatch):
                               initial_state=st))
     assert result["status"] in ("incomplete", "complete")
     assert result["stopped_reason"] in ("plan_exhausted", "time_budget",
-                                        "objective_achieved_by_reflection", "vulnerability_confirmed")
+                                        "objective_achieved_by_reflection",
+                                        "vulnerability_confirmed", "plateau")
 
 
 # ── 12. model selection is recorded in mission state ─────────────────────────

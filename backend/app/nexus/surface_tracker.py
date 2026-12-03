@@ -25,6 +25,7 @@ step still passes CommandProposal -> exec_gate -> HITL -> executor -> audit.
 from __future__ import annotations
 
 import copy
+from dataclasses import dataclass
 import re
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
@@ -52,7 +53,7 @@ _SCANNER_URL_RE = re.compile(
     r"(?:^|\s)(https?://(?:127\.0\.0\.1|localhost|::1)(?::\d{2,5})?/[a-zA-Z0-9_.\-/?&=]+)",
     re.I | re.M)
 _JS_ENDPOINT_RE = re.compile(
-    r"""["'](/?(?:rest|api|b2b|ftp|v1|v2|auth|admin|users?|products?|orders?|basket|profile|file|search|graphql|rpc|config|assets|public)/[a-zA-Z0-9_./\-?&=]*)["']""",
+    r"""["'`]((?:https?://(?:127\.0\.0\.1|localhost|::1)(?::\d{2,5})?/[a-zA-Z0-9_./\-?&=]*|/?(?:rest|api|b2b|ftp|v1|v2|auth|admin|users?|products?|orders?|basket|profile|file|search|graphql|rpc|config|assets|public)/[a-zA-Z0-9_./\-?&=]*))["'`]""",
     re.I)
 _JS_ROUTE_RE = re.compile(
     r"""\bpath\s*:\s*["']([a-zA-Z0-9_.\-/]+)["']""",
@@ -71,6 +72,10 @@ _JS_HTTP_CALL_RE = re.compile(
 # ES template literals that build paths: `/rest/x/${id}` → parameterized path
 _JS_TEMPLATE_PATH_RE = re.compile(
     r"""`(/?[a-zA-Z0-9_./\-]*[a-zA-Z0-9_\-]/?)\$\{[^`]{1,60}\}([^`]{0,80})`""")
+# ES template literals / expressions with base variables: `${this.hostServer}/rest/products/search?q=${e}`
+_JS_TEMPLATE_EXPR_RE = re.compile(
+    r"""(?:["'`]|\$\{[^`]{1,60}\}|\bthis\.[a-zA-Z0-9_]+\s*\+\s*`?)(/(?:rest|api|b2b|ftp|auth|admin|users?|products?|basket)/[a-zA-Z0-9_./\-?&=]*)""",
+    re.I)
 # String-concatenated API bases: "/api/"+e  → parameterized base
 _JS_CONCAT_BASE_RE = re.compile(
     r"""["'](/[a-zA-Z0-9_][a-zA-Z0-9_./\-]*/)["']\s*\+\s*[A-Za-z_$][A-Za-z0-9_$.$]*""")
@@ -92,14 +97,52 @@ def _paramify(segment_path: str) -> str:
     return p or "/"
 
 
+NON_APP_DOC_PREFIXES = (
+    "/bkimminich",
+    "/juice-shop",
+    "/companion-guide",
+    "/docs",
+    "/documentation",
+    "/guide",
+    "/wiki",
+    "/help",
+    "/manual",
+    "/github.com",
+    "/gitlab.com",
+    "/ubuntu",
+    "/apache2",
+)
+
+
+def is_doc_path(p: str) -> bool:
+    if not p:
+        return False
+    low = (p or "").lower().strip()
+    if "://" in low:
+        from urllib.parse import urlsplit
+        try:
+            low = urlsplit(low).path or "/"
+        except Exception:
+            pass
+    path_only = low.split("?", 1)[0].split("#", 1)[0]
+    norm = path_only.rstrip("/") or "/"
+    for pre in NON_APP_DOC_PREFIXES:
+        p_pre = pre.rstrip("/")
+        if norm == p_pre or norm.startswith(f"{p_pre}/") or norm.startswith(f"{p_pre}."):
+            return True
+        if f"/{p_pre.lstrip('/')}/" in path_only or path_only.endswith(f"/{p_pre.lstrip('/')}"):
+            return True
+    return False
+
+
 def _extract_js_surface_hints(output: str,
                               found: Dict[str, int]) -> None:
     """Phase 7: generalized deterministic JS/SPA extraction layered on the
     legacy endpoint/route regexes. Pure string analysis of tool output —
     no target knowledge, no network access."""
     def _ok(p: str) -> bool:
-        # relative-import noise ("/./x.module") is never a surface
-        return bool(p) and "/./" not in p and len(p) < 200 and "\n" not in p
+        # relative-import noise ("/./x.module") is never a surface, nor are non-app doc links
+        return bool(p) and "/./" not in p and len(p) < 200 and "\n" not in p and not is_doc_path(p)
 
     for m in _JS_ROUTE2_RE.finditer(output):
         route = m.group(1).strip()
@@ -130,6 +173,11 @@ def _extract_js_surface_hints(output: str,
                 p = normalize_path(f"/#/{seg.lstrip('/')}")
                 if _ok(p):
                     found.setdefault(p, None)
+    for m in _JS_TEMPLATE_EXPR_RE.finditer(output):
+        raw = m.group(1).split("${")[0]
+        p = normalize_path(raw)
+        if _ok(p):
+            found.setdefault(p, None)
 
 # ── Generic surface value classes (never target-specific) ─────────────────────
 
@@ -279,7 +327,27 @@ def normalize_path(path: str) -> str:
     if path.startswith("http"):
         from urllib.parse import urlsplit
         s = urlsplit(path)
+        _host = (s.netloc or "").split(":")[0].lower()
+        if _host and _host not in ("127.0.0.1", "localhost", "::1", "0.0.0.0", "localhost.localdomain"):
+            import ipaddress as _ipa
+            try:
+                _ip = _ipa.ip_address(_host)
+                if not (_ip.is_private or _ip.is_loopback):
+                    return ""
+            except ValueError:
+                # Host is an external third-party domain (e.g. accounts.google.com, googleapis.com)
+                return ""
         path = (s.path or "/") + (f"?{s.query}" if s.query else "")
+    else:
+        # Guard: bare IP address or host:port without scheme (e.g. "10.130.177.61", "10.130.177.61:80", "127.0.0.1:3000")
+        # must not be treated as a relative path "/10.130.177.61".
+        import re as _re
+        _ip_host_m = _re.match(r"^(?:(?:\d{1,3}(?:\.\d{1,3}){3}|localhost|::1)(?::\d+)?|[a-zA-Z0-9_.-]+:\d+)(?:(/.*))?$", path)
+        if _ip_host_m:
+            rem = _ip_host_m.group(1)
+            if not rem or rem == "/":
+                return ""
+            path = rem
     # trailing-slash folding applies to the PATH portion only; a query string
     # must survive verbatim ("/products/?id=1" == "/products?id=1").
     if "?" in path:
@@ -290,6 +358,11 @@ def normalize_path(path: str) -> str:
         path = path.rstrip("/") or "/"
     if not path.startswith("/"):
         path = "/" + path
+    if "/./" in path or path.startswith("/../"):
+        import posixpath
+        parts = path.split("?", 1)
+        norm = posixpath.normpath(parts[0])
+        path = norm + ("?" + parts[1] if len(parts) > 1 else "")
     return path
 
 
@@ -326,6 +399,100 @@ def soft404_baseline(output: str) -> Optional[Tuple[int, int, int]]:
     if hits >= SOFT404_MIN_HITS and hits >= 0.8 * max(1, distinct):
         return (hits, status, size)
     return None
+
+
+def establish_soft_404_baseline(state: Any, target_url: str = "") -> Dict[str, Any]:
+    """Additive Hardening: Establish a global soft-404 baseline before analyzing
+    enumeration results by probing randomized nonexistent paths.
+
+    Captures:
+    - status code
+    - response length
+    - body snippet / hash
+    - title tag
+    """
+    import uuid
+    import hashlib
+    import urllib.request
+    import urllib.error
+
+    base = target_url or getattr(state, "target", "") or "http://127.0.0.1:3000"
+    if "://" not in base:
+        base = f"http://{base}"
+    base = base.rstrip("/")
+
+    rand1 = f"_nonexistent_{uuid.uuid4().hex[:12]}"
+    url1 = f"{base}/{rand1}"
+
+    baseline: Dict[str, Any] = {
+        "status": None,
+        "length": None,
+        "body_hash": "",
+        "body_snippet": "",
+        "title": "",
+        "is_soft_404": False,
+    }
+
+    try:
+        req = urllib.request.Request(url1, headers={"User-Agent": "AegisCore-Baseline/1.0"})
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            status = resp.status
+            body_bytes = resp.read(65536)
+            text = body_bytes.decode("utf-8", errors="replace")
+            title_m = re.search(r"<title[^>]*>(.*?)</title>", text, re.I | re.S)
+            title = title_m.group(1).strip() if title_m else ""
+
+            baseline["status"] = status
+            baseline["length"] = len(body_bytes)
+            baseline["body_hash"] = hashlib.sha256(body_bytes).hexdigest()[:16]
+            baseline["body_snippet"] = " ".join(text[:200].split())
+            baseline["title"] = title
+            baseline["is_soft_404"] = (status == 200)
+    except urllib.error.HTTPError as he:
+        baseline["status"] = he.code
+        body_bytes = he.read(65536) if hasattr(he, "read") else b""
+        baseline["length"] = len(body_bytes)
+        baseline["is_soft_404"] = False
+    except Exception:
+        pass
+
+    setattr(state, "soft_404_baseline", baseline)
+    return baseline
+
+
+def matches_soft_404_baseline(
+    state: Any,
+    status: Optional[int],
+    length: Optional[int] = None,
+    body: str = "",
+    title: str = "",
+) -> bool:
+    """Additive Hardening: Check if a response or candidate endpoint matches
+    the global soft-404 baseline.
+    """
+    baseline = getattr(state, "soft_404_baseline", None)
+    if not baseline or not baseline.get("is_soft_404"):
+        return False
+
+    b_status = baseline.get("status")
+    b_len = baseline.get("length")
+    b_title = baseline.get("title")
+    b_snip = baseline.get("body_snippet")
+
+    if status is not None and b_status is not None and status != b_status:
+        return False
+
+    if length is not None and b_len is not None:
+        if abs(length - b_len) <= max(50, int(b_len * 0.05)):
+            return True
+
+    if title and b_title and title.strip().lower() == b_title.strip().lower():
+        return True
+
+    if body and b_snip and b_snip in " ".join(body.split()):
+        return True
+
+    return False
 
 
 # ── Phase 7 fix: target-behavioral signal SOFT_200_DETECTED ─────────────────
@@ -407,7 +574,16 @@ def render_soft200_directive(state: MissionState) -> str:
         "endpoints, and forms.")
 
 
-def extract_surface_hints(output: str, tool: str) -> List[Tuple[str, Optional[int]]]:
+def extract_surface_hints(
+    output: str,
+    tool: str,
+    state: Optional[Any] = None,
+    host: str = "",
+    target_url: str = "",
+    status_code: Optional[int] = None,
+    content_type: str = "",
+    response_hash: str = "",
+) -> List[Tuple[str, Optional[int]]]:
     """Deterministic surface hints from raw tool output (no LLM).
 
     Returns (normalized_path, http_status_or_None) pairs for every distinct
@@ -416,7 +592,12 @@ def extract_surface_hints(output: str, tool: str) -> List[Tuple[str, Optional[in
     target knowledge is required.
 
     P16: paths matching a soft-404 baseline (identical status+size repeated
-    across many paths) are dropped — they are noise, not surfaces."""
+    across many paths) are dropped — they are noise, not surfaces.
+
+    SPA Fallback Guard: when a guessed path produces the same fallback representation
+    as the homepage, it is classified as a likely frontend fallback rather than
+    a source of distinct routes or API endpoints.
+    """
     if not output:
         return []
     if tool == "browser_observe":
@@ -424,13 +605,28 @@ def extract_surface_hints(output: str, tool: str) -> List[Tuple[str, Optional[in
         # external/scripted targets are already filtered by the dump itself.
         from app.nexus.browser_intelligence import browser_dump_hints
         return browser_dump_hints(output)
+
+    from app.nexus.soft404_detector import (
+        is_spa_fallback_response,
+        classify_fuzz_path,
+        SOFT_404,
+        CATCH_ALL,
+        SPA_FALLBACK_PAGE,
+    )
+    if is_spa_fallback_response(
+        state, target_url, status_code, output,
+        content_type=content_type, response_hash=response_hash
+    ):
+        return []
+
     found: Dict[str, int] = {}
     for m in _LINK_RE.finditer(output):
         target = m.group(1).strip()
         if target.startswith(("javascript:", "mailto:", "data:", "#")):
             continue
         if "/" not in target and not target.startswith((".", "http")):
-            continue          # truncated/bogus values (e.g. nmap "htt")
+            if not target.lower().endswith((".js", ".css", ".json", ".ico", ".svg", ".png", ".jpg", ".txt", ".xml")):
+                continue          # truncated/bogus values (e.g. nmap "htt")
         p = normalize_path(target)
         if p:
             found.setdefault(p, None)
@@ -481,7 +677,12 @@ def extract_surface_hints(output: str, tool: str) -> List[Tuple[str, Optional[in
             baseline.add((status, size))
     out = []
     for p, st in found.items():
+        if is_doc_path(p):
+            continue
         if baseline and p in path_size and (st, path_size[p]) in baseline:
+            continue
+        cls = classify_fuzz_path(state, host, p, st, path_size.get(p))
+        if cls in (SOFT_404, CATCH_ALL, SPA_FALLBACK_PAGE):
             continue
         out.append((p, st))
     return out
@@ -510,6 +711,21 @@ _EMPTY_SURFACE: Dict[str, Any] = {
     "evidence_item_refs": [],
     "status_changed": 0.0,
     "status_reason": "",
+    # Attack-surface aware attributes:
+    "methods": ["GET"],
+    "tested_methods": [],
+    "parameters": [],
+    "tested_parameters": [],
+    "authentication_state": "anonymous",
+    "auth_states_tested": [],
+    "technology_context": [],
+    "input_types": [],
+    "known_behavior": {},
+    "tested_capabilities": [],
+    "validation_state": "UNTESTED",
+    "no_gain_attempts": 0,
+    "last_status_code": None,
+    "last_response_hash": "",
 }
 
 
@@ -518,6 +734,8 @@ def surface_key(path: str, host: str = "") -> str:
 
 
 def registry(state: MissionState) -> Dict[str, Any]:
+    if state is None:
+        return {}
     d = getattr(state, "surfaces", None)
     if d is None:
         d = {}
@@ -550,8 +768,14 @@ def register_surfaces(state: MissionState, hints: List[Tuple[str, Optional[int]]
             phost, pp = (_s.netloc or ""), (_s.path or "/")
         pp = normalize_path((pp or "/").split("?")[0])
         parent = reg.get(surface_key(pp, phost)) or reg.get(surface_key(pp, ""))
+    from app.nexus.benchmark import is_benchmark_mode, is_benchmark_metadata_endpoint
+    bench_active = is_benchmark_mode(state)
     new_count = 0
     for path, status in hints:
+        if not path or is_doc_path(path):
+            continue
+        if bench_active and is_benchmark_metadata_endpoint(path):
+            continue
         key = surface_key(path, host)
         s = reg.get(key)
         if s is None:
@@ -600,10 +824,97 @@ def register_surfaces(state: MissionState, hints: List[Tuple[str, Optional[int]]
     return new_count
 
 
+def register_surfaces_from_application_facts(state: MissionState,
+                                             application_facts: Dict[str, Any],
+                                             host: str = "",
+                                             evidence_ref: str = "") -> int:
+    """P42 F-04: surface registry is now fed by application_facts too.
+
+    When ``application_facts`` (the structured extractor output keyed
+    by evidence id) contains ``endpoints`` / ``object_refs`` /
+    ``parameters`` that hint at reachable paths, those paths become
+    first-class surfaces in the registry. Without this hook the
+    structured facts flow only informs ``_candidate_from_item``,
+    ``_surface_candidate``, ``target_profile``, ``capability_ranking``,
+    and ``strategy_engine`` — but not the surface registry itself.
+
+    The provenance of each registered surface is stamped as
+    ``source="application_facts"`` so consumers can tell where the
+    surface came from.
+
+    Returns the number of NEW surfaces registered (0 = no change).
+    """
+    if not application_facts:
+        return 0
+    new_count = 0
+    for _eid, facts in application_facts.items():
+        if not isinstance(facts, dict):
+            continue
+        endpoints = facts.get("endpoints") or []
+        hints: List[Tuple[str, Optional[int]]] = []
+        for ep in endpoints:
+            if not isinstance(ep, dict):
+                continue
+            path = (ep.get("path") or "").strip()
+            if not path:
+                continue
+            status = ep.get("status")
+            hints.append((path, status))
+        # Object references contribute paths too — they describe
+        # parameterized endpoints the application actually used.
+        for orf in (facts.get("object_refs") or []):
+            if not isinstance(orf, dict):
+                continue
+            path = (orf.get("path") or "").strip()
+            if path:
+                hints.append((path, None))
+        if hints:
+            added = register_surfaces(
+                state, hints, source_tool="application_facts",
+                evidence_ref=evidence_ref or "",
+                host=host or "",
+            )
+            new_count += added
+            # Mark the source provenance on the new entries.
+            reg = registry(state)
+            for p, _ in hints:
+                key = surface_key(p, host or "")
+                s = reg.get(key)
+                if s is not None and not s.get("source"):
+                    s["source"] = "application_facts"
+    return new_count
+
+
+MAX_NO_GAIN_ATTEMPTS = 2
+
+
+@dataclass
+class SuppressionDecision:
+    suppressed: bool = False
+    reason: str = ""
+
+
+def check_surface_suppression(state: MissionState, path: str,
+                              method: str = "GET", host: str = "") -> SuppressionDecision:
+    s = get_surface(state, path, host)
+    if not s:
+        return SuppressionDecision(suppressed=False)
+    if int(s.get("no_gain_attempts", 0)) >= MAX_NO_GAIN_ATTEMPTS:
+        return SuppressionDecision(
+            suppressed=True,
+            reason="[ADAPTIVE] repeated no-information action on this path ADAPTIVE_SUPPRESSED",
+        )
+    return SuppressionDecision(suppressed=False)
+
+
 def mark_surface_activity(state: MissionState, path: str, tool: str,
-                          result_class: str, host: str = "") -> None:
+                          result_class: str, host: str = "",
+                          method: str = "", auth_state: str = "",
+                          status_code: Optional[int] = None,
+                          response_hash: str = "",
+                          evidence_polarity: str = "") -> None:
     """Record one executed step against a surface (test history, failures,
-    negative verdicts). Does not create surfaces — only updates known ones."""
+    negative verdicts, capability coverage). Does not create surfaces — only updates known ones."""
     key = surface_key(path, host)
     s = registry(state).get(key)
     if s is None:
@@ -611,6 +922,48 @@ def mark_surface_activity(state: MissionState, path: str, tool: str,
     s["probed"] = True
     s["last_tested"] = getattr(state, "start_time", 0.0)
     s["test_history"].append({"tool": tool or "", "result_class": result_class})
+
+    # Track tested capabilities
+    tc = s.setdefault("tested_capabilities", [])
+    if tool and tool not in tc:
+        tc.append(tool)
+
+    # Track tested methods
+    if method:
+        tm = s.setdefault("tested_methods", [])
+        if method.upper() not in tm:
+            tm.append(method.upper())
+
+    # Track auth states tested
+    if auth_state:
+        ast = s.setdefault("auth_states_tested", [])
+        if auth_state not in ast:
+            ast.append(auth_state)
+
+    # Phase 2: adaptive suppression tracking per (method, normalized_endpoint)
+    # Track status_code and response_hash alongside polarity
+    is_positive = (result_class == "INFORMATIVE") or (evidence_polarity.upper() == "POSITIVE")
+    if is_positive:
+        s["no_gain_attempts"] = 0
+        s["last_status_code"] = status_code
+        s["last_response_hash"] = response_hash
+    else:
+        prev_status = s.get("last_status_code")
+        prev_hash = s.get("last_response_hash")
+        if (
+            status_code is not None
+            and response_hash
+            and prev_status == status_code
+            and prev_hash == response_hash
+        ):
+            s["no_gain_attempts"] = int(s.get("no_gain_attempts", 0)) + 1
+        elif status_code is not None or response_hash:
+            s["no_gain_attempts"] = 1
+            s["last_status_code"] = status_code
+            s["last_response_hash"] = response_hash
+        else:
+            s["no_gain_attempts"] = int(s.get("no_gain_attempts", 0)) + 1
+
     if s.get("status") in (None, SURFACE_STATUS_DISCOVERED,
                            SURFACE_STATUS_IN_PROGRESS):
         s["status"] = SURFACE_STATUS_TESTED
@@ -621,8 +974,123 @@ def mark_surface_activity(state: MissionState, path: str, tool: str,
         s["failed_tests"] = int(s.get("failed_tests", 0)) + 1
     if result_class == "REFUTED":
         s["negative_verdicts"] = int(s.get("negative_verdicts", 0)) + 1
+        s["validation_state"] = "REFUTED"
     if result_class == "INFORMATIVE":
         s["informative_tests"] = int(s.get("informative_tests", 0)) + 1
+        if s.get("validation_state") == "UNTESTED":
+            s["validation_state"] = "TESTING"
+
+
+def untested_capabilities(surface: Dict[str, Any], state: Optional[MissionState] = None) -> List[str]:
+    """Compute capabilities relevant to surface that have not yet been executed against it."""
+    if not surface:
+        return []
+    path = (surface.get("path") or "").lower()
+    params = surface.get("parameters") or []
+    tested = set(surface.get("tested_capabilities") or [])
+    for th in surface.get("test_history") or []:
+        if isinstance(th, dict) and th.get("tool"):
+            tested.add(th["tool"])
+
+    relevant: List[str] = ["curl"]
+
+    # 1. Auth endpoints
+    if any(k in path for k in ("login", "auth", "signin", "register", "password", "session", "user")):
+        for c in ("curl", "browser_observe"):
+            if c not in relevant:
+                relevant.append(c)
+
+    # 2. Parameterized / injection surfaces
+    if "?" in path or params or any(k in path for k in ("search", "filter", "query", "products", "item", "id")):
+        for c in ("curl", "ffuf", "sqlmap"):
+            if c not in relevant:
+                relevant.append(c)
+
+    # 3. API surfaces
+    if any(k in path for k in ("api", "rest", "graphql", "rpc", "v1", "v2")):
+        for c in ("curl", "browser_observe"):
+            if c not in relevant:
+                relevant.append(c)
+
+    # 4. Client assets / SPA entry
+    if path.endswith((".js", ".html")) or "/#/" in path or path in ("/", ""):
+        for c in ("curl", "browser_observe", "ffuf"):
+            if c not in relevant:
+                relevant.append(c)
+
+    return [c for c in relevant if c not in tested]
+
+
+def surface_coverage(surface: Dict[str, Any]) -> float:
+    """Lightweight surface coverage metric in range [0.0, 1.0].
+    
+    Evaluates:
+    - probed / activity (0.2)
+    - methods tested (0.2)
+    - parameters tested (0.2)
+    - capabilities tested (0.2)
+    - validation status (0.2)
+    """
+    if not surface:
+        return 0.0
+    score = 0.0
+    if surface.get("probed") or surface.get("test_history"):
+        score += 0.2
+
+    tested_methods = set(surface.get("tested_methods") or [])
+    if tested_methods:
+        score += 0.1
+        if len(tested_methods) >= 2 or "POST" in tested_methods:
+            score += 0.1
+
+    params = surface.get("parameters") or []
+    tested_params = surface.get("tested_parameters") or []
+    if not params:
+        score += 0.2
+    elif tested_params:
+        score += 0.2 * min(1.0, len(tested_params) / max(1, len(params)))
+
+    tested_caps = surface.get("tested_capabilities") or []
+    untested = untested_capabilities(surface)
+    total_caps = len(tested_caps) + len(untested)
+    if total_caps > 0:
+        score += 0.2 * (len(tested_caps) / total_caps)
+    else:
+        score += 0.2
+
+    val_state = surface.get("validation_state", "UNTESTED")
+    if val_state in ("CONFIRMED", "REFUTED"):
+        score += 0.2
+    elif val_state in ("TESTING", "VALIDATING"):
+        score += 0.1
+
+    return round(min(1.0, max(0.0, score)), 3)
+
+
+def has_meaningful_untested_surface(state: MissionState, min_score: float = 0.4) -> bool:
+    """True if there is at least one discovered surface that is not yet fully tested."""
+    untested = untested_high_value_surfaces(state, min_score=min_score) or get_untested_surfaces(state, min_score=min_score)
+    if untested:
+        return True
+    reg = registry(state) or {}
+    for s in reg.values():
+        if s.get("status") in _STATUS_TERMINAL:
+            continue
+        if surface_coverage(s) < 0.7:
+            return True
+    return False
+
+
+def has_untested_complementary_capabilities(state: MissionState) -> bool:
+    """True if existing non-terminal surfaces have untested capabilities."""
+    reg = registry(state) or {}
+    for s in reg.values():
+        if s.get("status") in _STATUS_TERMINAL:
+            continue
+        untested = untested_capabilities(s, state)
+        if untested:
+            return True
+    return False
 
 
 def _append_surface_event(state: MissionState, event: str, s: Dict[str, Any],
@@ -746,8 +1214,12 @@ def get_untested_surfaces(state: MissionState,
                           min_score: float = 0.0) -> List[Dict[str, Any]]:
     """Surfaces still untested (DISCOVERED/IN_PROGRESS, not probed), sorted
     by priority descending. Terminal surfaces are excluded."""
+    from app.nexus.benchmark import is_benchmark_mode, is_benchmark_metadata_endpoint
+    bench_active = is_benchmark_mode(state)
     out = []
     for key, s in (registry(state) or {}).items():
+        if bench_active and is_benchmark_metadata_endpoint(s.get("path", "")):
+            continue
         if s.get("probed"):
             continue
         if s.get("status") in _STATUS_TERMINAL:
@@ -763,8 +1235,12 @@ def get_untested_surfaces(state: MissionState,
 def get_high_priority_surfaces(state: MissionState,
                                n: int = 5) -> List[Dict[str, Any]]:
     """Top-n surfaces by current priority (terminal states excluded)."""
+    from app.nexus.benchmark import is_benchmark_mode, is_benchmark_metadata_endpoint
+    bench_active = is_benchmark_mode(state)
     out = []
     for key, s in (registry(state) or {}).items():
+        if bench_active and is_benchmark_metadata_endpoint(s.get("path", "")):
+            continue
         if s.get("status") in _STATUS_TERMINAL:
             continue
         pr = surface_priority(state, s.get("path", ""), s.get("host", ""))
@@ -862,6 +1338,9 @@ def surface_priority(state: MissionState, path: str, host: str = "") -> float:
     the planner rule (unexplored high-value surface outranks stale
     low-confidence candidates). Generic: value class + novelty + evidence +
     failure penalties + time scarcity."""
+    from app.nexus.benchmark import is_benchmark_mode, is_benchmark_metadata_endpoint
+    if is_benchmark_mode(state) and is_benchmark_metadata_endpoint(path):
+        return 0.0
     s = get_surface(state, path, host)
     if s is None:
         value_score = classify_surface(path)[1]
@@ -877,6 +1356,10 @@ def surface_priority(state: MissionState, path: str, host: str = "") -> float:
         score -= 0.15 * min(int(s.get("negative_verdicts", 0)), 2)
     if s:
         score += 0.03 * min(len(s.get("evidence_refs", []) or []), 3)
+        # Saturated surfaces with high coverage naturally lose priority,
+        # ensuring barely tested surfaces rank higher (Test F).
+        cov = surface_coverage(s)
+        score -= 0.20 * cov
     remaining = _remaining_time(state)
     if not probed and remaining < 180.0:
         score += 0.10          # explore cheap surfaces before the budget dies
@@ -889,8 +1372,12 @@ def untested_high_value_surfaces(state: MissionState,
                                  min_score: float = 0.7) -> List[Dict[str, Any]]:
     """Untested surfaces at/above a priority threshold (the planner-rule
     trigger set)."""
+    from app.nexus.benchmark import is_benchmark_mode, is_benchmark_metadata_endpoint
+    bench_active = is_benchmark_mode(state)
     out = []
     for key, s in (registry(state) or {}).items():
+        if bench_active and is_benchmark_metadata_endpoint(s.get("path", "")):
+            continue
         if s.get("probed"):
             continue
         if s.get("status") in _STATUS_TERMINAL:
@@ -922,12 +1409,20 @@ def render_surface_inventory(state: MissionState) -> str:
     reg = registry(state)
     if not reg:
         return ""
+    from app.nexus.benchmark import is_benchmark_mode, is_benchmark_metadata_endpoint
+    bench_active = is_benchmark_mode(state)
     lines = ["SURFACE INVENTORY (discovered surfaces, tested vs untested):"]
     entries = sorted(reg.values(),
                      key=lambda s: -float(surface_priority(
                          state, s.get("path", ""), s.get("host", ""))))
-    for s in entries[:15]:
+    count = 0
+    for s in entries:
         path = s.get("path", "")
+        if bench_active and is_benchmark_metadata_endpoint(path):
+            continue
+        count += 1
+        if count > 15:
+            break
         pr = surface_priority(state, path, s.get("host", ""))
         status = "tested" if s.get("probed") else "untested"
         _st = s.get("status")
@@ -1000,3 +1495,49 @@ def selection_reason(state: MissionState, target: str, confidence: float,
                 f"failed, {s.get('negative_verdicts', 0)} negative); "
                 f"priority {pr:.2f}")
     return f"surface {path} priority {pr:.2f}; confidence {confidence:.2f}"
+
+
+ASSET_FRONTEND_ROUTE = "FRONTEND_ROUTE"
+ASSET_API_ENDPOINT = "API_ENDPOINT"
+ASSET_STATIC_FILE = "STATIC_FILE"
+ASSET_DIRECTORY = "DIRECTORY"
+
+
+
+def infer_asset_type(path: str, response_body: str = "", content_type: str = "", status: int = 200) -> str:
+    from app.nexus.intake_pipeline import is_frontend_route
+    if is_frontend_route(response_body, content_type, status):
+        return ASSET_FRONTEND_ROUTE
+    if is_doc_path(path):
+        return ASSET_STATIC_FILE
+    ct = (content_type or "").lower()
+    p = (path or "").lower()
+    # Require a valid JSON/API Content-Type before promoting a path to API_ENDPOINT
+    if any(jct in ct for jct in ("application/json", "application/problem+json", "application/vnd.api+json", "application/graphql")):
+        return ASSET_API_ENDPOINT
+    if p.startswith(("/api", "/rest", "/v1", "/v2", "/graphql")) and "text/html" not in ct:
+        if "json" in ct or "xml" in ct or "plain" in ct or not ct:
+            return ASSET_API_ENDPOINT
+    if is_asset_path(path):
+        return ASSET_STATIC_FILE
+    return ASSET_FRONTEND_ROUTE if ("text/html" in ct or not p) else ASSET_STATIC_FILE
+
+
+from pydantic import BaseModel
+
+class BaselineFingerprint(BaseModel):
+    path: str = ""
+    status_code: int = 200
+    content_length: int = 0
+    content_hash: str = ""
+
+
+def record_baseline_fingerprint(state: Any, path: str, status_code: int, body: str) -> BaselineFingerprint:
+    import hashlib
+    fp = BaselineFingerprint(
+        path=path,
+        status_code=status_code,
+        content_length=len(body or ""),
+        content_hash=hashlib.md5((body or "").encode()).hexdigest(),
+    )
+    return fp

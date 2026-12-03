@@ -1,0 +1,20 @@
+{
+  "requirement_id": "REQ-OBS-01",
+  "verification_level": "unit",
+  "verification_command": "python3 -m pytest backend/tests/test_p13_attack_chain.py",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "backend/app/nexus/attack_chain.py": "2e7b8397d66e1a0af275f0c34f2a2ae0af34c050f426aff6019886001ab61464"
+  },
+  "duration_sec": 14.624,
+  "exit_code": 0,
+  "status": "PASSED",
+  "test_count": 32,
+  "assertions_verified": true,
+  "output_summary": "@app.on_event(\"shutdown\") | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================== 32 passed, 9 warnings in 5.33s ========================",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

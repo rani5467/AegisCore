@@ -1,5 +1,8 @@
 # AEGISCORE NEW AGENT ONBOARDING
 
+> [!IMPORTANT]
+> **Canonical Agent Entry Point**: For current navigation, architecture maps, and symbol lookups, see [Agent Index](file:///home/kam/Desktop/files%20(6)/docs/agent/INDEX.md).
+
 > Read-only architecture onboarding. Source code is authoritative; documentation
 > is supporting evidence. Working tree state: verified against
 > `/home/kam/Desktop/files (6)/` on 2026-08-15. No files were modified during

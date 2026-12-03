@@ -1,0 +1,18 @@
+{
+  "requirement_id": "REQ-FE-04",
+  "verification_level": "deployment",
+  "verification_command": "cd cyberai-frontend && npm test -- --run",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "cyberai-frontend/": "40de31c82d6a0ebe6efb62ec2e7564ef233ba6b750a2da01dae301a411e3276c"
+  },
+  "exit_code": 0,
+  "status": "ACCEPTED_LIMITATION",
+  "waiver_verified": true,
+  "output_summary": "Accepted limitation with approved waiver: Automated workflow testing is performed via Vitest in jsdom (85 passing tests). Full Playwright live...",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

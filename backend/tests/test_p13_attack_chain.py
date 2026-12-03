@@ -597,20 +597,38 @@ def test_telemetry_redaction():
 
 
 def test_attack_graph_api_integration():
+    from app.core.tenant_context import ContextLifecycle, TenantContext, current_tenant_ctx
     from app.nexus.attack_chain import mission_chain_snapshot
-    st = _mission()
-    _seed_evidence(st)
-    _seed_shop(st)
-    _ensure_objective(st)
-    _update(st)
-    snap = mission_chain_snapshot()
-    assert snap["mission_id"]
-    assert snap["nodes"] and snap["edges"] and snap["chains"]
-    assert snap["summary"]["chains_created"] >= 1
-    # no sensitive values in the snapshot
-    blob = str(snap).lower()
-    for secret in ("password", "token=", "session", "flag{", "ssh-rsa"):
-        assert secret not in blob
+
+    lifecycle = ContextLifecycle(context_type="test")
+    ctx = TenantContext(
+        user_id=1,
+        username="p13_test",
+        organization_id="org-p13-test",
+        workspace_id="ws-p13-test",
+        organization_role="owner",
+        workspace_role="lead",
+        scope="workspace",
+        lifecycle=lifecycle,
+    )
+    tok = current_tenant_ctx.set(ctx)
+    try:
+        st = _mission()
+        _seed_evidence(st)
+        _seed_shop(st)
+        _ensure_objective(st)
+        _update(st)
+        snap = mission_chain_snapshot()
+        assert snap["mission_id"]
+        assert snap["nodes"] and snap["edges"] and snap["chains"]
+        assert snap["summary"]["chains_created"] >= 1
+        # no sensitive values in the snapshot
+        blob = str(snap).lower()
+        for secret in ("password", "token=", "session", "flag{", "ssh-rsa"):
+            assert secret not in blob
+    finally:
+        current_tenant_ctx.reset(tok)
+        lifecycle.close(reason="test_cleanup")
 
 
 # ── regression ──────────────────────────────────────────────────────────────
@@ -712,8 +730,18 @@ def test_security_planner_never_executes_from_chains():
     async def fake_broadcast(*a, **kw):
         return None
     monkeypatch.setattr("app.api.ws.broadcast", fake_broadcast)
-    monkeypatch.setattr(planner, "generate_ai_response",
-                        lambda *a, **kw: '{"mission_complete": false}')
+    async def fake_val(*a, **kw):
+        return {"mission_complete": True}
+    monkeypatch.setattr(planner, "generate_validated", fake_val)
+    async def fake_ai(*a, **kw):
+        return '{"mission_complete": true}'
+    monkeypatch.setattr("app.nexus.router.generate_ai_response", fake_ai)
+    monkeypatch.setattr("app.nexus.observer.generate_ai_response", fake_ai)
+    async def fake_observe(*a, **kw):
+        return []
+    monkeypatch.setattr("app.nexus.observer.observe", fake_observe)
+    monkeypatch.setattr("app.nexus.planner.observe", fake_observe)
+    monkeypatch.setattr(planner, "generate_ai_response", fake_ai)
     monkeypatch.setattr(planner, "route_task",
                         lambda *a, **kw: type("D", (), {"model": "e2b"})())
     monkeypatch.setattr(planner, "get_model_name", lambda m: "test-model")

@@ -66,7 +66,11 @@ export default function MissionStatusBar({ mission, onStop }: MissionStatusBarPr
                 }}
               />
             </div>
-            <span className="text-[7px] text-slate-500 font-mono tracking-tighter uppercase">Signal Latency: 42ms</span>
+            <span className="text-[7px] text-slate-500 font-mono tracking-tighter uppercase">
+              {(mission as any).latencyMs != null
+                ? `Signal Latency: ${(mission as any).latencyMs}ms`
+                : 'Signal Latency: Unavailable'}
+            </span>
           </div>
           <button
             onClick={onStop}

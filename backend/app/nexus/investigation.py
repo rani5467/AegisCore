@@ -519,6 +519,15 @@ def investigation_summary(state: MissionState) -> Dict[str, Any]:
 _COVER_CLASS_CAP = 8
 _COVER_SURFACE_CAP = 8
 
+SECURITY_COVERAGE_CATEGORIES = [
+    "attack_surface_discovered",
+    "API",
+    "file_access",
+    "authentication",
+    "data_exposure",
+    "configuration",
+]
+
 
 def coverage_snapshot(state: MissionState) -> Dict[str, Any]:
     """Deterministic per-class validation coverage + unprobed high-value
@@ -560,13 +569,28 @@ def coverage_snapshot(state: MissionState) -> Dict[str, Any]:
             score = 0.0
         if score >= 0.7 and len(unprobed_high_value) < _COVER_SURFACE_CAP:
             unprobed_high_value.append(str(s.get("path") or key))
+
+    probed_vcs = {
+        s.get("value_class") for s in reg.values() if (s or {}).get("probed")
+    }
+    categories = {
+        "attack_surface_discovered": len(reg) > 0,
+        "API": "api" in probed_vcs,
+        "file_access": "file" in probed_vcs or "directory" in probed_vcs,
+        "authentication": "auth" in probed_vcs,
+        "data_exposure": "data" in probed_vcs,
+        "configuration": "config" in probed_vcs,
+    }
+
     return {
         "classes": classes,
+        "categories": categories,
         "untested_class_surfaces": untested_class_surfaces[:_COVER_CLASS_CAP],
         "unprobed_high_value": unprobed_high_value,
         "cells_discovered": len(reg),
         "cells_probed": sum(1 for s in reg.values() if (s or {}).get("probed")),
     }
+
 
 
 def coverage_gaps_render(state: MissionState) -> str:

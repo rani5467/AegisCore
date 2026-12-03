@@ -1,7 +1,9 @@
-from fastapi import APIRouter, Depends
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.db import models, session
 from app.api.auth import get_current_user
+from app.core.tenant_context import TenantContext, require_workspace
 from fastapi.responses import JSONResponse
 from app.nexus.attack_graph import build_attack_graph, cvss_score
 from app.services.sarif import build_sarif, findings_from_scans
@@ -9,17 +11,49 @@ from app.services.mcp_bridge import list_mcp_tools
 
 router = APIRouter(prefix="/graph", tags=["attack_graph"])
 
-@router.get("/chains")
-async def get_mission_chains(user: models.User = Depends(get_current_user)):
-    """Phase 6: the latest mission's deterministic attack chains.
 
-    Serves the SAME graph infrastructure as /graph/attack (same router,
-    same React Flow node/edge shape) but for mission-bound chains: nodes are
-    surfaces/candidates/findings/objective, edges are evidence-backed
-    relationships with provenance, and every node/chain carries its
-    deterministic state. Display data only — never an execution path."""
+def _resolve_graph_ws_scope(
+    ctx: TenantContext,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> str:
+    ctx.validate()
+    if not ctx.organization_id or not str(ctx.organization_id).strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="TENANT_ORGANIZATION_REQUIRED: Active organization context required",
+        )
+    if not ctx.workspace_id or not str(ctx.workspace_id).strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="TENANT_WORKSPACE_REQUIRED: Active workspace context required",
+        )
+    org_id = str(ctx.organization_id).strip()
+    ws_id = str(ctx.workspace_id).strip()
+    if organization_id is not None and str(organization_id).strip() != org_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CROSS_TENANT_DENIED: Explicit organization_id does not match active TenantContext",
+        )
+    if workspace_id is not None and str(workspace_id).strip() != ws_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CROSS_TENANT_DENIED: Explicit workspace_id does not match active TenantContext",
+        )
+    return ws_id
+
+
+@router.get("/chains")
+async def get_mission_chains(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+    user: models.User = Depends(get_current_user),
+    ctx: TenantContext = Depends(require_workspace),
+):
+    """Phase 6: the latest mission's deterministic attack chains strictly within the active workspace."""
     from app.nexus.attack_chain import mission_chain_snapshot
-    snap = mission_chain_snapshot()
+    ws_id = _resolve_graph_ws_scope(ctx, organization_id, workspace_id)
+    snap = mission_chain_snapshot(organization_id=ctx.organization_id, workspace_id=ws_id)
     return {
         "graph": {"nodes": snap["nodes"], "edges": snap["edges"]},
         "mission_id": snap["mission_id"],
@@ -32,9 +66,16 @@ async def get_mission_chains(user: models.User = Depends(get_current_user)):
     }
 
 @router.get("/attack")
-async def get_attack_graph(user: models.User = Depends(get_current_user), db: Session = Depends(session.get_db)):
-    """Build an attack graph from all scan findings."""
-    query = db.query(models.ScanResult)
+async def get_attack_graph(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+    user: models.User = Depends(get_current_user),
+    ctx: TenantContext = Depends(require_workspace),
+    db: Session = Depends(session.get_db),
+):
+    """Build an attack graph from scan findings strictly within the active workspace."""
+    ws_id = _resolve_graph_ws_scope(ctx, organization_id, workspace_id)
+    query = db.query(models.ScanResult).filter(models.ScanResult.workspace_id == ws_id)
     if user.role != "admin":
         query = query.filter(models.ScanResult.username == user.username)
     scans = query.order_by(models.ScanResult.timestamp.desc()).limit(50).all()
@@ -78,9 +119,16 @@ async def get_attack_graph(user: models.User = Depends(get_current_user), db: Se
     }
 
 @router.get("/sarif")
-async def export_sarif(user: models.User = Depends(get_current_user), db: Session = Depends(session.get_db)):
-    """Export all scan findings as SARIF v2.1.0."""
-    query = db.query(models.ScanResult)
+async def export_sarif(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+    user: models.User = Depends(get_current_user),
+    ctx: TenantContext = Depends(require_workspace),
+    db: Session = Depends(session.get_db),
+):
+    """Export scan findings as SARIF v2.1.0 strictly within the active workspace."""
+    ws_id = _resolve_graph_ws_scope(ctx, organization_id, workspace_id)
+    query = db.query(models.ScanResult).filter(models.ScanResult.workspace_id == ws_id)
     if user.role != "admin":
         query = query.filter(models.ScanResult.username == user.username)
     scans = query.order_by(models.ScanResult.timestamp.desc()).limit(100).all()

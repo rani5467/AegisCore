@@ -156,10 +156,10 @@ Focus on:
 - GATEWAY IP (e.g., 'default via X.X.X.X')
 - LOCAL IP and SUBNET (e.g., '10.0.0.5/24')
 - Open ports, services, and EXACT software versions
-- CVEs or potential exploits
+- Verified vulnerabilities or flags (do NOT invent CVE numbers for version banners without active proof)
 
 Output ONLY a JSON array of strings. Examples:
-["Gateway IP is 10.49.235.1", "Target subnet is 10.49.235.0/24", "Port 53 is open: dnsmasq 2.51 (Vulnerable to CVE-2017-14496)"]
+["Gateway IP is 10.49.235.1", "Target subnet is 10.49.235.0/24", "Port 53 is open: dnsmasq 2.51"]
 
 Raw output:
 {output}
@@ -167,7 +167,7 @@ Raw output:
 
 REFLECTION_PROMPT = """Analyze the mission progress.
 Goal: {goal}
-Evidence (Known values): 
+Evidence (Known values):
 {evidence}
 
 Recent Output from step {{step_id}}:
@@ -181,8 +181,11 @@ B. LOCAL VS REMOTE: If the output mentions "kam", "kali", "/home/kam", "Desktop/
 
 B2. MISSION LOCK: The mission goal and target are fixed. Do NOT abandon the goal, do NOT scan other hosts, and do NOT inspect LOCAL files (/etc, /var, /home, project files, evidence_log.md, Dockerfile, *.py source). Local inspection tools (cat, ls, exiftool, file, strings) on the local machine are OFF-SCOPE unless the goal explicitly targets local files. If the goal targets a REMOTE host, every next step must target that host (e.g. via sshpass/ssh/curl to the mission target).
 
-C. READ ERROR MESSAGES: When a step fails, read the EXACT error and explain why:
-   - "sudo: no tty present" = remote server needs sudo password piped via stdin: use `echo 'PASSWORD' | sudo -S` (NOT -tt, which conflicts with sshpass)
+B3. MULTI-PORT PIVOTING: If port scans or intelligence show open ports beyond 80 (such as 873, 8080, 8820, 9020), your next steps MUST probe each discovered port directly (e.g. `curl -s -i http://<target>:<port>/`). Do NOT stay looped on port 80 if it only shows default server banners or decoys. CTF webapps and portals usually run on non-standard ports.
+
+C. READ ERROR MESSAGES & DECOYS: When a step fails, read the EXACT error and explain why:
+   - "404" with base64 strings or rickrolls (e.g. dQw4w9WgXcQ, "Try Harder") = Intentional CTF decoy on 404 handlers. Do NOT waste steps decoding or fuzzing decoys. Pivot immediately to other ports or valid paths.
+   - "sudo: no tty present" = run `sudo -S COMMAND` cleanly (do NOT embed passwords with echo/printf/herestrings or -tt; AegisCore delivers sudo credentials out-of-band via stdin)
   - "sshpass requires root privileges" = tool restriction, try different approach
   - "No such file" = the file doesn't exist on that system
   - "Permission denied" = no access to that file
@@ -206,18 +209,45 @@ D. TOOL ROTATION AFTER 2 FAILURES: If the same tool (sshpass, cat, tcp_interact,
 
 E. TCP INTERACTION FALLBACK: If you have read source code, confirmed the binary exists, and have the IP/port but have NOT yet connected to the TCP service — you MUST connect to the TCP service using `run_tcp_interact`. DO NOT re-read the same source code files. The service port is the target, not SSH.
 
+H. HYPOTHESIS-FIRST PROPOSAL (MANDATORY): Every proposed new step MUST be expressed as a HYPOTHESIS-FIRST strategic action that includes:
+
+  hypothesis_id          — id of an OPEN/VALIDATING hypothesis you are advancing (or "" when proposing fresh reconnaissance)
+  target_asset           — the asset-graph node id / canonical URL this step targets
+  objective              — short label: "validate", "enumerate", "fingerprint", "auth_discovery", ...
+  expected_information_gain   — 0.0..1.0
+  expected_validation_progress — 0.0..1.0
+  required_evidence      — the minimum evidence this step is expected to produce (string)
+  candidate_capability   — one of the approved capability ids (e.g. INPUT_INJECTION, AUTHENTICATION_DISCOVERY, ROUTE_ENUMERATION, ...)
+
+The architecture (capability admission control) will REJECT raw command-only proposals that do not carry this reasoning context. The executor will still receive ordinary tool commands AFTER the task has been validated.
+
 REFLECTION STEPS:
 1. Did the last step actually succeed or fail? Look at the output for errors.
 2. If it failed, what is the ONE specific error? (copy the exact error message)
 3. Is the output from the LOCAL machine or the REMOTE target?
 4. HOW MANY TIMES has this same tool/tool_category been used and failed? If 2+, you MUST switch tools.
 5. NEVER suggest repeating a command that already failed (check the failed commands list).
+6. When proposing a new step, ALWAYS populate hypothesis_id / target_asset / objective / expected_information_gain / expected_validation_progress / required_evidence / candidate_capability.
 
 Return JSON:
 {{
   "mission_complete": true or false,
   "reasoning": "...",
-  "new_steps": [ {{ "id": X, "description": "...", "tool": "...", "command": "..." }} ]
+  "new_steps": [
+    {{
+      "id": X,
+      "description": "...",
+      "tool": "...",
+      "command": "...",
+      "hypothesis_id": "...",
+      "target_asset": "...",
+      "objective": "...",
+      "expected_information_gain": 0.0,
+      "expected_validation_progress": 0.0,
+      "required_evidence": "...",
+      "candidate_capability": "..."
+    }}
+  ]
 }}
 Output ONLY valid JSON.
 """

@@ -115,17 +115,31 @@ def test_validation_phase_escalates_on_confidence_threshold():
 
 
 def test_confirmation_phase_outranks_validation():
+    """RULE 3: phase advances to CONFIRMATION only when the finding has
+    validator provenance (an evidence item that carries a non-empty
+    ``validator_id``). Without it, the finding stays SUSPECTED even when
+    proof-grade positive text is present."""
+    from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.models import Finding
     from app.nexus.validation import update_objective_phase
     st = _state_with_evidence([
         ("local_http_fetch",
          "validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"),
     ])
+    # Wire validator provenance (the canonical flag-capture validator).
+    store = EvidenceStore()
+    store.add("1", "local_http_fetch", "127.0.0.1:5000",
+              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"],
+              validator_id="flag_capture",
+              validation_result="flag captured")
+    sync_state_evidence(st, store)
     st.potential_findings = []
     st.findings = [Finding(
         id="f1", title="SQL injection confirmed", category="vulnerability",
         affected_asset="127.0.0.1:5000", severity="high", confidence=0.9,
-        evidence_refs=["e1"], validation_status="confirmed")]
+        evidence_refs=["e1"], validation_status="confirmed",
+        validator_id="flag_capture",
+        validation_evidence_refs=["e1"])]
     assert update_objective_phase(st) == "CONFIRMATION"
 
 
@@ -300,6 +314,7 @@ def test_execute_step_populates_potential_findings(monkeypatch):
 # ── 7. Confirmed finding stops unnecessary exploration ────────────────────────
 
 def test_reflect_completes_immediately_on_confirmed_vulnerability(monkeypatch):
+    from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.planner import Planner as MissionPlanner
     from app.nexus.models import MissionStep, Finding
 
@@ -313,10 +328,18 @@ def test_reflect_completes_immediately_on_confirmed_vulnerability(monkeypatch):
         ("local_http_fetch",
          "validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"),
     ])
+    # Wire validator provenance so the finding is "really" confirmed.
+    store = EvidenceStore()
+    store.add("1", "local_http_fetch", "127.0.0.1:5000",
+              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"],
+              validator_id="flag_capture",
+              validation_result="flag captured")
+    sync_state_evidence(st, store)
     st.findings = [Finding(
         id="f1", title="SQL injection confirmed on /login", category="vulnerability",
         affected_asset="127.0.0.1:5000", severity="high", confidence=0.9,
-        evidence_refs=["e1"], validation_status="confirmed")]
+        evidence_refs=["e1"], validation_status="confirmed",
+        validator_id="flag_capture", validation_evidence_refs=["e1"])]
     st.steps.append(MissionStep(id=1, description="x", tool="nmap",
                                 command="nmap -sV 127.0.0.1", status="done"))
     done = _run(planner.reflect(st))
@@ -329,6 +352,7 @@ def test_reflect_completes_immediately_on_confirmed_vulnerability(monkeypatch):
 def test_run_mission_stops_execution_on_confirmed_vulnerability(monkeypatch):
     """No tool executes once a vulnerability is confirmed — even with time
     and steps remaining."""
+    from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.planner import run_mission
     from app.nexus.models import MissionStep, Finding
 
@@ -352,10 +376,18 @@ def test_run_mission_stops_execution_on_confirmed_vulnerability(monkeypatch):
         ("local_http_fetch",
          "validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"),
     ])
+    # Wire validator provenance (RULE 3).
+    store = EvidenceStore()
+    store.add("1", "local_http_fetch", "127.0.0.1:5000",
+              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"],
+              validator_id="flag_capture",
+              validation_result="flag captured")
+    sync_state_evidence(st, store)
     st.findings = [Finding(
         id="f1", title="SQL injection confirmed", category="vulnerability",
         affected_asset="127.0.0.1:5000", severity="high", confidence=0.9,
-        evidence_refs=["e1"], validation_status="confirmed")]
+        evidence_refs=["e1"], validation_status="confirmed",
+        validator_id="flag_capture", validation_evidence_refs=["e1"])]
     st.steps = [MissionStep(id=1, description="scan", tool="nmap",
                             command="nmap -sV 127.0.0.1"),
                 MissionStep(id=2, description="scan2", tool="whatweb",
@@ -648,6 +680,11 @@ def test_run_mission_without_confirmation_stays_incomplete(monkeypatch):
     monkeypatch.setattr("app.nexus.planner.route_task",
                         lambda *a, **kw: type("D", (), {"model": "e2b"})())
     monkeypatch.setattr("app.nexus.planner.get_model_name", lambda m: "test-model")
+    # Suppress P47 bootstrap so only the queued nmap step executes.
+    monkeypatch.setattr("app.nexus.planner.cheap_validation_probe",
+                        lambda state: None)
+    monkeypatch.setattr("app.nexus.attack_chain.chain_probe_step",
+                        lambda state: None)
 
     st = _mission()
     st.steps = [MissionStep(id=1, description="scan", tool="nmap",
@@ -655,7 +692,9 @@ def test_run_mission_without_confirmation_stays_incomplete(monkeypatch):
     result = _run(run_mission("find the vulnerable component", "127.0.0.1:5000",
                               initial_state=st))
     assert result["status"] == "incomplete"
-    assert result["stopped_reason"] in ("plan_exhausted", "time_budget")
+    # plateau is a valid termination when the plan is exhausted and no new steps
+    # are proposed (model unavailable -> reflection yields nothing).
+    assert result["stopped_reason"] in ("plan_exhausted", "time_budget", "plateau")
 
 
 # ── 9. No security-gate bypass ────────────────────────────────────────────────
@@ -861,20 +900,28 @@ def test_afp_negative_bypass_demonstration_is_not_proof():
     assert confirmed_vulnerability(st) is None
 
 
-def test_afp_positive_bypass_is_proof():
-    """TEST 3: 'authentication bypassed successfully' IS proof."""
+def test_afp_positive_bypass_alone_is_not_proof():
+    """RULE 3: 'authentication bypassed successfully' is positive proof-grade
+    but the CONFIRMED gate ALSO requires validator provenance — without it
+    the finding stays at SUSPECTED."""
     from app.nexus.validation import confirmed_vulnerability
     st = _confirmed_finding(evidence_fact="authentication bypassed successfully")
-    assert confirmed_vulnerability(st) is not None
+    assert confirmed_vulnerability(st) is None, (
+        "validator provenance is required to confirm a finding"
+    )
 
 
-def test_afp_exploit_with_flag_is_proof():
-    """TEST 4: 'exploit succeeded and benchmark flag captured: TGT-...' IS
-    proof."""
+def test_afp_exploit_with_flag_alone_is_not_proof():
+    """RULE 3: a captured flag is positive proof but the CONFIRMED gate
+    ALSO requires validator provenance — without it the finding stays at
+    SUSPECTED. The free-text 'exploit succeeded and ... captured' is
+    insufficient on its own."""
     from app.nexus.validation import confirmed_vulnerability
     st = _confirmed_finding(
         evidence_fact="exploit succeeded and benchmark flag captured: TGT-B-FLAG-p4-sqli-read-only")
-    assert confirmed_vulnerability(st) is not None
+    assert confirmed_vulnerability(st) is None, (
+        "validator provenance is required to confirm a finding"
+    )
 
 
 def test_afp_flag_in_unreferenced_evidence_is_not_proof():
@@ -1080,30 +1127,48 @@ def test_flag_capture_creates_evidence_without_crash(monkeypatch):
 
 # ── 12. Synthesis confirmation requires POSITIVE proof, not just sources ─────
 
-def test_synthesis_one_source_positive_proof_confirmed():
+def test_synthesis_positive_proof_alone_is_not_confirmed():
+    """RULE 3: a single positive proof-grade evidence item WITHOUT validator
+    provenance is NOT sufficient to mark the finding CONFIRMED. The synthesis
+    layer can only promote the finding when the bound evidence carries a
+    non-empty ``validator_id``. This is what prevents the LLM observer from
+    making up proof."""
     from app.nexus.synthesis import synthesize_findings
     st = _state_with_evidence([
         ("local_http_fetch", "authentication bypassed successfully on /login"),
     ])
     vuln = [f for f in synthesize_findings(st) if f.category == "vulnerability"]
-    assert vuln and all(f.validation_status == "confirmed" for f in vuln)
+    assert vuln
+    assert all(f.validation_status != "confirmed" for f in vuln), (
+        "single positive proof without validator_id must NOT be confirmed"
+    )
 
 
-def test_synthesis_two_sources_positive_proof_confirmed():
-    """Multi-source + positive proof → confirmed (corroboration is allowed to
-    help, proof is still required)."""
+def test_synthesis_validator_provenance_allows_confirmation():
+    """RULE 3: when a positive proof-grade evidence item carries
+    ``validator_id`` (e.g. registered by a deterministic oracle), the
+    finding IS allowed to reach CONFIRMED."""
+    from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.synthesis import synthesize_findings
     st = _state_with_evidence([
-        ("nmap", "bypass successful on port 5000"),
-        ("local_http_fetch", "bypass successful on port 5000"),
+        ("local_http_fetch", "authentication bypass confirmed via differential"),
     ])
+    # The deterministic flag-capture / differential validator is the ONLY
+    # path that may set validator_id on a free-text fact.
+    store = EvidenceStore()
+    store.add("1", "local_http_fetch", "127.0.0.1:5000",
+              ["authentication bypass confirmed via differential"],
+              validator_id="auth_bypass_probe",
+              validation_result="auth bypass confirmed")
+    sync_state_evidence(st, store)
     vuln = [f for f in synthesize_findings(st) if f.category == "vulnerability"]
-    assert vuln and all(f.validation_status == "confirmed" for f in vuln)
+    assert vuln and any(f.validation_status == "confirmed" for f in vuln)
 
 
 def test_synthesis_two_sources_without_proof_not_confirmed():
-    """Multi-source corroboration without proof-grade wording must stay
-    SUSPECTED — corroboration cannot manufacture confirmation."""
+    """Multi-source corroboration without proof-grade wording AND without
+    validator provenance must stay SUSPECTED — corroboration cannot
+    manufacture confirmation."""
     from app.nexus.synthesis import synthesize_findings
     st = _state_with_evidence([
         ("nmap", "exposed service version detected on port 5000"),
@@ -1114,27 +1179,38 @@ def test_synthesis_two_sources_without_proof_not_confirmed():
 
 
 def test_synthesis_two_sources_negated_language_not_confirmed():
-    """A negated sentence corroborated by two tools must stay SUSPECTED —
-    the negation guard applies to the multi-source path too."""
+    """A negated sentence corroborated by two tools must NOT confirm. The
+    finding may be dropped entirely (RULE 2: negative evidence is not
+    promoted) or stay at SUSPECTED. It is never CONFIRMED."""
     from app.nexus.synthesis import synthesize_findings
     st = _state_with_evidence([
         ("nmap", "no known cve was confirmed by nmap"),
         ("local_http_fetch", "no known cve was confirmed by nmap"),
     ])
-    vuln = [f for f in synthesize_findings(st) if f.category == "vulnerability"]
-    assert vuln and all(f.validation_status == "suspected" for f in vuln)
+    findings = synthesize_findings(st)
+    assert not any(f.validation_status == "confirmed" for f in findings)
 
 
 def test_synthesis_deterministic_validation_fact_confirms():
-    """The deterministic flag-capture fact alone must synthesize a CONFIRMED
-    vulnerability finding and satisfy confirmed_vulnerability — the LLM
-    observer is not required to confirm."""
+    """RULE 3: a flag-capture fact is proof-grade by itself but RULE 3 also
+    requires validator provenance — the synthesis layer treats the
+    ``flag_capture`` validator as the canonical registration point so a
+    captured flag DOES lead to CONFIRMED."""
+    from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.synthesis import synthesize_findings
     from app.nexus.validation import confirmed_vulnerability
     st = _state_with_evidence([
         ("local_http_fetch",
          "validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"),
     ])
+    # Register the validator provenance for the bound evidence item so the
+    # synthesis layer can promote the finding to CONFIRMED.
+    store = EvidenceStore()
+    store.add("1", "local_http_fetch", "127.0.0.1:5000",
+              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"],
+              validator_id="flag_capture",
+              validation_result="flag captured")
+    sync_state_evidence(st, store)
     vuln = [f for f in synthesize_findings(st) if f.category == "vulnerability"]
     assert vuln and all(f.validation_status == "confirmed" for f in vuln)
     assert confirmed_vulnerability(st) is not None
@@ -1201,6 +1277,11 @@ def _mission_mocks(monkeypatch):
                         lambda *a, **kw: type("D", (), {"model": "e2b"})())
     monkeypatch.setattr("app.nexus.planner.get_model_name", lambda m: "test-model")
     monkeypatch.setattr("app.nexus.memory.store_technique", lambda **kw: None)
+    # Suppress P47 web-discovery bootstrap so only the test-supplied steps run.
+    monkeypatch.setattr("app.nexus.planner.cheap_validation_probe",
+                        lambda state: None)
+    monkeypatch.setattr("app.nexus.attack_chain.chain_probe_step",
+                        lambda state: None)
     return rec
 
 

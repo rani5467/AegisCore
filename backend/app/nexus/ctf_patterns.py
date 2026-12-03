@@ -51,13 +51,13 @@ PATTERNS = {
         "prompt": (
             "This is a sudo privilege escalation challenge. Common approach:\n"
             "1. Run `sudo -l` to list allowed commands — check for wildcards (*) or specific binaries\n"
-            "2. If `sudo -l` prompts for a password, use: `echo 'PASSWORD' | sudo -S -l`\n"
+            "2. If `sudo -l` prompts for a password, use `sudo -S -l` (never embed passwords in commands — AegisCore provides sudo credentials out-of-band)\n"
             "3. Check GTFOBins (gtfobins.github.io) for the allowed command's escape sequence\n"
             "4. For wildcard paths like `/bin/cat /path/*`: try path traversal (`../`) to read files outside the dir — sudo's * glob often matches `/`\n"
             "5. For Python scripts executed via sudo: `sudo python3 -c 'import os; os.system(\"/bin/sh\")'`\n"
             "6. For specific binaries: check if they have shell escape options (e.g., `--interactive`, `!`)\n"
             "7. General sudo flag: `sudo -u TARGET_USER COMMAND` to run as another user\n"
-            "8. If the SSH connection lacks a TTY, pipe sudo password: `echo 'PASSWORD' | sudo -S COMMAND`\n"
+            "8. If the SSH connection lacks a TTY, run `sudo -S COMMAND` so credentials travel out-of-band over SSH stdin\n"
         ),
     },
     "ret2libc": {

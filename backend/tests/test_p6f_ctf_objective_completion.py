@@ -79,6 +79,11 @@ def _loop_harness(monkeypatch, stdout_by_step, goal, *, n_steps=1):
     monkeypatch.setattr("app.nexus.planner.route_task",
                         lambda *a, **kw: type("D", (), {"model": "e2b"})())
     monkeypatch.setattr("app.nexus.planner.get_model_name", lambda m: "test-model")
+    # Suppress P47 web-discovery bootstrap so only the test-supplied steps run.
+    monkeypatch.setattr("app.nexus.planner.cheap_validation_probe",
+                        lambda state: None)
+    monkeypatch.setattr("app.nexus.attack_chain.chain_probe_step",
+                        lambda state: None)
 
     st = _mission(goal=goal)
     st.steps = [MissionStep(id=i + 1, description=f"step {i + 1}",
@@ -357,16 +362,21 @@ def test_pentest_completion_requires_confirmation(monkeypatch):
         .objective_requirements(st)]
 
     # once a vulnerability IS confirmed (proof-grade evidence bound to the
-    # finding), completion semantics are unchanged
+    # finding AND validator provenance registered), completion semantics are
+    # unchanged (RULE 3)
     st.evidence_items = [EvidenceItem(
         id="e1", source_tool="local_http_fetch", target="127.0.0.1:5000",
         normalized_fact=("validation succeeded: flag "
                          "'TGT-B-FLAG-p4-sqli-read-only' captured via "
-                         "local_http_fetch"))]
+                         "local_http_fetch"),
+        validator_id="flag_capture",
+        validation_result="flag captured",
+        validation_timestamp=1.0)]
     st.findings = [Finding(
         id="f1", title="SQLi confirmed", category="vulnerability",
         affected_asset="127.0.0.1:5000", severity="high", confidence=0.9,
-        evidence_refs=["e1"], validation_status="confirmed")]
+        evidence_refs=["e1"], validation_status="confirmed",
+        validator_id="flag_capture", validation_evidence_refs=["e1"])]
     assert objective_requirements_met(st)
 
     planner = Planner()

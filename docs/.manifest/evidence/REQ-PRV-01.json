@@ -1,0 +1,20 @@
+{
+  "requirement_id": "REQ-PRV-01",
+  "verification_level": "unit",
+  "verification_command": "python3 -m pytest backend/tests/test_report_validity.py",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "backend/app/nexus/validation.py": "05a3689d552de107541404f021f5199313e8101897426efb81425ced504006e4"
+  },
+  "duration_sec": 8.745,
+  "exit_code": 0,
+  "status": "PASSED",
+  "test_count": 5,
+  "assertions_verified": true,
+  "output_summary": "@app.on_event(\"shutdown\") | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================== 5 passed, 9 warnings in 0.13s =========================",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

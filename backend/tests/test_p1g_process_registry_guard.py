@@ -18,11 +18,29 @@ from app.services import process_manager_service as pms
 
 @pytest.fixture(autouse=True)
 def _clean_registry():
+    from app.core.tenant_context import ContextLifecycle, TenantContext, current_tenant_ctx
+
+    lifecycle = ContextLifecycle(context_type="test")
+    ctx = TenantContext(
+        user_id=1,
+        username="p1g_admin",
+        organization_id="org-p1g-test",
+        workspace_id="ws-p1g-test",
+        organization_role="owner",
+        workspace_role="lead",
+        scope="workspace",
+        lifecycle=lifecycle,
+    )
+    tok = current_tenant_ctx.set(ctx)
     with pms._registry_lock:
         pms._active_processes.clear()
-    yield
-    with pms._registry_lock:
-        pms._active_processes.clear()
+    try:
+        yield
+    finally:
+        with pms._registry_lock:
+            pms._active_processes.clear()
+        current_tenant_ctx.reset(tok)
+        lifecycle.close(reason="test_cleanup")
 
 
 def _register_fake(pid):

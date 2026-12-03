@@ -13,4 +13,4 @@ COPY . .
 
 EXPOSE 8005
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8005"]
+CMD ["sh", "-c", "python -m alembic upgrade head && WEB_CONCURRENCY=1 exec uvicorn app.main:app --host 0.0.0.0 --port 8005 --workers 1"]

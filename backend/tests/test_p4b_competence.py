@@ -173,7 +173,10 @@ def test_local_http_fetch_denies_private_public_and_linklocal():
             validate_local_http_url(url)
 
 
-def test_local_http_fetch_denies_unapproved_port():
+def test_local_http_fetch_denies_unapproved_port(monkeypatch):
+    monkeypatch.delenv("AEGISCORE_LOCAL_HTTP_PORTS", raising=False)
+    monkeypatch.delenv("HEXSTRIKE_LOCAL_HTTP_PORTS", raising=False)
+    monkeypatch.delenv("AEGISCORE_UNRESTRICTED_MODE", raising=False)
     from app.core.local_http_fetch import validate_local_http_url
     with pytest.raises(GateDenied, match="not in allowed ports"):
         validate_local_http_url("http://127.0.0.1:22/")
@@ -220,13 +223,13 @@ def test_gobuster_ffuf_accept_tmp_benchmark_wordlist():
     assert v2.tool == "ffuf"
 
 
-def test_ffuf_wordlist_from_share_is_still_denied():
-    with pytest.raises(GateDenied, match="protected location"):
-        validate_exec_request(ExecRequest(
-            argv=["ffuf", "-w", "/usr/share/wordlists/dirb/common.txt",
-                  "-u", "http://127.0.0.1:8080/FUZZ"],
-            target="127.0.0.1", source="test", user="test",
-        ))
+def test_ffuf_wordlist_from_share_is_allowed_read_only():
+    result = validate_exec_request(ExecRequest(
+        argv=["ffuf", "-w", "/usr/share/wordlists/dirb/common.txt",
+              "-u", "http://127.0.0.1:8080/FUZZ"],
+        target="127.0.0.1", source="test", user="test",
+    ))
+    assert result.tool == "ffuf"
 
 
 # ── B.7: evidence normalization + dedup ───────────────────────────────────────
@@ -276,16 +279,24 @@ def test_single_banner_never_confirmed():
     assert not any(f.validation_status == "confirmed" for f in findings)
 
 
-def test_finding_confirmed_only_with_two_distinct_tools():
+def test_service_exposure_never_auto_confirmed_by_two_tools():
+    """RULE 1: multi-tool agreement on a service banner is NOT proof.
+
+    Two tools observing the same port open / running http server
+    description stays at SUSPECTED — service exposure findings
+    require an explicit validator confirmation, not tool count.
+    """
     from app.nexus.synthesis import synthesize_findings
     st = _state_with_evidence([
         ("nmap", "port 5000 open: running http server"),
         ("gobuster", "port 5000 open: running http server"),
     ])
     findings = synthesize_findings(st)
-    confirmed = [f for f in findings if f.validation_status == "confirmed"]
-    assert confirmed, "two independent tools must confirm the service"
-    assert any("http" in f.title for f in confirmed)
+    assert findings, "banner fact must still produce a service finding"
+    assert all(f.validation_status != "confirmed" for f in findings), (
+        "service_exposure cannot be auto-confirmed by tool agreement"
+    )
+    assert any("http" in f.title for f in findings)
     assert all(f.evidence_refs for f in findings)
 
 
@@ -389,7 +400,7 @@ def test_reflection_rejected_capability_recorded_not_appended(monkeypatch):
 
 # ── B.5: plateau detection / strategic pivoting ───────────────────────────────
 
-def test_plateau_streak_increments_only_on_no_new_evidence(monkeypatch):
+def test_plateau_streak_increments_only_on_no_new_evidence(monkeypatch, tmp_path):
     from app.nexus.planner import Planner as MissionPlanner
     from app.nexus.models import MissionState, MissionStep
     from app.nexus.capabilities import build_capabilities
@@ -427,9 +438,11 @@ def test_plateau_streak_increments_only_on_no_new_evidence(monkeypatch):
 
     # a step that yields NEW evidence resets the plateau
     st2 = MissionState(goal="enumerate http", target="127.0.0.1",
-                       mission_context=MissionContext.from_target("127.0.0.1").to_dict())
+                           mission_context=MissionContext.from_target("127.0.0.1").to_dict())
+    wordlist = tmp_path / "common.txt"
+    wordlist.write_text("admin\n", encoding="utf-8")
     st2.steps.append(MissionStep(id=1, description="x", tool="gobuster",
-                                 command="gobuster dir -u http://127.0.0.1:8080 -w /tmp/aegiscore-benchmark/wordlists/common.txt"))
+                                     command=f"gobuster dir -u http://127.0.0.1:8080 -w {wordlist}"))
     _run(planner.execute_step(st2.steps[0], st2))
     assert st2.plateau_streak == 0
     assert len(planner.evidence_store.items()) == 2

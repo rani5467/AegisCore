@@ -1,53 +1,145 @@
 import DOMPurify from 'dompurify';
 
-function escapeHtml(t: string): string {
-  return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export function escapeHtml(t: string): string {
+  return t
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const ALLOWED_CHAT_TAGS = [
+  'div',
+  'span',
+  'pre',
+  'code',
+  'strong',
+  'br',
+  'h2',
+  'h3',
+  'h4',
+  'svg',
+  'path',
+  'polyline',
+  'circle',
+  'line',
+];
+
+const ALLOWED_CHAT_ATTRS = [
+  'class',
+  'viewBox',
+  'fill',
+  'stroke',
+  'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'points',
+];
+
+function createSafeSentinel(source: string): string {
+  let token = '__AEGIS_TOK_';
+  while (source.includes(token)) {
+    token += 'X';
+  }
+  return token;
+}
+
+function formatEscapedProseAndCode(input: string, allowThink = true): string {
+  if (!input) return '';
+
+  const sentinel = createSafeSentinel(input);
+  const tokens: string[] = [];
+  const stash = (html: string): string => {
+    const idx = tokens.length;
+    tokens.push(html);
+    return `${sentinel}${idx}__`;
+  };
+
+  let working = input;
+
+  // 1. Extract think blocks first (format interior safely without nested think recursion)
+  if (allowThink) {
+    working = working.replace(/<\|think\|>([\s\S]*?)<\/\|think\|>/g, (_, inner: string) => {
+      const innerHtml = formatEscapedProseAndCode(inner.trim(), false);
+      return stash(
+        `<div class="bg-nexus-blue/5 border-l-2 border-nexus-blue/40 pl-3 py-1.5 my-2 text-xs text-slate-400 italic font-mono">${innerHtml}</div>`,
+      );
+    });
+    working = working.replace(/<\|think\|>([\s\S]*?)$/g, (_, inner: string) => {
+      const innerHtml = formatEscapedProseAndCode(inner.trim(), false);
+      return stash(
+        `<div class="bg-nexus-blue/5 border-l-2 border-nexus-blue/40 pl-3 py-1.5 my-2 text-xs text-slate-400 italic font-mono">${innerHtml}</div>`,
+      );
+    });
+  }
+
+  // 2. Extract fenced code blocks and escape language + code content
+  working = working.replace(/```([\w-]*)\n?([\s\S]*?)```/g, (_, lang: string, code: string) => {
+    const safeLang = escapeHtml((lang || 'console').trim());
+    const safeCode = escapeHtml(code.trim());
+    return stash(
+      `<div class="bg-black/90 border border-slate-700/80 rounded-lg my-3 overflow-hidden shadow-lg"><div class="bg-slate-900/90 px-3 py-1 text-[10px] font-mono text-slate-400 border-b border-slate-800 uppercase tracking-widest">${safeLang}</div><pre class="p-3 text-xs font-mono text-cyber-lime overflow-x-auto leading-relaxed"><code>${safeCode}</code></pre></div>`,
+    );
+  });
+
+  // 3. Extract inline code spans and escape code payload (keeps literal `<script>` safe)
+  working = working.replace(/`([^`]+)`/g, (_, code: string) => {
+    const safeCode = escapeHtml(code);
+    return stash(
+      `<code class="bg-slate-800/80 px-1.5 py-0.5 rounded text-cyan-300 font-mono text-xs">${safeCode}</code>`,
+    );
+  });
+
+  // 4. HTML-escape all remaining untrusted prose BEFORE inserting trusted formatting tags.
+  // This prevents arbitrary HTML elements, event handlers, or Tailwind/CSS class injection.
+  working = escapeHtml(working);
+
+  // 5. Apply minimal Markdown formatting on escaped prose
+  working = working
+    .replace(/^### (.+)$/gm, '<h4 class="text-xs font-black text-cyan-300 uppercase tracking-wider mt-3 mb-1">$1</h4>')
+    .replace(/^## (.+)$/gm, '<h3 class="text-sm font-black text-white tracking-wide mt-3 mb-1">$1</h3>')
+    .replace(/^# (.+)$/gm, '<h2 class="text-base font-black text-white tracking-wide mt-3 mb-1.5">$1</h2>')
+    .replace(/\*\*([^\n*]+)\*\*/g, '<strong class="text-white font-bold">$1</strong>')
+    .replace(/\n/g, '<br>');
+
+  // 6. Restore stashed trusted HTML tokens
+  const tokenPattern = new RegExp(`${sentinel}(\\d+)__`, 'g');
+  return working.replace(tokenPattern, (_, idxStr: string) => tokens[Number(idxStr)] ?? '');
 }
 
 export function formatText(t: string): string {
   if (!t) return '';
 
   if (t.includes('Mission completed with status:')) {
-    const status = t.includes('status: complete') ? 'complete' : 'failed';
-    const evidenceMatch = t.match(/Collected (\d+) pieces of evidence/);
-    const count = evidenceMatch ? evidenceMatch[1] : '0';
-
-    return `<div class="bg-slate-900 border ${status === 'complete' ? 'border-cyber-lime/40' : 'border-alert-red/40'} rounded-2xl p-5 my-4 shadow-2xl relative overflow-hidden group">
-      <div class="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-20 transition-opacity">
-        ${status === 'complete' ? '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>' : '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>'}
-      </div>
-      <div class="text-[10px] font-black uppercase tracking-[0.3em] ${status === 'complete' ? 'text-cyber-lime' : 'text-alert-red'} mb-3 flex items-center gap-2">
-        <span class="w-2 h-2 rounded-full ${status === 'complete' ? 'bg-cyber-lime animate-pulse' : 'bg-alert-red'} shadow-[0_0_8px_currentColor]"></span>
-        Mission Report: ${status.toUpperCase()}
-      </div>
-      <div class="text-sm text-white font-medium mb-4 leading-relaxed">${t.split('\n\n')[0]}</div>
-      <div class="flex items-center gap-6 pt-4 border-t border-slate-800/50">
-        <div class="flex flex-col">
-          <span class="text-[9px] text-slate-500 uppercase font-black tracking-widest">Evidence</span>
-          <span class="text-lg font-black ${count !== '0' ? 'text-nexus-blue' : 'text-slate-600'}">${count} Artifacts</span>
+    const safeSummary = escapeHtml(t.split('\n\n')[0] || '');
+    return `
+      <div class="bg-gradient-to-br from-emerald-950/60 via-slate-900/90 to-slate-950 border border-emerald-500/40 rounded-xl p-5 my-3 shadow-2xl">
+        <div class="flex items-center gap-3 mb-3">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center border border-emerald-500/40">
+            <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </div>
+          <div>
+            <div class="text-xs font-black tracking-widest text-emerald-400 uppercase">Autonomous Operation Complete</div>
+            <div class="text-[11px] text-slate-400 font-mono">Executive Summary &amp; Security Posture Ready</div>
+          </div>
         </div>
-        <div class="flex flex-col">
-          <span class="text-[9px] text-slate-500 uppercase font-black tracking-widest">Protocol</span>
-          <span class="text-lg font-black text-white">NEXUS V1</span>
-        </div>
+        <div class="text-sm text-white font-medium mb-4 leading-relaxed">${safeSummary}</div>
       </div>
-    </div>`;
+    `.trim();
   }
 
-  return t
-    .replace(/<\|think\|>([\s\S]*?)<\/\|think\|>/g, '<div class="bg-nexus-blue/5 border-l-2 border-nexus-blue p-3 my-2 text-[10px] italic text-nexus-blue/80 bg-slate-900/40 rounded-r-lg group/think relative overflow-hidden"><div class="absolute inset-0 bg-gradient-to-r from-nexus-blue/5 to-transparent pointer-events-none"></div><div class="font-black text-[8px] uppercase tracking-widest mb-1 opacity-60 flex items-center gap-2"><div class="w-1.5 h-1.5 rounded-full bg-nexus-blue animate-ping"></div>🧠 Neural Reasoning</div>$1</div>')
-    .replace(/<\|think\|>([\s\S]*?)$/g, '<div class="bg-nexus-blue/5 border-l-2 border-nexus-blue p-3 my-2 text-[10px] italic text-nexus-blue/80 bg-slate-900/40 rounded-r-lg group/think relative overflow-hidden"><div class="absolute inset-0 bg-gradient-to-r from-nexus-blue/5 to-transparent pointer-events-none"></div><div class="font-black text-[8px] uppercase tracking-widest mb-1 opacity-60 flex items-center gap-2"><div class="w-1.5 h-1.5 rounded-full bg-nexus-blue animate-ping"></div>🧠 Neural Reasoning (Streaming...)</div>$1</div>')
-    .replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code: string) => {
-      return `<div class="bg-black/90 border border-slate-800 rounded-xl p-4 my-4 font-mono text-[11px] text-cyber-lime relative group shadow-2xl overflow-hidden">
-        <div class="absolute top-0 right-0 p-2 text-[8px] font-black text-slate-700 uppercase tracking-widest">${lang || 'console'}</div>
-        <pre class="custom-scrollbar overflow-x-auto">${escapeHtml(code.trim())}</pre>
-      </div>`;
-    })
-    .replace(/\*\*(.*?)\*\*/g, '<strong class="text-white font-bold tracking-tight text-[15px]">$1</strong>')
-    .replace(/`([^`]+)`/g, '<code class="bg-slate-800/80 px-1.5 py-0.5 rounded text-cyan-400 font-mono text-[12px] border border-slate-700/50">$1</code>')
-    .replace(/\n/g, '<br>');
+  return formatEscapedProseAndCode(t, true);
 }
 
-export function sanitizeHtml(html: string): string {
-  return DOMPurify.sanitize(formatText(html));
+export function sanitizeHtml(raw: string): string {
+  const formatted = formatText(raw);
+  return DOMPurify.sanitize(formatted, {
+    ALLOWED_TAGS: ALLOWED_CHAT_TAGS,
+    ALLOWED_ATTR: ALLOWED_CHAT_ATTRS,
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  });
 }

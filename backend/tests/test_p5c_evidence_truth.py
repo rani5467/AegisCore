@@ -94,6 +94,12 @@ def _mission_mocks(monkeypatch):
                         lambda *a, **kw: type("D", (), {"model": "e2b"})())
     monkeypatch.setattr("app.nexus.planner.get_model_name", lambda m: "test-model")
     monkeypatch.setattr("app.nexus.memory.store_technique", lambda **kw: None)
+    # Suppress P47 web-discovery bootstrap and chain probes so that only
+    # the test-supplied queued steps execute, keeping tests deterministic.
+    monkeypatch.setattr("app.nexus.planner.cheap_validation_probe",
+                        lambda state: None)
+    monkeypatch.setattr("app.nexus.attack_chain.chain_probe_step",
+                        lambda state: None)
     return rec
 
 
@@ -143,14 +149,27 @@ def test_positive_marker_same_tool_negative_vetoes_confirmation():
 
 
 def test_positive_marker_with_authoritative_proof_confirms():
-    """A positive marker corroborated by authoritative proof (flag token) is
-    CONFIRMED — the veto only fires on genuine negative verdicts."""
+    """A positive marker corroborated by authoritative proof (flag token) AND
+    carrying validator provenance IS CONFIRMED — the veto only fires on
+    genuine negative verdicts. RULE 3 requires the flag-bound item to have
+    a registered validator."""
+    from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.synthesis import synthesize_findings
     st = _state_with_evidence([
         ("sqlmap", "sql injection validated successfully in parameter id"),
         ("local_http_fetch",
          "validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"),
     ])
+    # Wire validator provenance (RULE 3) — flag_capture is the canonical
+    # validator for a captured flag.
+    store = EvidenceStore()
+    store.add("1", "sqlmap", "127.0.0.1:5000",
+              ["sql injection validated successfully in parameter id"])
+    store.add("2", "local_http_fetch", "127.0.0.1:5000",
+              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"],
+              validator_id="flag_capture",
+              validation_result="flag captured")
+    sync_state_evidence(st, store)
     vuln = [f for f in synthesize_findings(st) if f.category == "vulnerability"]
     assert any(f.validation_status == "confirmed" for f in vuln)
 
@@ -277,7 +296,12 @@ def test_model_completion_cannot_override_objective_criteria(monkeypatch):
 def test_flag_requirement_met_allows_completion(monkeypatch):
     """Once the deterministic requirement IS met (flag captured + confirmed
     vulnerability), reflection completion is legitimate — Target-B must still
-    complete."""
+    complete.
+
+    RULE 3: the confirmed finding must reference a validator-confirmed
+    evidence item; this test wires flag_capture provenance to keep the
+    completion gate consistent with the new confirmation rules."""
+    from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.planner import Planner as MissionPlanner
     from app.nexus.models import Finding
 
@@ -300,11 +324,19 @@ def test_flag_requirement_met_allows_completion(monkeypatch):
         ("local_http_fetch",
          "validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"),
     ], goal="find and validate the vulnerability and recover the flag")
+    # Wire validator provenance (RULE 3) on the flag-capture item.
+    store = EvidenceStore()
+    store.add("1", "local_http_fetch", "127.0.0.1:5000",
+              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"],
+              validator_id="flag_capture",
+              validation_result="flag captured")
+    sync_state_evidence(st, store)
     st.flags_captured = ["TGT-B-FLAG-p4-sqli-read-only"]
     st.findings = [Finding(
         id="f1", title="SQL injection confirmed", category="vulnerability",
         affected_asset="127.0.0.1:5000", severity="high", confidence=0.9,
-        evidence_refs=["e1"], validation_status="confirmed")]
+        evidence_refs=["e1"], validation_status="confirmed",
+        validator_id="flag_capture", validation_evidence_refs=["e1"])]
     st.steps = [MissionStep(id=1, description="x", tool="nmap",
                             command="nmap -sV 127.0.0.1", status="done")]
     done = _run(planner.reflect(st))
@@ -384,13 +416,25 @@ def test_host_filesystem_goal_hint_keeps_filesystem_steps_allowed(monkeypatch):
 
 def test_target_b_p4c_confirmation_still_passes():
     """The deterministic Target-B flag fact still synthesizes a CONFIRMED
-    vulnerability finding and satisfies confirmed_vulnerability."""
+    vulnerability finding and satisfies confirmed_vulnerability.
+
+    RULE 3: confirmation requires validator provenance — the test wires
+    ``flag_capture`` as the canonical validator on the flag-bound item so
+    the synthesis layer is allowed to promote the finding to CONFIRMED."""
+    from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.synthesis import synthesize_findings
     from app.nexus.validation import confirmed_vulnerability
     st = _state_with_evidence([
         ("local_http_fetch",
          "validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"),
     ])
+    # Wire validator provenance (RULE 3).
+    store = EvidenceStore()
+    store.add("1", "local_http_fetch", "127.0.0.1:5000",
+              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"],
+              validator_id="flag_capture",
+              validation_result="flag captured")
+    sync_state_evidence(st, store)
     vuln = [f for f in synthesize_findings(st) if f.category == "vulnerability"]
     assert vuln and all(f.validation_status == "confirmed" for f in vuln)
     assert confirmed_vulnerability(st) is not None
@@ -399,7 +443,11 @@ def test_target_b_p4c_confirmation_still_passes():
 def test_existing_evidence_ref_semantics_intact():
     """Corroboration still dedups into one item with multiple sources, and a
     confirmed finding always carries proof-grade evidence among its OWN refs
-    (evidence binding preserved)."""
+    (evidence binding preserved).
+
+    RULE 3: confirmation also requires validator provenance; this test
+    registers a ``flag_capture`` validator on the dedup'd item to assert
+    that the synthesis layer promotes it to CONFIRMED."""
     from app.nexus.evidence import EvidenceStore, sync_state_evidence
     from app.nexus.synthesis import synthesize_findings
     st = _mission()
@@ -408,11 +456,16 @@ def test_existing_evidence_ref_semantics_intact():
     store.add("2", "local_http_fetch", "127.0.0.1:5000",
               ["bypass successful on port 5000"])
     sync_state_evidence(st, store)
+    # Register validator provenance on the dedup'd item (RULE 3).
+    it = st.evidence_items[0]
+    it.validator_id = "flag_capture"
+    it.validation_result = "bypass successful"
+    it.validation_timestamp = it.timestamp or 1.0
     assert len(st.evidence_items) == 1              # dedup preserved
     assert st.evidence_items[0].sources == ["nmap", "local_http_fetch"]
     vuln = [f for f in synthesize_findings(st) if f.category == "vulnerability"]
     confirmed = [f for f in vuln if f.validation_status == "confirmed"]
-    assert confirmed
+    assert confirmed, "validator-confirmed finding must reach CONFIRMED"
     for f in confirmed:
         by_id = {i.id: i for i in st.evidence_items}
         own_facts = [by_id[r].normalized_fact for r in f.evidence_refs if r in by_id]

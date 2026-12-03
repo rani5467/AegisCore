@@ -38,6 +38,42 @@ class FailureType(str, Enum):
     TARGET_REFUSED = "TARGET_REFUSED"
     PROVIDER_ERROR = "PROVIDER_ERROR"
     UNKNOWN_FAILURE = "UNKNOWN_FAILURE"
+    TOOL_USAGE_ERROR = "TOOL_USAGE_ERROR"
+    TOOL_RUNTIME_ERROR = "TOOL_RUNTIME_ERROR"
+    TOOL_POLICY_DENIED = "TOOL_POLICY_DENIED"
+    TARGET_RESPONSE = "TARGET_RESPONSE"
+    TARGET_VALID_RESPONSE = "TARGET_VALID_RESPONSE"
+    TARGET_TIMEOUT = "TARGET_TIMEOUT"
+    TARGET_CONNECTION_ERROR = "TARGET_CONNECTION_ERROR"
+    TARGET_HTTP_ERROR = "TARGET_HTTP_ERROR"
+    TARGET_EMPTY_RESULT = "TARGET_EMPTY_RESULT"
+    AUTH_FAILURE = "AUTH_FAILURE"
+    RESOLUTION_FAILURE = "RESOLUTION_FAILURE"
+    TOOL_COMPATIBILITY_REJECTED = "TOOL_COMPATIBILITY_REJECTED"
+    INVALID_COMMAND = "INVALID_COMMAND"
+    TOOL_FAILURE = "TOOL_FAILURE"
+    TARGET_FAILURE = "TARGET_FAILURE"
+
+
+
+
+
+def may_update_target_intelligence(outcome: ExecutionOutcome) -> bool:
+    if outcome is None:
+        return False
+    if getattr(outcome, "observation_class", None) == "TARGET_RESPONSE":
+        return True
+    ftype = getattr(outcome, "failure_type", None)
+    if isinstance(ftype, Enum):
+        ftype = ftype.value
+    if ftype in ("TOOL_USAGE_ERROR", "TOOL_NOT_INSTALLED", "TOOL_POLICY_DENIED",
+                "TOOL_RUNTIME_ERROR", "POLICY_DENIED", "SSRF_DENIED", "PATH_DENIED",
+                "HITL_REJECTED", "HITL_TIMEOUT", "INVALID_ARGUMENT", "TOOL_ERROR"):
+        return False
+    if not outcome.success and ftype != "TARGET_RESPONSE":
+        return False
+    return True
+
 
 
 # Bounded capability categories per failure type. These are strategy hints for
@@ -74,6 +110,11 @@ ALTERNATIVES: Dict[FailureType, List[str]] = {
     FailureType.TIMEOUT: [
         "reduce command scope (fewer targets, shorter lists) and retry",
         "choose a lighter alternative tool",
+    ],
+    FailureType.RESOLUTION_FAILURE: [
+        "verify the target IP address or hostname",
+        "do not retry requests to unresolvable or synthetic hostnames",
+        "use the authorized numeric IP target",
     ],
     FailureType.HITL_REJECTED: [
         "do not repeat the approval request; choose a SAFE_READ-class strategy",
@@ -153,26 +194,61 @@ def classify_result(
     result: Dict[str, Any], timed_out: bool = False
 ) -> Tuple[FailureType, str, bool]:
     """Classify an executed tool result."""
-    # P15: the executor marks step-budget kills explicitly. A killed scan is
-    # NOT a tool crash — it must never be labeled TOOL_RUNTIME (which fed
-    # the validation engine's ERROR/abandon cascade).
     if timed_out or result.get("timed_out") \
             or result.get("status") == "timeout":
         return FailureType.TIMEOUT, "EXEC_TIMEOUT", True
     rc = result.get("returncode", -1)
-    if rc == 127:
+    stdout = result.get("stdout") or ""
+    stderr = result.get("stderr") or ""
+    text = (stdout + "\n" + stderr).strip()
+    low_text = text.lower()
+
+    if rc == 127 or "command not found" in low_text or ("no such file or directory" in low_text and ("sh:" in low_text or "bash:" in low_text)):
         return FailureType.TOOL_NOT_INSTALLED, "TOOL_MISSING", False
-    # P15: an HTTP status carried by a completed local_http_fetch is the
-    # TARGET's answer, not a tool crash — 4xx = authoritative refusal.
+
     http_status = result.get("http_status")
     if http_status is None and isinstance(rc, int) and 400 <= rc < 500 \
             and result.get("status_code") == rc:
         http_status = rc
-    if http_status is not None and 400 <= int(http_status) < 500:
-        return FailureType.TARGET_REFUSED, f"HTTP_{http_status}", True
+
+    if rc == 0 or (http_status is not None and result.get("status") == "success"):
+        if http_status is not None:
+            return FailureType.TARGET_RESPONSE, f"HTTP_{http_status}", True
+        return FailureType.SUCCESS, "TOOL_OK", True
+
+
+    if http_status is not None:
+        st = int(http_status)
+        if 400 <= st < 500:
+            return FailureType.TARGET_REFUSED, f"HTTP_{http_status}", True
+        return FailureType.TARGET_RESPONSE, f"HTTP_{http_status}", True
+
+
     if rc != 0:
+        if any(h in low_text for h in (
+            "[errno -2]", "name or service not known", "could not resolve host",
+            "nodename nor servname provided", "failed to resolve", "no address associated with hostname",
+            "target_unresolved"
+        )):
+            return FailureType.RESOLUTION_FAILURE, "DNS_RESOLUTION_FAILURE", False
+        if any(h in low_text for h in ("usage:", "options:", "fuzz faster u fool", "invalid option", "-v2.1.0", "invalid url", "options is required", "options are required", "fatal: invalid", "one of the following options")):
+            return FailureType.TOOL_USAGE_ERROR, "TOOL_USAGE_ERROR", False
+        if any(m in low_text for m in ("does not exist", "missing file", "cannot open file", "wordlist file")):
+            return FailureType.TOOL_RUNTIME_ERROR, "MISSING_FILE_ERROR", False
         return FailureType.TOOL_ERROR, "TOOL_RUNTIME", True
+
     return FailureType.SUCCESS, "TOOL_OK", True
+
+
+def is_target_response(outcome: Any) -> bool:
+    """Return True if outcome represents actual interaction/response from the target."""
+    if outcome is None:
+        return False
+    ftype = getattr(outcome, "failure_type", None)
+    if ftype in (FailureType.TOOL_USAGE_ERROR, FailureType.TOOL_NOT_INSTALLED, FailureType.TOOL_ERROR, FailureType.POLICY_DENIED, FailureType.UNKNOWN_FAILURE):
+        return False
+    return ftype in (FailureType.TARGET_RESPONSE, FailureType.TARGET_REFUSED, FailureType.SUCCESS)
+
 
 
 # P17: scanners that exit non-zero when they find NOTHING above their
@@ -199,18 +275,25 @@ def classify_scanner_rc(result: Dict[str, Any], tool: str) -> Optional[str]:
 
 def _target_key(argv: List[str]) -> str:
     """Normalized target key: host (and port) when an address is in argv."""
+    host = ""
     for tok in argv:
         m = re.search(r"(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?", tok)
         if m:
             host = m.group(0).split(":")[0]
-            return host
+            break
         m = re.search(r"localhost(?::\d+)?", tok, re.I)
         if m:
-            return "localhost"
+            host = "localhost"
+            break
         m = re.search(r"(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?", tok, re.I)
         if m:
-            return m.group(0).split(":")[0]
-    return ""
+            host = m.group(0).split(":")[0]
+            break
+    if argv and argv[0] in ("ssh", "sshpass") and len(argv) > 1:
+        remote_cmd = argv[-1] if len(argv) > 2 else ""
+        return f"{host}|{remote_cmd}"
+    return host
+
 
 
 @dataclass
@@ -224,6 +307,7 @@ class ExecutionOutcome:
     stdout: str = ""
     stderr: str = ""
     exit_code: Optional[int] = None
+    http_status: Optional[int] = None
     risk_class: str = "unknown"
     decision: str = "denied"          # "allowed" | "denied" | "blocked"
     hitl_required: bool = False
@@ -234,6 +318,8 @@ class ExecutionOutcome:
     retryable: bool = True
     alternatives: List[str] = field(default_factory=list)
     source: str = "planner"
+    observation_class: Optional[str] = None
+
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -244,6 +330,7 @@ class ExecutionOutcome:
             "stdout": (self.stdout or "")[:2000],
             "stderr": (self.stderr or "")[:2000],
             "exit_code": self.exit_code,
+            "http_status": self.http_status,
             "risk_class": self.risk_class,
             "decision": self.decision,
             "hitl_required": self.hitl_required,
@@ -278,14 +365,18 @@ class ExecutionOutcome:
     def memory_key(self) -> Tuple[str, str, str]:
         return (self.tool, self.failure_type.value, _target_key(self.argv))
 
+
+
     def memory_entry(self) -> Dict[str, Any]:
+        val = self.denial_reason or self.stderr or ""
+        reason_str = val if isinstance(val, str) else str(val)
         return {
             "tool": self.tool,
             "failure_type": self.failure_type.value,
             "policy_rule": self.policy_rule,
             "target": _target_key(self.argv),
             "retryable": self.retryable,
-            "reason": (self.denial_reason or self.stderr or "")[:200],
+            "reason": reason_str[:200],
         }
 
 
@@ -309,6 +400,35 @@ def outcome_from_denial(exc: BaseException, *, argv: List[str], target: str = ""
     )
 
 
+def structured_failure_reason(outcome: Any, exc: Optional[BaseException] = None) -> str:
+    """Map outcome or exception to one of the canonical structured failure reason codes:
+    CAPABILITY_DENIED, SCOPE_DENIED, EXECUTABLE_UNAVAILABLE, INVALID_ARGUMENTS, TIMEOUT, RUNNER_FAILURE.
+    """
+    ftype = getattr(outcome, "failure_type", None)
+    rule = str(getattr(outcome, "policy_rule", "") or "").upper()
+    denial = str(getattr(outcome, "denial_reason", "") or "")
+    stderr = str(getattr(outcome, "stderr", "") or "")
+    msg = f"{rule} {denial} {stderr} {str(exc) if exc else ''}".lower()
+
+    if ftype == FailureType.TIMEOUT or "timeout" in msg or "deadline" in msg:
+        return "TIMEOUT"
+    if ftype in (FailureType.SSRF_DENIED, FailureType.PATH_DENIED) or any(
+        k in msg for k in ("scope", "ssrf", "loopback", "url policy", "target", "allowlist", "protected location")
+    ):
+        return "SCOPE_DENIED"
+    if ftype == FailureType.TOOL_NOT_INSTALLED or any(
+        k in msg for k in ("tool_missing", "command not found", "no such file or directory", "executable", "not installed")
+    ):
+        return "EXECUTABLE_UNAVAILABLE"
+    if ftype == FailureType.INVALID_ARGUMENT or any(
+        k in msg for k in ("invalid argument", "flag not allowed", "argument_count", "unparseable", "invalid option")
+    ):
+        return "INVALID_ARGUMENTS"
+    if any(k in msg for k in ("runner", "subprocess", "container", "crash", "exit code", "died", "broken pipe")):
+        return "RUNNER_FAILURE"
+    return "CAPABILITY_DENIED"
+
+
 def outcome_from_result(result: Dict[str, Any], *, argv: List[str], target: str = "",
                         risk_class: str = "unknown", source: str = "planner",
                         timed_out: bool = False) -> ExecutionOutcome:
@@ -321,18 +441,28 @@ def outcome_from_result(result: Dict[str, Any], *, argv: List[str], target: str 
         if no_match:
             ftype, rule = FailureType.SUCCESS, no_match
     rc = result.get("returncode")
+    is_success = ftype in (FailureType.SUCCESS, FailureType.TARGET_RESPONSE, FailureType.TARGET_VALID_RESPONSE)
+    _raw_http = result.get("http_status") or result.get("status_code")
+    if _raw_http is None and isinstance(rule, str) and rule.startswith("HTTP_"):
+        try:
+            _raw_http = int(rule.split("_", 1)[1])
+        except (ValueError, IndexError):
+            _raw_http = None
+
     return ExecutionOutcome(
         tool=argv[0] if argv else "unknown",
         argv=list(argv),
         target=target,
-        success=ftype == FailureType.SUCCESS,
+        success=is_success,
         stdout=result.get("stdout") or result.get("output") or "",
         stderr=result.get("stderr") or result.get("error") or "",
         exit_code=rc,
+        http_status=_raw_http,
         risk_class=risk_class,
         decision="allowed",
         hitl_required=bool(result.get("hitl_required")),
-        hitl_result=str(result.get("hitl_result") or ("approved" if ftype == FailureType.SUCCESS else "none")),
+        hitl_result=str(result.get("hitl_result") or ("approved" if is_success else "none")),
+
         failure_type=ftype,
         policy_rule=rule,
         retryable=retryable,

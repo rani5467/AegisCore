@@ -55,3 +55,30 @@ reports/
 scratch/
 *.kate-swp
 *.swp
+
+# Secrets and cryptographic keys
+.dev_secret.key
+*.key
+.record_signing_key
+backend/data/.record_signing_key
+
+# Database backups, runtime uploads, and local artifacts
+*.bak
+backups/
+backend/data/uploads/
+artifacts/
+audit/
+audit_output_*/
+audit_report/
+audit_report.tar.gz
+audit_report.zip
+/benchmarks/
+eudi-bounty/
+.agents/
+opencode.json
+opencode.json.before-url-fix
+project_architecture_full.txt
+tsc_errors.txt
+sitayeb.txt
+sitayebtoufik.txt
+torvalds.txt

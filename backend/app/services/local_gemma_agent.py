@@ -1,7 +1,7 @@
 """
-AegisCore AI Core — Universal Agent (Enterprise Edition)
-Powered by LiteLLM for multi-provider routing and failover.
-Supports: OpenRouter, Gemini, Claude, OpenAI, NVIDIA, and Ollama.
+DEPRECATED / LEGACY MODULE:
+This module is superseded by app.services.provider_router (ProviderRouter).
+Kept for backward-compatibility with legacy test runners.
 """
 import re
 import os
@@ -11,7 +11,7 @@ import shlex
 import logging
 import time
 import litellm
-from app.core import config
+from app.core import config, vault
 from typing import Dict, Tuple, Optional, List
 
 logger = logging.getLogger(__name__)
@@ -56,20 +56,72 @@ if config.OPENROUTER_API_KEY:
 # Universal Switchboard
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _provider_ok(model: str) -> bool:
+def _resolve_active_org_id(
+    organization_id: Optional[str] = None,
+) -> Tuple[Optional[str], str]:
+    """Return active validated (organization_id, user_identity) or (None, 'system').
+
+    Fails closed without raising when no TenantContext is active, while still
+    rejecting cross-tenant organization_id mismatches if a TenantContext is active.
+    """
+    from app.core.tenant_context import get_current_tenant_context
+
+    ctx = get_current_tenant_context()
+    if (
+        ctx is None
+        or not ctx.is_valid
+        or not ctx.organization_id
+        or not str(ctx.organization_id).strip()
+    ):
+        return None, "system"
+
+    active_org = str(ctx.organization_id).strip()
+    if organization_id is not None:
+        clean_org = str(organization_id).strip()
+        if clean_org != active_org:
+            raise ValueError(
+                f"Cross-tenant mismatch: explicit organization_id ({organization_id}) does not match active TenantContext organization ({active_org})"
+            )
+    caller_user = f"user:{ctx.user_id}" if ctx.user_id is not None else "system"
+    return active_org, caller_user
+
+
+def _is_vault_provider_configured(
+    provider: str,
+    organization_id: Optional[str],
+    user: str,
+    db=None,
+) -> bool:
+    if not organization_id:
+        return False
+    from app.core import vault
+    return vault.is_provider_configured(
+        provider,
+        db=db,
+        organization_id=organization_id,
+        user=user,
+    )
+
+
+def _provider_ok(
+    model: str,
+    organization_id: Optional[str] = None,
+    db=None,
+) -> bool:
     """Provider-gating: a model is only eligible when its provider key is present."""
+    active_org_id, caller_user = _resolve_active_org_id(organization_id)
     if model.startswith("gemini/"):
-        return bool(config.GEMINI_API_KEY)
+        return bool(config.GEMINI_API_KEY) or _is_vault_provider_configured("gemini", active_org_id, caller_user, db=db)
     if model.startswith("openrouter/"):
-        return bool(config.HEXSTRIKE_CLOUD_API_KEY)
+        return bool(config.HEXSTRIKE_CLOUD_API_KEY) or _is_vault_provider_configured("openrouter", active_org_id, caller_user, db=db)
     if model.startswith("deepseek/"):
-        return bool(config.DEEPSEEK_API_KEY)
+        return bool(config.DEEPSEEK_API_KEY) or _is_vault_provider_configured("deepseek", active_org_id, caller_user, db=db)
     if model.startswith("anthropic/"):
-        return bool(config.ANTHROPIC_API_KEY)
+        return bool(config.ANTHROPIC_API_KEY) or _is_vault_provider_configured("claude", active_org_id, caller_user, db=db) or _is_vault_provider_configured("anthropic", active_org_id, caller_user, db=db)
     if model.startswith("xai/"):
-        return bool(config.XAI_API_KEY)
+        return bool(config.XAI_API_KEY) or _is_vault_provider_configured("grok", active_org_id, caller_user, db=db) or _is_vault_provider_configured("xai", active_org_id, caller_user, db=db)
     if model.startswith("openai/"):
-        return bool(os.getenv("OPENAI_API_KEY"))
+        return bool(os.getenv("OPENAI_API_KEY")) or _is_vault_provider_configured("openai", active_org_id, caller_user, db=db)
     if model.startswith("nvidia/"):
         return bool(os.getenv("NVIDIA_API_KEY"))
     if model.startswith("ollama/"):
@@ -77,31 +129,53 @@ def _provider_ok(model: str) -> bool:
     return True
 
 
-def get_candidate_models() -> List[str]:
+def get_candidate_models(
+    organization_id: Optional[str] = None,
+    db=None,
+) -> List[str]:
     """Build the switchboard candidate queue from configured keys (deduplicated)."""
-    model_queue = [
-        config.HEXSTRIKE_PRIMARY_MODEL,
-        config.HEXSTRIKE_FALLBACK_MODEL,
-    ]
-    if config.HEXSTRIKE_CLOUD_API_KEY and "openrouter/auto" not in model_queue:
-        model_queue.append("openrouter/auto")
-    if os.getenv("NVIDIA_API_KEY"):
-        model_queue.append("nvidia/meta/llama-3.1-405b-instruct")
-    if os.getenv("OPENAI_API_KEY"):
-        model_queue.append("openai/gpt-4o-mini")
-    if config.ANTHROPIC_API_KEY:
-        model_queue.append("anthropic/claude-3-haiku-20240307")
-    if config.DEEPSEEK_API_KEY:
-        model_queue.append("deepseek/deepseek-chat")
-    if config.XAI_API_KEY:
-        model_queue.append("xai/grok-2-1212")
-    if not config.DISABLE_LOCAL_FALLBACK and shutil.which("ollama"):
-        model_queue.append("ollama/gemma:2b")
-    seen = set()
-    return [x for x in model_queue if not (x in seen or seen.add(x))]
+    active_org_id, caller_user = _resolve_active_org_id(organization_id)
+    local_db = None
+    query_db = db
+    if active_org_id and query_db is None:
+        from app.db.session import SessionLocal
+        local_db = SessionLocal()
+        query_db = local_db
+
+    try:
+        model_queue = [
+            config.HEXSTRIKE_PRIMARY_MODEL,
+            config.HEXSTRIKE_FALLBACK_MODEL,
+        ]
+        if (config.GEMINI_API_KEY or _is_vault_provider_configured("gemini", active_org_id, caller_user, db=query_db)) and "gemini/gemini-3.8-flash" not in model_queue:
+            model_queue.append("gemini/gemini-3.8-flash")
+        if (config.HEXSTRIKE_CLOUD_API_KEY or _is_vault_provider_configured("openrouter", active_org_id, caller_user, db=query_db)) and "openrouter/auto" not in model_queue:
+            model_queue.append("openrouter/auto")
+        if os.getenv("NVIDIA_API_KEY"):
+            model_queue.append("nvidia/meta/llama-3.1-405b-instruct")
+        if os.getenv("OPENAI_API_KEY") or _is_vault_provider_configured("openai", active_org_id, caller_user, db=query_db):
+            model_queue.append("openai/gpt-4o-mini")
+        if config.ANTHROPIC_API_KEY or _is_vault_provider_configured("claude", active_org_id, caller_user, db=query_db) or _is_vault_provider_configured("anthropic", active_org_id, caller_user, db=query_db):
+            model_queue.append("anthropic/claude-3-haiku-20240307")
+        if config.DEEPSEEK_API_KEY or _is_vault_provider_configured("deepseek", active_org_id, caller_user, db=query_db):
+            model_queue.append("deepseek/deepseek-chat")
+        if config.XAI_API_KEY or _is_vault_provider_configured("grok", active_org_id, caller_user, db=query_db) or _is_vault_provider_configured("xai", active_org_id, caller_user, db=query_db):
+            model_queue.append("xai/grok-2-1212")
+        if not config.DISABLE_LOCAL_FALLBACK and shutil.which("ollama"):
+            model_queue.append("ollama/gemma:2b")
+        seen = set()
+        return [x for x in model_queue if not (x in seen or seen.add(x))]
+    finally:
+        if local_db is not None:
+            local_db.close()
 
 
-async def call_litellm(message: str, system_prompt: Optional[str] = None, format_type: Optional[str] = None) -> Dict[str, str]:
+async def call_litellm(
+    message: str,
+    system_prompt: Optional[str] = None,
+    format_type: Optional[str] = None,
+    organization_id: Optional[str] = None,
+) -> Dict[str, str]:
     """
     Unified entry point for AI reasoning using LiteLLM.
     Handles multi-provider rotation, 429 retries, and failover.
@@ -109,17 +183,15 @@ async def call_litellm(message: str, system_prompt: Optional[str] = None, format
     from app.services.provider_router import get_router, classify_failure
 
     final_system = system_prompt or HEXSTRIKE_SYSTEM_PROMPT
+    active_org_id, caller_user = _resolve_active_org_id(organization_id)
 
     # [PROVIDER ROUTER] - Candidate queue from key presence, health-ordered
-    candidates = get_candidate_models()
+    candidates = get_candidate_models(organization_id=active_org_id)
     router = get_router()
     model_queue = await router.select_models(candidates)
     
-    # [LOOP PREVENTION] - Track recent history to prevent "Ghosting"
+    # [LOOP PREVENTION] - Process-global config.MISSION_HISTORY is disabled for tenant isolation
     history_context = ""
-    if hasattr(config, 'MISSION_HISTORY') and config.MISSION_HISTORY:
-        recent = config.MISSION_HISTORY[-5:] # Last 5 commands
-        history_context = "\nRECENT MISSION HISTORY (DO NOT REPEAT THESE):\n" + "\n".join([f"- {h}" for h in recent])
 
     messages = [
         {"role": "system", "content": final_system + history_context},
@@ -135,23 +207,31 @@ async def call_litellm(message: str, system_prompt: Optional[str] = None, format
         if router.in_cooldown(model):
             logger.info("AegisCore AI: Model %s in cooldown, skipping.", model)
             continue
+        provider = vault.get_provider_for_model(model)
+        if provider and active_org_id:
+            api_key = vault.get_runtime_credential(
+                provider,
+                organization_id=active_org_id,
+                user=caller_user,
+            )
+        else:
+            api_key = None
         try:
             logger.info("AegisCore AI: Attempting reasoning via %s...", model)
             
-            # LiteLLM handles the complex key mapping and URL translation
-            response = await litellm.acompletion(
-                model=model,
-                messages=messages,
-                temperature=0.3,
-                max_tokens=config.AI_COMPLETION_MAX_TOKENS,
-                response_format={"type": "json_object"} if format_type == "json" else None,
-                # P15: no litellm-internal retries — the candidate-model
-                # queue below IS the failover mechanism. Internal retries
-                # doubled the worst-case stall (2x timeout) past the
-                # supervisor keepalive window before failover ever fired.
-                num_retries=0,
-                request_timeout=config.AI_COMPLETION_TIMEOUT
-            )
+            call_kwargs = {
+                "model": model,
+                "messages": messages,
+                "temperature": 0.3,
+                "max_tokens": config.AI_COMPLETION_MAX_TOKENS,
+                "response_format": {"type": "json_object"} if format_type == "json" else None,
+                "num_retries": 0,
+                "request_timeout": config.AI_COMPLETION_TIMEOUT,
+            }
+            if api_key:
+                call_kwargs["api_key"] = api_key
+
+            response = await litellm.acompletion(**call_kwargs)
             latency = time.time() - start_time
 
             full_text = response.choices[0].message.content
@@ -170,20 +250,32 @@ async def call_litellm(message: str, system_prompt: Optional[str] = None, format
                 continue
 
             # P7 MODEL-QUALITY instrumentation: per-completion usage line
-            # (identical for every model; observability only, no behavior
-            # change). Reasoning models may report reasoning tokens via
-            # completion_tokens_details.
+            # & TokenAccounting integration
+            _prompt_tok = 0
+            _comp_tok = 0
+            _reasoning_tok = 0
+            _total_tok = 0
             try:
                 _u = getattr(response, "usage", None)
                 _cd = getattr(_u, "completion_tokens_details", None) if _u else None
+                _prompt_tok = int(getattr(_u, "prompt_tokens", 0) or 0) if _u else 0
+                _comp_tok = int(getattr(_u, "completion_tokens", 0) or 0) if _u else 0
+                _reasoning_tok = int(getattr(_cd, "reasoning_tokens", 0) or 0)
+                _total_tok = int(getattr(_u, "total_tokens", 0) or (_prompt_tok + _comp_tok)) if _u else 0
                 logger.info(
                     "AI_USAGE model=%s latency_ms=%d prompt_tokens=%s "
                     "completion_tokens=%s reasoning_tokens=%s total_tokens=%s",
                     model, int(latency * 1000),
-                    getattr(_u, "prompt_tokens", None) if _u else None,
-                    getattr(_u, "completion_tokens", None) if _u else None,
-                    getattr(_cd, "reasoning_tokens", None) if _cd else None,
-                    getattr(_u, "total_tokens", None) if _u else None)
+                    _prompt_tok, _comp_tok, _reasoning_tok, _total_tok)
+                from app.nexus.token_tracker import token_tracker
+                token_tracker.record_call(
+                    model=model,
+                    prompt_tokens=_prompt_tok,
+                    completion_tokens=_comp_tok,
+                    reasoning_tokens=_reasoning_tok,
+                    operation="chat",
+                    latency_ms=latency * 1000.0,
+                )
             except Exception:
                 pass
             
@@ -211,7 +303,7 @@ async def call_litellm(message: str, system_prompt: Optional[str] = None, format
                     "tshark","tcpdump","capinfos","radare2","r2","proxychains",
                     "run_nmap","run_feroxbuster","run_httpx","run_dirsearch","run_katana",
                 }
-                if _cmd_base and _cmd_base not in _allowed_commands and not config.HEXSTRIKE_UNRESTRICTED_MODE:
+                if _cmd_base and _cmd_base not in _allowed_commands:
                     _logger = logging.getLogger(__name__)
                     _logger.warning("AI model suggested blocked command '%s' via <|execute|>. Blocked.", _cmd_base)
                     command = ""
@@ -229,22 +321,37 @@ async def call_litellm(message: str, system_prompt: Optional[str] = None, format
                 "command": command,
                 "model_used": model,
                 "latency": latency,
+                "usage": {
+                    "prompt_tokens": _prompt_tok,
+                    "completion_tokens": _comp_tok,
+                    "reasoning_tokens": _reasoning_tok,
+                    "total_tokens": _total_tok,
+                    "million_tokens": round(_total_tok / 1_000_000.0, 6),
+                },
             }
             
         except Exception as e:
-            logger.error("AegisCore AI: Model %s failed: %s", model, str(e))
-            last_error = e
-            await router.record_failure(model, str(e))
+            safe_err = vault.redact_secrets(str(e))
+            logger.error("AegisCore AI: Model %s failed: %s", model, safe_err)
+            last_error = safe_err
+            await router.record_failure(model, safe_err)
             
             # Jittered back-off before trying next model (capped at 4s)
             wait_time = min(2 ** attempt, 4) + random.uniform(0.5, 1.5)
             logger.info("Rate-limit protection: Backing off for %.2fs...", wait_time)
             await asyncio.sleep(wait_time)
             continue # Try next model in queue
+        finally:
+            del api_key
 
     tried = ", ".join(candidates)
     raise Exception(f"All models in the switchboard failed. Tried: {tried}. Last error: {last_error}")
 
-async def call_local_gemma(message: str, system_prompt: Optional[str] = None, format_type: Optional[str] = None) -> Dict[str, str]:
+async def call_local_gemma(
+    message: str,
+    system_prompt: Optional[str] = None,
+    format_type: Optional[str] = None,
+    organization_id: Optional[str] = None,
+) -> Dict[str, str]:
     """Legacy wrapper for compatibility with existing modules."""
-    return await call_litellm(message, system_prompt, format_type)
+    return await call_litellm(message, system_prompt, format_type, organization_id=organization_id)

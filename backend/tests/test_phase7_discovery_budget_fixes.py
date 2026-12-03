@@ -360,7 +360,7 @@ class TestModelTelemetryAndCooldown:
     @pytest.mark.asyncio
     async def test_successful_call_logs_requested_and_used_model(
             self, trace_file, monkeypatch):
-        import instructor as _instructor
+        _instructor = pytest.importorskip("instructor")
         from pydantic import BaseModel as _BM
 
         class Out(_BM):
@@ -395,7 +395,7 @@ class TestModelTelemetryAndCooldown:
     @pytest.mark.asyncio
     async def test_rate_limit_falls_back_with_telemetry_and_cooldown(
             self, trace_file, monkeypatch):
-        import instructor as _instructor
+        _instructor = pytest.importorskip("instructor")
         from pydantic import BaseModel as _BM
 
         class Out(_BM):

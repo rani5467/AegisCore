@@ -1,6 +1,18 @@
 import { Shield } from 'lucide-react';
 
-export default function Header({ model, setModel, team, setTeam, clock, openModal, user, backendOnline }) {
+interface HeaderProps {
+  model?: string;
+  setModel?: (m: string) => void;
+  team?: string;
+  setTeam?: (t: string) => void;
+  clock?: string;
+  openModal?: () => void;
+  user?: any;
+  backendOnline?: boolean;
+}
+
+export default function Header({ model, setModel, team, setTeam, clock, openModal, user, backendOnline }: HeaderProps) {
+  const safeSetTeam = setTeam || (() => {});
   return (
     <header className="soc-header">
       <a className="logo" href="#">
@@ -50,8 +62,8 @@ export default function Header({ model, setModel, team, setTeam, clock, openModa
 
       <div className="h-right">
         <div className="team-sw">
-          <button className={`tsw red ${team === 'red' ? 'on' : ''}`} onClick={() => setTeam('red')}>🔴 RED</button>
-          <button className={`tsw blue ${team === 'blue' ? 'on' : ''}`} onClick={() => setTeam('blue')}>🔵 BLUE</button>
+          <button className={`tsw red ${team === 'red' ? 'on' : ''}`} onClick={() => safeSetTeam('red')}>🔴 RED</button>
+          <button className={`tsw blue ${team === 'blue' ? 'on' : ''}`} onClick={() => safeSetTeam('blue')}>🔵 BLUE</button>
         </div>
         <div className="hclock">{clock}</div>
         <button className="btn ghost" onClick={openModal}>⚙️ API</button>

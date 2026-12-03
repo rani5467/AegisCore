@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from 'react';
-import { Shield, Terminal, Wifi, Bluetooth, Cpu, Search, Activity, Copy, Check } from 'lucide-react';
+import { Wifi, Cpu, Activity } from 'lucide-react';
 import { wirelessWifiScan, wirelessBtScan, wirelessFirmwareAnalysis, wirelessTools, wirelessFirmwareTools } from '../services/api';
+import Phase9SplitLayout from './Phase9SplitLayout';
 
 export default function WirelessIoT({ backendOnline }: { backendOnline: boolean }) {
   const [interface_, setInterface] = useState('wlan0');
@@ -72,13 +73,16 @@ export default function WirelessIoT({ backendOnline }: { backendOnline: boolean 
   };
 
   return (
-    <div className="flex h-full bg-deep text-white font-mono text-xs">
-      <div className="w-80 border-r border-slate-800/50 p-4 space-y-4 overflow-y-auto flex-shrink-0">
-        <h2 className="text-sm font-bold tracking-wider flex items-center gap-2"><Wifi className="w-4 h-4 text-emerald-400" />Wireless / IoT</h2>
+    <Phase9SplitLayout
+      output={output}
+      emptyOutputText="Select a scan mode and run..."
+      onClearOutput={() => setOutput('')}
+    >
+      <h2 className="text-sm font-bold tracking-wider flex items-center gap-2"><Wifi className="w-4 h-4 text-emerald-400" />Wireless / IoT</h2>
 
-        <div className="flex gap-1 bg-ink rounded-lg p-1 border border-slate-800">
+        <div className="flex flex-wrap gap-1 bg-ink rounded-lg p-1 border border-slate-800">
           {(['wifi', 'bt', 'firmware'] as const).map(mode => (
-            <button key={mode} onClick={() => setActiveMode(mode)} className={`flex-1 px-3 py-2 rounded text-[10px] font-bold uppercase tracking-wider transition ${activeMode === mode ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-white'}`}>
+            <button key={mode} onClick={() => setActiveMode(mode)} className={`flex-1 min-w-0 px-2 py-2 rounded text-[10px] font-bold uppercase tracking-wide transition ${activeMode === mode ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:text-white'}`}>
               {mode === 'wifi' ? 'WiFi' : mode === 'bt' ? 'Bluetooth' : 'Firmware'}
             </button>
           ))}
@@ -127,16 +131,6 @@ export default function WirelessIoT({ backendOnline }: { backendOnline: boolean 
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="flex-1 p-4 overflow-y-auto">
-        <div className="flex items-center gap-2 mb-3">
-          <Terminal className="w-4 h-4 text-slate-500" />
-          <span className="text-[10px] text-slate-500 uppercase tracking-widest">Output</span>
-          {output && <button onClick={() => setOutput('')} className="ml-auto text-[10px] text-slate-600 hover:text-white transition">Clear</button>}
-        </div>
-        <pre className="bg-ink border border-slate-800 rounded-lg p-4 text-[11px] text-slate-300 overflow-auto whitespace-pre-wrap max-h-full">{output || 'Select a scan mode and run...'}</pre>
-      </div>
-    </div>
+    </Phase9SplitLayout>
   );
 }

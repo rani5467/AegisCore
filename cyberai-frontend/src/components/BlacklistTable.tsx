@@ -1,21 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, ShieldOff, RefreshCw, Trash2, Globe } from 'lucide-react';
+import { Shield, ShieldOff, RefreshCw, Trash2, Globe, AlertCircle } from 'lucide-react';
+import { getApiErrorMessage } from '../utils/apiError';
+import { getBlueBlacklist, unblockBlueIP } from '../services/api';
 
-export default function BlacklistTable({ call }) {
-  const [blacklist, setBlacklist] = useState([]);
+interface BlacklistTableProps {
+  call?: (url: string, method?: string, body?: any) => Promise<any>;
+}
+
+export default function BlacklistTable({ call }: BlacklistTableProps) {
+  const [blacklist, setBlacklist] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [unblockingIp, setUnblockingIp] = useState<string | null>(null);
 
   const fetchBlacklist = async () => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await call('/api/v1/blue/blacklist', 'GET');
+      const res = await getBlueBlacklist(call);
       if (res?.blacklist) {
         setBlacklist(res.blacklist);
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error("Failed to fetch blacklist:", e);
+      setError(getApiErrorMessage(e, 'Failed to fetch IP blacklist'));
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -24,12 +35,16 @@ export default function BlacklistTable({ call }) {
     return () => clearInterval(t);
   }, []);
 
-  const handleUnblock = async (ip) => {
+  const handleUnblock = async (ip: any) => {
+    setUnblockingIp(String(ip));
+    setError(null);
     try {
-      await call(`/api/v1/blue/firewall/unblock/${ip}`, 'DELETE');
-      fetchBlacklist();
-    } catch (e) {
-      alert("Unblock failed: " + e.message);
+      await unblockBlueIP(String(ip), call);
+      await fetchBlacklist();
+    } catch (e: any) {
+      setError(getApiErrorMessage(e, `Failed to unblock ${ip}`));
+    } finally {
+      setUnblockingIp(null);
     }
   };
 
@@ -49,6 +64,13 @@ export default function BlacklistTable({ call }) {
         </button>
       </div>
 
+      {error && (
+        <div className="m-3 p-2.5 rounded-lg bg-alert-red/10 border border-alert-red/40 text-alert-red text-[11px] font-mono flex items-center gap-2">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       <div className="overflow-x-auto">
         <table className="w-full text-left text-[10px] font-mono">
           <thead>
@@ -62,7 +84,7 @@ export default function BlacklistTable({ call }) {
           <tbody className="divide-y divide-slate-800/30">
             {blacklist.length === 0 ? (
               <tr>
-                <td colSpan="4" className="px-4 py-8 text-center text-slate-600 italic tracking-widest">
+                <td colSpan={4} className="px-4 py-8 text-center text-slate-600 italic tracking-widest">
                   NO ACTIVE BLOCKS DETECTED IN IPTABLES
                 </td>
               </tr>
@@ -82,10 +104,11 @@ export default function BlacklistTable({ call }) {
                   <td className="px-4 py-3 text-right">
                     <button 
                       onClick={() => handleUnblock(b.ip)}
-                      className="px-3 py-1 bg-white/5 hover:bg-alert-red/20 border border-white/10 hover:border-alert-red/40 rounded-lg text-slate-400 hover:text-white transition-all flex items-center gap-2 ml-auto"
+                      disabled={unblockingIp === String(b.ip)}
+                      className="px-3 py-1 bg-white/5 hover:bg-alert-red/20 border border-white/10 hover:border-alert-red/40 rounded-lg text-slate-400 hover:text-white transition-all flex items-center gap-2 ml-auto disabled:opacity-40"
                     >
                       <ShieldOff className="w-3 h-3" />
-                      UNBLOCK
+                      {unblockingIp === String(b.ip) ? 'UNBLOCKING...' : 'UNBLOCK'}
                     </button>
                   </td>
                 </tr>

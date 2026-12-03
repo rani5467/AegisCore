@@ -1,0 +1,180 @@
+{
+  "timestamp": "2026-10-20T15:28:02.775049+00:00",
+  "documents_checked": 100,
+  "valid_local_links": 42,
+  "broken_local_links_count": 0,
+  "broken_local_links": [],
+  "valid_source_refs": 316,
+  "broken_source_refs_count": 29,
+  "broken_source_refs": [
+    {
+      "doc": "docs/SHOP_CTF_DEEP_SCAN_PLAN.md",
+      "reference": "cyberai-frontend/src/components/Recon.tsx:49"
+    },
+    {
+      "doc": "docs/SHOP_CTF_DEEP_SCAN_PLAN.md",
+      "reference": "cyberai-frontend/src/services/api.ts:266"
+    },
+    {
+      "doc": "docs/SECURITY_BRIEFING.md",
+      "reference": "backend/app/api/auth.py:50-79"
+    },
+    {
+      "doc": "docs/SECURITY_BRIEFING.md",
+      "reference": "backend/app/services/process_manager_service.py:367"
+    },
+    {
+      "doc": "docs/SECURITY_BRIEFING.md",
+      "reference": "backend/app/api/terminal.py:16"
+    },
+    {
+      "doc": "docs/P4C_VALIDATION_RESULTS.md",
+      "reference": "backend/tests/test_p*.py"
+    },
+    {
+      "doc": "docs/SHOP_CTF_FIX_CANDIDATES.md",
+      "reference": "cyberai-frontend/src/components/AIChat.tsx:85"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/api/auth.py:50-79"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/api/terminal.py:52,78-130"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/api/process_api.py:5,57-61"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/services/process_manager_service.py:367-370"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/api/strix_api.py:105-108"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/services/strix_service.py:246-275"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/api/red_team.py:80-97"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/api/config_router.py:159-163"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/services/mcp_bridge.py:427-431"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/api/strix_api.py:75-78"
+    },
+    {
+      "doc": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
+      "reference": "backend/app/services/strix_service.py:80-93"
+    },
+    {
+      "doc": "docs/P4D2_ONBOARDING.md",
+      "reference": "scripts/agent.py|process.py"
+    },
+    {
+      "doc": "docs/P5B_LEGACY_EXECUTOR_MIGRATION.md",
+      "reference": "scripts/*.py"
+    },
+    {
+      "doc": "docs/P5B_LEGACY_EXECUTOR_MIGRATION.md",
+      "reference": "scripts/*.py"
+    },
+    {
+      "doc": "docs/SKILLS_INVENTORY.md",
+      "reference": "scripts/agent.py"
+    },
+    {
+      "doc": "docs/SKILLS_INVENTORY.md",
+      "reference": "scripts/process.py"
+    },
+    {
+      "doc": "docs/SKILLS_INVENTORY.md",
+      "reference": "scripts/agent.py"
+    },
+    {
+      "doc": "docs/SKILLS_INVENTORY.md",
+      "reference": "scripts/process.py"
+    },
+    {
+      "doc": "docs/FINAL_SECURITY_RELEASE_GATE.md",
+      "reference": "backend/nexus_memory/**"
+    },
+    {
+      "doc": "P43_POST_HARDENING_REPORT.md",
+      "reference": "backend/app/nexus/synthesis.py:318"
+    },
+    {
+      "doc": "P43_POST_HARDENING_REPORT.md",
+      "reference": "backend/tests/test_p42_state_get_hardening.py        5 passed\nbackend/tests/test_aegiscore_integration.py         13 passed\nbackend/tests/test_telemetry_post_mission.py         4 passed\nbackend/tests/test_prompt_metrics_match_state.py     4 passed\nbackend/tests/test_chain_backed_telemetry.py         4 passed\nbackend/tests/test_aegiscore_architecture.py        46 passed\n                                                  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n                                                   76 passed"
+    },
+    {
+      "doc": "README.md",
+      "reference": "backend/\n\u251c\u2500\u2500 app/\n\u2502   \u251c\u2500\u2500 api/          # 40 REST + WebSocket routers (ad_security, ghidra, ctf, osint, soc_enterprise, etc.)\n\u2502   \u251c\u2500\u2500 core/         # Security, rate limiter, config management, logging, pattern matching\n\u2502   \u251c\u2500\u2500 db/           # SQLAlchemy models and session management\n\u2502   \u251c\u2500\u2500 nexus/        # NEXUS ReAct engine (planner, executor, observer, verifier, critic, memory, enterprise gate)\n\u2502   \u251c\u2500\u2500 services/     # OpenCode agent proxy, FastMCP bridge (67 tools), Kali runners, TCP interceptor\n\u2502   \u2514\u2500\u2500 skills/       # 1,039+ playbooks and executable skill scripts\n\u251c\u2500\u2500 migrations/       # Alembic database migrations\n\u251c\u2500\u2500 deploy/           # systemd auto-start installation scripts\n\u2514\u2500\u2500 run.py            # Main server startup script\n\ncyberai-frontend/\n\u251c\u2500\u2500 src/\n\u2502   \u251c\u2500\u2500 components/   # 63 TypeScript React components (GhidraView, ADSecurity, CTFWorkflow, DecisionEngine, etc.)\n\u2502   \u251c\u2500\u2500 hooks/        # Typed useApi hook and state handlers\n\u2502   \u2514\u2500\u2500 services/     # API integration layer & WebSockets\n\u2514\u2500\u2500 vite.config.ts\n\ncyberai               # Executable Python CLI script\nREADME.md             # Project documentation"
+    }
+  ],
+  "historical_stale_refs_count": 12,
+  "historical_stale_refs": [
+    {
+      "doc": "docs/V51_CHANGE_INVENTORY.md",
+      "reference": "backend/app/skills/*"
+    },
+    {
+      "doc": "docs/V51_CHANGE_INVENTORY.md",
+      "reference": "backend/app/services/opencode_agent.py"
+    },
+    {
+      "doc": "docs/P1_REMEDIATION_REPORT.md",
+      "reference": "scripts/agent.py"
+    },
+    {
+      "doc": "docs/V51_FIX_PLAN.md",
+      "reference": "backend/app/nexus/planner.py:517"
+    },
+    {
+      "doc": "docs/P4B_AGENT_COMPETENCE_REMEDIATION.md",
+      "reference": "backend/app/nexus/{planner,capabilities,evidence,synthesis,report_mission,prompts,models,models_validated}.py"
+    },
+    {
+      "doc": "docs/P2_REMEDIATION_REPORT.md",
+      "reference": "backend/app/main.py:29-51"
+    },
+    {
+      "doc": "docs/P2_REMEDIATION_REPORT.md",
+      "reference": "backend/app/api/ws.py:17-25"
+    },
+    {
+      "doc": "docs/P2_REMEDIATION_REPORT.md",
+      "reference": "backend/app/api/nexus_ws.py:41-48"
+    },
+    {
+      "doc": "docs/P2_REMEDIATION_REPORT.md",
+      "reference": "cyberai-frontend/src/services/api.ts:337"
+    },
+    {
+      "doc": "docs/REMEDIATION_BASELINE.md",
+      "reference": "backend/app/main.py:203-230"
+    },
+    {
+      "doc": "docs/REMEDIATION_BASELINE.md",
+      "reference": "backend/app/api/ai.py:160-201"
+    },
+    {
+      "doc": "docs/V51_FULL_INTEGRATION_AUDIT.md",
+      "reference": "backend/app/nexus/planner.py:517"
+    }
+  ],
+  "stale_source_refs_count": 0,
+  "stale_source_refs": []
+}

@@ -7,10 +7,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 # Internal Imports
-from app.api import auth, red_team, blue_team, ai, soc, threat, terminal, dashboard, ws, config_router, nexus_ws, enterprise, attack_graph, soc_enterprise, vuln_intel, bug_bounty_api, ghidra, ctf_workflow_api, decision_api, cloud_security_api, api_security_api, osint_api, file_upload_api, linux_pe_api, windows_pe_api, pivoting_api, payload_extras_api, vuln_aggregator_api, report_gen_api, automation_api, collaboration_api, ad_security_api, container_security_api, wireless_iot_api, orchestrator_api, process_api, strix_api
+from app.api import auth, red_team, blue_team, ai, soc, threat, terminal, dashboard, ws, config_router, nexus_ws, enterprise, attack_graph, soc_enterprise, vuln_intel, bug_bounty_api, ghidra, ctf_workflow_api, decision_api, cloud_security_api, api_security_api, osint_api, file_upload_api, linux_pe_api, windows_pe_api, pivoting_api, payload_extras_api, vuln_aggregator_api, report_gen_api, automation_api, collaboration_api, ad_security_api, container_security_api, wireless_iot_api, orchestrator_api, process_api, strix_api, benchmark_api, upload_api, network_api, integrations_api
 from app.api import notes as notes_api
 from app.services import mcp_bridge
 from app.core import config
+from app.core.deployment import validate_single_worker_deployment
 from app.core.rate_limiter import add_rate_limiting
 from app.core.logging_middleware import RequestLogMiddleware
 from app.db.session import engine
@@ -18,21 +19,39 @@ from app.db.models import Base
 
 logger = logging.getLogger(__name__)
 
+# Enforce single-worker deployment invariant required by in-memory ApprovalStore/SudoStore/SSHStore
+validate_single_worker_deployment()
+
 # P0-5: explicit boot-mode banner — the deployment mode must be visible in
 # every boot log, never implied by an absent flag.
-from app.core.unrestricted import banner_lines as _mode_banner
-for _line in _mode_banner(getattr(config, "HEXSTRIKE_UNRESTRICTED_MODE", False)):
+from app.core.unrestricted import banner_lines as _mode_banner, effective_mode as _effective_mode, is_unrestricted_active
+_raw_mode = getattr(config, "UNRESTRICTED_MODE_STARTUP", False)
+_active_mode, _reason = _effective_mode(_raw_mode)
+if _raw_mode and not _active_mode:
+    logger.warning(
+        f"HEXSTRIKE_UNRESTRICTED_MODE was requested in config but deactivated by effective_mode ({_reason}). "
+        "Enforcing RESTRICTED execution mode."
+    )
+    config.HEXSTRIKE_UNRESTRICTED_MODE = False
+else:
+    config.HEXSTRIKE_UNRESTRICTED_MODE = _active_mode
+
+for _line in _mode_banner(config.HEXSTRIKE_UNRESTRICTED_MODE):
     logger.critical(_line)
-if not getattr(config, "HEXSTRIKE_UNRESTRICTED_MODE", False):
+if not config.HEXSTRIKE_UNRESTRICTED_MODE:
     logger.info("Execution mode: RESTRICTED (typed tool validation ON)")
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Initialization
 # ──────────────────────────────────────────────────────────────────────────────
 
-# Database migrations via Alembic (run manually: alembic upgrade head)
-# Auto-create tables on first run as fallback
-Base.metadata.create_all(bind=engine)
+# Alembic owns production schema changes.  Development/test startup keeps the
+# lightweight create-all fallback so a fresh local SQLite instance remains
+# usable without an operator migration step.
+if config.RUNTIME_ENV != "production":
+    Base.metadata.create_all(bind=engine)
+else:
+    logger.info("Production schema management is delegated to Alembic.")
 
 # F-9: missions left 'running' by a previous process are reconciled as
 # interrupted at boot — a restart never silently erases mission state.
@@ -50,19 +69,28 @@ from app.core import security
 from app.db.session import SessionLocal as _SessionLocal
 _bootstrap_db = _SessionLocal()
 from app.db import models as _m
-if _bootstrap_db.query(_m.User).count() == 0 and "aegiscore_test_" not in config.DATABASE_URL and "hexstrike_test_" not in config.DATABASE_URL:
-    _admin_pass = os.environ.get("DEFAULT_ADMIN_PASSWORD", "")
-    if not _admin_pass:
-        import secrets
-        _admin_pass = secrets.token_urlsafe(12)
-    _admin = _m.User(
-        username=os.environ.get("DEFAULT_ADMIN_USER", "admin"),
-        hashed_password=security.hash_password(_admin_pass),
-        role="admin", plan="enterprise", email=os.environ.get("DEFAULT_ADMIN_EMAIL", "admin@cyberai.local"),
-    )
-    _bootstrap_db.add(_admin)
-    _bootstrap_db.commit()
-    logger.warning("Default admin created: %s / %s — CHANGE PASSWORD IMMEDIATELY via /api/v1/auth/register", _admin.username, _admin_pass)
+_admin_username = os.environ.get("DEFAULT_ADMIN_USER", "admin")
+_admin_pass = os.environ.get("DEFAULT_ADMIN_PASSWORD", "")
+_is_test_db = "aegiscore_test_" in config.DATABASE_URL or "hexstrike_test_" in config.DATABASE_URL
+
+if not _is_test_db:
+    _admin = _bootstrap_db.query(_m.User).filter(_m.User.username == _admin_username).first()
+    if not _admin and _bootstrap_db.query(_m.User).count() == 0:
+        if not _admin_pass:
+            import secrets
+            _admin_pass = secrets.token_urlsafe(12)
+        _admin = _m.User(
+            username=_admin_username,
+            hashed_password=security.hash_password(_admin_pass),
+            role="admin", plan="enterprise", email=os.environ.get("DEFAULT_ADMIN_EMAIL", "admin@cyberai.local"),
+        )
+        _bootstrap_db.add(_admin)
+        _bootstrap_db.commit()
+        logger.warning("Default admin created: %s / %s — CHANGE PASSWORD IMMEDIATELY via /api/v1/auth/register", _admin.username, _admin_pass)
+    elif _admin and _admin_pass and not security.verify_password(_admin_pass, _admin.hashed_password):
+        _admin.hashed_password = security.hash_password(_admin_pass)
+        _bootstrap_db.commit()
+        logger.info("Default admin password synchronized from environment for %s", _admin.username)
 _bootstrap_db.close()
 
 # Create App Instance
@@ -103,8 +131,6 @@ app.add_middleware(RequestLogMiddleware)
 API_PREFIX = "/api/v1"
 
 # Legacy /api/* aliases (frontend + tests still use the unversioned paths)
-from app.api import api_v1
-app.include_router(api_v1.router)
 app.include_router(auth.router, prefix="/api")
 app.include_router(terminal.router, prefix="/api")
 
@@ -151,14 +177,42 @@ app.include_router(process_api.router, prefix=API_PREFIX, tags=["Process Managem
 # D-9: signal endpoints are a separate admin-gated sub-router
 app.include_router(process_api._signal_router, prefix=API_PREFIX, tags=["Process Management"])
 app.include_router(strix_api.router, prefix=API_PREFIX, tags=["Strix Tools"])
+app.include_router(benchmark_api.router, prefix=API_PREFIX, tags=["Benchmark Engine"])
+app.include_router(upload_api.router, prefix=API_PREFIX, tags=["Upload"])
 
 # P0-2: durable mission records
 from app.api import mission_api
 app.include_router(mission_api.router, prefix=API_PREFIX, tags=["Missions"])
+app.include_router(network_api.router, prefix=API_PREFIX, tags=["Network Supervision"])
+app.include_router(integrations_api.router, prefix=API_PREFIX, tags=["Enterprise Integrations"])
+from app.api import workspaces
+app.include_router(workspaces.router, prefix=API_PREFIX, tags=["Workspaces"])
 
-# WebSocket routes (not versioned)
-app.include_router(ws.router)
+# Sync provider status cache from vault without decrypting plaintext secrets
+@app.on_event("startup")
+async def initialize_vault_keys():
+    from app.db.session import SessionLocal
+    from app.core import vault
+    db = SessionLocal()
+    try:
+        vault.sync_configured_providers_cache(db)
+    finally:
+        db.close()
+
+# Real-time background network discovery lifecycle
+@app.on_event("startup")
+async def start_network_discovery():
+    from app.services.network_daemon import network_daemon
+    network_daemon.start_background_loop()
+
+@app.on_event("shutdown")
+async def stop_network_discovery():
+    from app.services.network_daemon import network_daemon
+    network_daemon.stop_background_loop()
+
+# WebSocket routes (not versioned) — specific /ws/nexus before parameterized /ws/{client_id}
 app.include_router(nexus_ws.router)
+app.include_router(ws.router)
 
 # MCP Integration (Phase 4) — mounted always, gate kept by middleware
 mcp_bridge.mount_mcp(app)
@@ -166,9 +220,19 @@ mcp_bridge.mount_mcp(app)
 @app.middleware("http")
 async def mcp_gate_middleware(request: Request, call_next):
     if request.url.path.startswith("/mcp"):
+        from fastapi import HTTPException
         from fastapi.responses import JSONResponse
         from app.core.token_validation import decode_token_payload
-        from app.core.request_identity import set_current_user
+        from app.core.request_identity import _current_user
+        from app.core.tenant_context import (
+            ContextLifecycle,
+            TenantContext,
+            current_tenant_ctx,
+            resolve_tenant_context,
+        )
+        from app.db import models as _models
+        from app.db.session import get_db
+
         if not config.MCP_BRIDGE_ENABLED:
             return JSONResponse(status_code=404, content={"detail": "MCP bridge disabled. Enable from System Config."})
         auth_header = request.headers.get("Authorization", "")
@@ -180,10 +244,124 @@ async def mcp_gate_middleware(request: Request, call_next):
         payload = decode_token_payload(token) if token else None
         if payload is None:
             return JSONResponse(status_code=401, content={"detail": "MCP requires authentication"})
-        # P1-F: propagate the authenticated identity into the tool-call task
-        # so every gated execution is attributable to a real user.
-        set_current_user(str(payload.get("sub") or ""))
+
+        username = str(payload.get("sub") or "").strip()
+        if not username:
+            return JSONResponse(status_code=401, content={"detail": "MCP requires authentication"})
+
+        org_selector = request.headers.get("X-Organization-ID")
+        ws_selector = request.headers.get("X-Workspace-ID")
+        req_id = request.headers.get("X-Request-ID") or request.headers.get("X-Correlation-ID")
+        lifecycle = ContextLifecycle(context_type="mcp_request")
+
+        db_override = app.dependency_overrides.get(get_db)
+        db_gen = db_override() if db_override is not None else get_db()
+        try:
+            db = next(db_gen)
+        except StopIteration:
+            lifecycle.close(reason="mcp_db_unavailable")
+            return JSONResponse(status_code=500, content={"detail": "Database session unavailable"})
+
+        try:
+            user = db.query(_models.User).filter(_models.User.username == username).first()
+            if not user:
+                lifecycle.close(reason="mcp_user_not_found")
+                return JSONResponse(status_code=401, content={"detail": "MCP requires valid user"})
+            if not user.is_active:
+                lifecycle.close(reason="mcp_user_inactive")
+                return JSONResponse(status_code=403, content={"detail": "Inactive user account"})
+
+            try:
+                ctx = resolve_tenant_context(
+                    db=db,
+                    current_user=user,
+                    org_selector=org_selector,
+                    ws_selector=ws_selector,
+                    request_id=req_id,
+                    lifecycle=lifecycle,
+                )
+            except HTTPException as exc:
+                lifecycle.close(reason="mcp_auth_denied")
+                return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+            # MCP tool execution requires verified workspace context (no org-only or legacy fallback).
+            if not ctx.workspace_id:
+                default_ws_id = (
+                    user.default_ws_id.strip()
+                    if user.default_ws_id and user.default_ws_id.strip()
+                    else None
+                )
+                if not default_ws_id:
+                    lifecycle.close(reason="mcp_workspace_required")
+                    return JSONResponse(
+                        status_code=400,
+                        content={"detail": "TENANT_SELECTION_REQUIRED: Workspace context required for MCP"},
+                    )
+                ws = db.query(_models.Workspace).filter(_models.Workspace.id == default_ws_id).first()
+                if not ws or ws.is_archived:
+                    lifecycle.close(reason="mcp_workspace_invalid")
+                    return JSONResponse(status_code=403, content={"detail": "Default workspace is invalid or inactive"})
+                if ws.organization_id != ctx.organization_id:
+                    lifecycle.close(reason="mcp_workspace_org_mismatch")
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Workspace default does not belong to selected organization"},
+                    )
+                ws_mem = (
+                    db.query(_models.WorkspaceMembership)
+                    .filter(
+                        _models.WorkspaceMembership.user_id == user.id,
+                        _models.WorkspaceMembership.workspace_id == ws.id,
+                    )
+                    .first()
+                )
+                if not ws_mem:
+                    lifecycle.close(reason="mcp_workspace_unauthorized")
+                    return JSONResponse(status_code=403, content={"detail": "Unauthorized workspace selection"})
+                ctx = TenantContext(
+                    user_id=ctx.user_id,
+                    username=ctx.username,
+                    organization_id=ctx.organization_id,
+                    workspace_id=ws.id,
+                    organization_role=ctx.organization_role,
+                    workspace_role=ws_mem.role,
+                    request_id=ctx.request_id,
+                    scope="workspace",
+                    lifecycle=lifecycle,
+                )
+        finally:
+            try:
+                db_gen.close()
+            except Exception:
+                pass
+
+        # P1-F: propagate both authenticated principal and verified TenantContext into MCP tool tasks.
+        user_token = _current_user.set(user.username)
+        ctx_token = current_tenant_ctx.set(ctx)
         request.state.user_token = token
+        request.state.tenant_context = ctx
+        try:
+            response = await call_next(request)
+        except Exception:
+            lifecycle.close(reason="mcp_request_error")
+            raise
+        finally:
+            current_tenant_ctx.reset(ctx_token)
+            _current_user.reset(user_token)
+
+        orig_iter = getattr(response, "body_iterator", None)
+        if orig_iter is not None:
+            async def _closing_body_iterator():
+                try:
+                    async for chunk in orig_iter:
+                        yield chunk
+                finally:
+                    lifecycle.close(reason="mcp_request_completed")
+
+            response.body_iterator = _closing_body_iterator()
+        else:
+            lifecycle.close(reason="mcp_request_completed")
+        return response
     return await call_next(request)
 
 @app.get("/api/v1/health")
@@ -221,12 +399,18 @@ if not REACT_INDEX.is_file():
 if REACT_ASSETS.is_dir():
     app.mount("/assets", StaticFiles(directory=str(REACT_ASSETS)), name="assets")
 
+_NO_CACHE_HEADERS = {
+    "Cache-Control": "no-cache, no-store, must-revalidate",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+
 # Serve the primary SOC dashboard (React SPA)
 @app.get("/", include_in_schema=False)
 async def serve_root():
     """Serve the modern React SOC dashboard"""
     if REACT_INDEX.is_file():
-        return FileResponse(str(REACT_INDEX))
+        return FileResponse(str(REACT_INDEX), headers=_NO_CACHE_HEADERS)
     return HTMLResponse(
         content="<h1 style='color:red'>Critical Error: Frontend Dist Not Found.</h1><p>Run 'npm run build' in cyberai-frontend/</p>", 
         status_code=404
@@ -280,8 +464,7 @@ async def serve_spa(request: Request, full_path: str):
     
     # 3. Client-Side Routing Handover
     if REACT_INDEX.is_file():
-        return FileResponse(str(REACT_INDEX))
+        return FileResponse(str(REACT_INDEX), headers=_NO_CACHE_HEADERS)
     
     return HTMLResponse(status_code=404)
-
 

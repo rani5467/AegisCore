@@ -1,6 +1,7 @@
 import React, { useState, useCallback } from 'react';
-import { Shield, Terminal, Server, Search, AlertTriangle, Activity, Container, Layers, Copy, Check } from 'lucide-react';
+import { AlertTriangle, Activity, Container, Layers } from 'lucide-react';
 import { containerEnum, containerEscapeCheck, containerK8sAudit, containerEscapeTechniques, containerTools } from '../services/api';
+import Phase9SplitLayout from './Phase9SplitLayout';
 
 export default function ContainerSecurity({ backendOnline }: { backendOnline: boolean }) {
   const [targetContext, setTargetContext] = useState('');
@@ -70,9 +71,12 @@ export default function ContainerSecurity({ backendOnline }: { backendOnline: bo
   };
 
   return (
-    <div className="flex h-full bg-deep text-white font-mono text-xs">
-      <div className="w-80 border-r border-slate-800/50 p-4 space-y-4 overflow-y-auto flex-shrink-0">
-        <h2 className="text-sm font-bold tracking-wider flex items-center gap-2"><Container className="w-4 h-4 text-cyan-400" />Container / K8s</h2>
+    <Phase9SplitLayout
+      output={output}
+      emptyOutputText="Select a mode and run..."
+      onClearOutput={() => setOutput('')}
+    >
+      <h2 className="text-sm font-bold tracking-wider flex items-center gap-2"><Container className="w-4 h-4 text-cyan-400" />Container / K8s</h2>
 
         <div className="flex gap-1 bg-ink rounded-lg p-1 border border-slate-800">
           {(['enum', 'escape', 'k8s'] as const).map(mode => (
@@ -118,16 +122,6 @@ export default function ContainerSecurity({ backendOnline }: { backendOnline: bo
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="flex-1 p-4 overflow-y-auto">
-        <div className="flex items-center gap-2 mb-3">
-          <Terminal className="w-4 h-4 text-slate-500" />
-          <span className="text-[10px] text-slate-500 uppercase tracking-widest">Output</span>
-          {output && <button onClick={() => setOutput('')} className="ml-auto text-[10px] text-slate-600 hover:text-white transition">Clear</button>}
-        </div>
-        <pre className="bg-ink border border-slate-800 rounded-lg p-4 text-[11px] text-slate-300 overflow-auto whitespace-pre-wrap max-h-full">{output || 'Select a mode and run...'}</pre>
-      </div>
-    </div>
+    </Phase9SplitLayout>
   );
 }

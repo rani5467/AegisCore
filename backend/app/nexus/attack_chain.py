@@ -1028,17 +1028,20 @@ def chain_bonus_for_strategy(state: MissionState, strategy: Any) -> float:
     surf_keys = set(getattr(strategy, "target_surface_ids", ()) or ())
     best = 0.0
     for c in chains:
-        if c.status not in ("READY", "IN_PROGRESS", "PARTIALLY_SUPPORTED"):
+        status = c.status if hasattr(c, "status") else c.get("status")
+        if status not in ("READY", "IN_PROGRESS", "PARTIALLY_SUPPORTED"):
             continue
-        for nid in c.node_ids:
+        node_ids = c.node_ids if hasattr(c, "node_ids") else c.get("node_ids", [])
+        for nid in node_ids:
             if not nid.startswith("surface:"):
                 continue
             key = nid.split(":", 1)[1]
             s = reg.get(key)
             if s is None or key not in surf_keys:
                 continue
+            score = c.score if hasattr(c, "score") else c.get("score", 0.0)
             best = max(best, min(config.CHAIN_BONUS_MAX,
-                                 c.score * 0.08))
+                                 score * 0.08))
     return round(best, 3)
 
 
@@ -1259,12 +1262,15 @@ def chain_bonus_for_candidate(state: MissionState, pf: Any) -> float:
                 break
     best = 0.0
     for c in chains:
-        if c.status not in ("READY", "IN_PROGRESS", "PARTIALLY_SUPPORTED"):
+        status = c.status if hasattr(c, "status") else c.get("status")
+        if status not in ("READY", "IN_PROGRESS", "PARTIALLY_SUPPORTED"):
             continue
-        if any(nid == f"candidate:{pf_key}" for nid in c.node_ids):
-            best = max(best, min(config.CHAIN_BONUS_MAX, c.score * 0.10))
-        elif skey is not None and any(nid == f"surface:{skey}" for nid in c.node_ids):
-            best = max(best, min(config.CHAIN_BONUS_MAX, c.score * 0.06))
+        node_ids = c.node_ids if hasattr(c, "node_ids") else c.get("node_ids", [])
+        score = c.score if hasattr(c, "score") else c.get("score", 0.0)
+        if any(nid == f"candidate:{pf_key}" for nid in node_ids):
+            best = max(best, min(config.CHAIN_BONUS_MAX, score * 0.10))
+        elif skey is not None and any(nid == f"surface:{skey}" for nid in node_ids):
+            best = max(best, min(config.CHAIN_BONUS_MAX, score * 0.06))
     return round(best, 3)
 
 
@@ -1275,10 +1281,15 @@ def chain_directive_render(state: MissionState, n: int = 3) -> str:
     if not chains:
         return ""
     lines = ["ATTACK CHAINS (deterministic reasoning — which paths matter):"]
-    for i, c in enumerate(sorted(chains, key=lambda c: -c.score)[:n], start=1):
+    _sorted_chains = sorted(
+        chains,
+        key=lambda c: -(c.score if hasattr(c, "score") else c.get("score", 0.0))
+    )[:n]
+    for i, c in enumerate(_sorted_chains, start=1):
         labels = []
         reg = _registry(state)
-        for nid in c.node_ids:
+        node_ids = c.node_ids if hasattr(c, "node_ids") else c.get("node_ids", [])
+        for nid in node_ids:
             ntype, key = nid.split(":", 1)
             if ntype == "surface":
                 s = reg.get(key)
@@ -1289,12 +1300,17 @@ def chain_directive_render(state: MissionState, n: int = 3) -> str:
                 labels.append("finding")
             else:
                 labels.append("objective")
+        score = c.score if hasattr(c, "score") else c.get("score", 0.0)
+        confidence = c.confidence if hasattr(c, "confidence") else c.get("confidence", 0.0)
+        status = c.status if hasattr(c, "status") else c.get("status", "")
+        cost = c.estimated_cost if hasattr(c, "estimated_cost") else c.get("estimated_cost", 0.0)
+        blockers = c.blockers if hasattr(c, "blockers") else c.get("blockers", [])
         lines.append(
             f"{i}. {' -> '.join(labels)} "
-            f"(score {c.score:.2f}, conf {c.confidence:.2f}, "
-            f"state {c.status}, cost {c.estimated_cost:.2f})")
-        if c.blockers:
-            lines.append(f"   blockers: {'; '.join(c.blockers[:2])}")
+            f"(score {score:.2f}, conf {confidence:.2f}, "
+            f"state {status}, cost {cost:.2f})")
+        if blockers:
+            lines.append(f"   blockers: {'; '.join(blockers[:2])}")
     lines.append("RULE: prefer steps that advance a live chain over isolated "
                  "candidates; never repeat a refuted chain path.")
     return "\n".join(lines)
@@ -1351,17 +1367,20 @@ def finalize_chains(state: MissionState) -> None:
 def chain_summary(state: MissionState) -> Dict[str, Any]:
     """Compact mission-level chain statistics (redacted, report-safe)."""
     chains = getattr(state, "attack_chains", None) or []
+    def _st(c): return c.status if hasattr(c, "status") else c.get("status")
+    def _sc(c): return c.score if hasattr(c, "score") else c.get("score", 0.0)
+    def _sel(c): return c.selected_count if hasattr(c, "selected_count") else c.get("selected_count", 0)
     return {
         "chains_created": sum(1 for ev in (getattr(state, "attack_chain_events", None) or [])
                               if ev.get("event") == "attack_chain_created"),
-        "chains_active": sum(1 for c in chains if c.status in
+        "chains_active": sum(1 for c in chains if _st(c) in
                              ("PROPOSED", "PARTIALLY_SUPPORTED", "READY", "IN_PROGRESS")),
-        "chains_selected": sum(1 for c in chains if c.selected_count > 0),
-        "chains_blocked": sum(1 for c in chains if c.status == "BLOCKED"),
-        "chains_succeeded": sum(1 for c in chains if c.status == "SUCCEEDED"),
-        "chains_refuted": sum(1 for c in chains if c.status == "REFUTED"),
-        "chains_abandoned": sum(1 for c in chains if c.status == "ABANDONED"),
-        "top_chain_score": round(max([c.score for c in chains] or [0.0]), 3),
+        "chains_selected": sum(1 for c in chains if _sel(c) > 0),
+        "chains_blocked": sum(1 for c in chains if _st(c) == "BLOCKED"),
+        "chains_succeeded": sum(1 for c in chains if _st(c) == "SUCCEEDED"),
+        "chains_refuted": sum(1 for c in chains if _st(c) == "REFUTED"),
+        "chains_abandoned": sum(1 for c in chains if _st(c) == "ABANDONED"),
+        "top_chain_score": round(max([_sc(c) for c in chains] or [0.0]), 3),
     }
 
 
@@ -1373,16 +1392,55 @@ def chain_summary(state: MissionState) -> Dict[str, Any]:
 # graph implementation or persistence layer. Node labels are mission-scope
 # paths (already present in reports); no values ever appear.
 
-LAST_MISSION_CHAINS: Dict[str, Any] = {
+_EMPTY_CHAIN_SNAPSHOT: Dict[str, Any] = {
     "mission_id": "", "target": "", "ts": 0.0,
     "chains": [], "summary": {}, "nodes": [], "edges": [],
 }
+LAST_MISSION_CHAINS: Dict[str, Any] = dict(_EMPTY_CHAIN_SNAPSHOT)
+_MISSION_CHAINS_BY_TENANT: Dict[Tuple[str, str], Dict[str, Any]] = {}
 
 
-def _snapshot_mission(state: MissionState) -> None:
+def _resolve_chain_tenant_scope(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> Optional[Tuple[str, str]]:
+    from app.core.tenant_context import current_tenant_ctx, get_current_tenant_context
+
+    raw_ctx = current_tenant_ctx.get(None)
+    if raw_ctx is not None:
+        ctx = get_current_tenant_context()
+        if ctx is None or not getattr(ctx, "is_valid", False):
+            return None
+        ctx_org = str(getattr(ctx, "organization_id", "") or "").strip()
+        ctx_ws = str(getattr(ctx, "workspace_id", "") or "").strip()
+        if not ctx_org or not ctx_ws:
+            return None
+        if organization_id is not None and str(organization_id).strip() != ctx_org:
+            raise ValueError("CROSS_TENANT_DENIED: Explicit organization_id mismatches active TenantContext")
+        if workspace_id is not None and str(workspace_id).strip() != ctx_ws:
+            raise ValueError("CROSS_TENANT_DENIED: Explicit workspace_id mismatches active TenantContext")
+        return ctx_org, ctx_ws
+
+    if organization_id is not None and workspace_id is not None:
+        clean_org = str(organization_id).strip()
+        clean_ws = str(workspace_id).strip()
+        if clean_org and clean_ws:
+            return clean_org, clean_ws
+
+    return None
+
+
+def _snapshot_mission(
+    state: MissionState,
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> None:
+    scope = _resolve_chain_tenant_scope(organization_id, workspace_id)
+    if scope is None:
+        return
     nodes, edges = build_chain_graph(state)
     chains = list(getattr(state, "attack_chains", None) or [])
-    LAST_MISSION_CHAINS.update({
+    _MISSION_CHAINS_BY_TENANT[scope] = {
         "mission_id": _mission_id(state),
         "target": (state.target or "")[:80],
         "ts": _now(),
@@ -1433,9 +1491,15 @@ def _snapshot_mission(state: MissionState) -> None:
             }
             for e in edges.values()
         ][: config.CHAIN_MAX_EDGES],
-    })
+    }
 
 
-def mission_chain_snapshot() -> Dict[str, Any]:
-    """Read-only snapshot for the AttackGraph router (display data)."""
-    return dict(LAST_MISSION_CHAINS)
+def mission_chain_snapshot(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Read-only tenant-scoped snapshot for the AttackGraph router (safe empty on missing context)."""
+    scope = _resolve_chain_tenant_scope(organization_id, workspace_id)
+    if scope is None:
+        return dict(_EMPTY_CHAIN_SNAPSHOT)
+    return dict(_MISSION_CHAINS_BY_TENANT.get(scope, _EMPTY_CHAIN_SNAPSHOT))

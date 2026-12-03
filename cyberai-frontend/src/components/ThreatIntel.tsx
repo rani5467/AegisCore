@@ -1,34 +1,49 @@
 import React, { useState } from 'react';
 import { Shield, Search, Zap, AlertTriangle, Globe, Database, Trash2, ShieldCheck, ShieldAlert, Cpu } from 'lucide-react';
+import { getApiErrorMessage } from '../utils/apiError';
+import { blockIP as blockIpApi, checkIOC } from '../services/api';
 
-export default function ThreatIntel({ call, onAsk }) {
+interface ThreatIntelProps {
+  call?: (url: string, method?: string, body?: any) => Promise<any>;
+  onAsk?: (msg: string) => void;
+}
+
+export default function ThreatIntel({ call, onAsk }: ThreatIntelProps) {
   const [iocInput, setIocInput] = useState('');
-  const [results, setResults] = useState([]);
-  const [blocked, setBlocked] = useState(new Set());
+  const [results, setResults] = useState<any[]>([]);
+  const [blocked, setBlocked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const searchIOC = async () => {
     const indicator = iocInput.trim();
     if (!indicator) return;
     setBusy(true);
+    setError(null);
     try {
-      const r = await call(`/api/v1/threat/ioc-check/${encodeURIComponent(indicator)}`, 'GET');
+      const r = await checkIOC(indicator, call);
       if (r) {
         setResults(prev => [{ indicator, data: r, ts: new Date().toLocaleTimeString() }, ...prev].slice(0, 20));
+        setIocInput('');
       }
-    } catch {
-      setResults(prev => [{ indicator, data: { error: 'IOC Search Interface Offline' }, ts: new Date().toLocaleTimeString() }, ...prev]);
+    } catch (e) {
+      const msg = getApiErrorMessage(e, 'IOC verification failed');
+      setError(msg);
+      setResults(prev => [{ indicator, data: { error: msg }, ts: new Date().toLocaleTimeString() }, ...prev].slice(0, 20));
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
-    setIocInput('');
   };
 
-  const blockIP = async (value) => {
+  const blockIP = async (value: string) => {
+    setError(null);
     try {
-      await call('/api/v1/blue/firewall/block', 'POST', { ip: value });
+      await blockIpApi(value, call);
       setBlocked(prev => new Set([...prev, value]));
-    } catch { /* ignore */ }
-    if (onAsk) onAsk(`IP BLOCK REQUEST: ${value}. Generate full iptables rules, Suricata signatures, and permanent blacklist registry.`);
+      if (onAsk) onAsk(`IP BLOCK REQUEST: ${value}. Generate full iptables rules, Suricata signatures, and permanent blacklist registry.`);
+    } catch (e) {
+      setError(getApiErrorMessage(e, `Failed to block IP ${value}`));
+    }
   };
 
   return (
@@ -45,6 +60,12 @@ export default function ThreatIntel({ call, onAsk }) {
           </p>
         </div>
       </div>
+
+      {error && (
+        <div className="p-3.5 rounded-xl bg-alert-red/10 border border-alert-red/40 text-alert-red text-xs font-mono">
+          {error}
+        </div>
+      )}
 
       {/* Modern Search Container */}
       <div className="bg-panel/30 backdrop-blur-md border border-slate-800/50 p-6 rounded-2xl shadow-xl">

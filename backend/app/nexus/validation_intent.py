@@ -43,10 +43,21 @@ _NO_VALUE_FLAGS = {
     "--insecure", "-v", "--verbose", "-I", "--head", "-i", "--include",
     "-g", "--globoff", "--compressed", "--http1.1", "--http2",
 }
-_VALUE_FLAGS = {"-o", "--output", "-O", "--remote-name"}
+_VALUE_FLAGS = {
+    "-o", "--output", "-O", "--remote-name",
+    "-H", "--header",
+    "-u", "--user",
+    "-A", "--user-agent",
+    "-e", "--referer",
+    "-b", "--cookie",
+    "-c", "--cookie-jar",
+    "-m", "--max-time",
+    "--connect-timeout",
+    "--retry",
+}
 
 _METHOD_FLAGS = {"-X", "--request"}
-_DATA_FLAGS = {"-d", "--data", "--data-ascii", "--data-raw", "--data-binary"}
+_DATA_FLAGS = {"-d", "--data", "--data-ascii", "--data-raw", "--data-binary", "--json"}
 
 
 @dataclass
@@ -57,6 +68,7 @@ class ValidationIntent:
     url: str = ""                             # http://host:port/path[?query]
     form_parameters: Dict[str, str] = field(default_factory=dict)
     query_parameters: Dict[str, str] = field(default_factory=dict)
+    raw_data: Optional[str] = None
     capability_class: str = "HTTP_REQUEST"
     expected_behavior: str = ""
     reason: str = ""
@@ -68,6 +80,7 @@ class ValidationIntent:
             "url": self.url,
             "form_parameters": dict(self.form_parameters),
             "query_parameters": dict(self.query_parameters),
+            "raw_data": self.raw_data,
             "capability_class": self.capability_class,
             "expected_behavior": self.expected_behavior,
             "reason": self.reason,
@@ -155,15 +168,21 @@ def parse_http_intent(argv: List[str]) -> Optional[ValidationIntent]:
         method = "GET"
     form: Dict[str, str] = {}
     query: Dict[str, str] = {}
+    raw_data: Optional[str] = None
     if data:
-        for k, v in parse_qsl(data, keep_blank_values=True):
-            form[k] = v
+        raw_data = data
+        data_stripped = data.strip()
+        if not ((data_stripped.startswith("{") and data_stripped.endswith("}")) or
+                (data_stripped.startswith("[") and data_stripped.endswith("]"))):
+            for k, v in parse_qsl(data, keep_blank_values=True):
+                form[k] = v
     _q = urlsplit(url).query
     if _q:
         for k, v in parse_qsl(_q, keep_blank_values=True):
             query[k] = v
     return ValidationIntent(
         method=method, url=url, form_parameters=form, query_parameters=query,
+        raw_data=raw_data,
     )
 
 
@@ -177,7 +196,7 @@ def _target_origin(target: Optional[str]) -> Optional[str]:
     """
     if not target:
         return None
-    t = target.strip()
+    t = target.strip().strip("`'\"").rstrip('/')
     scheme = ""
     if "://" in t:
         try:
@@ -213,6 +232,9 @@ def _target_origin(target: Optional[str]) -> Optional[str]:
 
 
 def _url_origin(url: str) -> Optional[str]:
+    if not url:
+        return None
+    url = url.strip().strip("`'\"").rstrip('/')
     try:
         s = urlsplit(url)
     except ValueError:
@@ -265,10 +287,13 @@ def resolve_validation_intent(intent: Optional[ValidationIntent],
     _loopback = bool(_to and _to.rsplit(":", 1)[0] == "127.0.0.1")
     data = None
     if intent.method == "POST":
-        if not intent.form_parameters:
+        if intent.form_parameters:
+            data = "&".join(f"{k}={v}" for k, v in intent.form_parameters.items())
+        elif intent.raw_data is not None:
+            data = intent.raw_data
+        else:
             return None
-        data = "&".join(f"{k}={v}" for k, v in intent.form_parameters.items())
-        if not data or len(data) > 256 or ";" in data or "|" in data or "\n" in data:
+        if not data or len(data) > 2048 or ";" in data or "|" in data or "\n" in data:
             return None
     if _loopback:
         if data is not None:

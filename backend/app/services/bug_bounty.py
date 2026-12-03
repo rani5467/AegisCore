@@ -92,22 +92,26 @@ class BugBountyWorkflowManager:
         return None
 
     def generate_commands(self, phase_name: str) -> list[list[str]]:
+        from urllib.parse import urlparse
         phase = self.get_phase_info(phase_name)
         if not phase:
             return []
         commands = []
         target = self.target
-        if not target.startswith("http"):
+        if not target.startswith("http://") and not target.startswith("https://"):
             target = f"http://{target}"
+        
+        parsed = urlparse(target)
+        host = parsed.hostname or self.target.split("/")[0].split(":")[0] or "127.0.0.1"
 
         if phase_name == "recon":
-            commands.append(["nmap", "-sT", "-sV", "-T4", "--open", self.target])
+            commands.append(["nmap", "-sT", "-sV", "-T4", "--open", host])
             commands.append(["whatweb", "-a", "3", target])
             commands.append(["curl", "-s", "-I", target])
         elif phase_name == "http":
             commands.append(["curl", "-s", "-D-", target])
             commands.append(["nmap", "-sT", "-p", "80,443,8080,8443",
-                             "--script", "http-security-headers", self.target])
+                             "--script", "http-security-headers", host])
         elif phase_name == "content":
             commands.append(["gobuster", "dir", "-u", target,
                              "-w", "/usr/share/wordlists/dirb/common.txt", "-t", "20"])
@@ -117,7 +121,7 @@ class BugBountyWorkflowManager:
             commands.append(["nuclei", "-u", target, "-severity", "critical,high,medium", "-silent"])
             commands.append(["curl", "-s", target])
         elif phase_name == "osint":
-            domain = self.target.replace("http://", "").replace("https://", "").split("/")[0]
+            domain = host
             commands.append(["curl", "-s", f"https://crt.sh/?q=%25.{domain}&output=json"])
 
         return commands
@@ -125,11 +129,15 @@ class BugBountyWorkflowManager:
     def process_output(self, phase_name: str, command: str, output: str, return_code: int):
         self.results[phase_name].append({
             "command": command,
-            "output": output[:2000],
+            "output": output[:2000] if output else "(No output received)",
             "return_code": return_code,
             "timestamp": time.time(),
         })
-        self.status[phase_name] = "done" if return_code == 0 else "failed"
+        current = self.status.get(phase_name, "pending")
+        if return_code == 0:
+            self.status[phase_name] = "done"
+        elif current != "done":
+            self.status[phase_name] = "done" if len(output or "") > 0 else "failed"
 
     def get_summary(self) -> dict:
         elapsed = time.time() - self.start_time

@@ -1,0 +1,21 @@
+{
+  "requirement_id": "REQ-DOC-02",
+  "verification_level": "static",
+  "verification_command": "python3 scripts/living_doc.py check-pr --strict",
+  "executed_at": "2026-10-24T09:27:36.060037+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "docs/.manifest/repository_snapshot.json": "cb1c1408f6934b2afc55f599f0f511f87d7a9f30e6826348dc305260edd6b096",
+    "scripts/living_doc.py": "f792cd6d373059e7c3106bba29c36fba57da6615dcf76b88a67d2d33a77e0430"
+  },
+  "duration_sec": 4.2,
+  "exit_code": 0,
+  "status": "PASSED",
+  "test_count": 0,
+  "assertions_verified": false,
+  "output_summary": "Strict documentation and coverage gate passed; the project contains syntax warnings in legacy skill script strings, but no gate violations.",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

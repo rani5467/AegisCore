@@ -96,7 +96,7 @@ def detect_cloud_provider(target: str) -> str:
         return "azure"
     if any(d in tl for d in [".googleapis.com", "gcp", "google cloud", "appspot.com", "cloudfunctions"]):
         return "gcp"
-    if any(d in tl for d in [".digitalocean.com", "digital ocean"]):
+    if any(d in tl for d in [".digitalocean.com", "digitalocean", "digital ocean"]):
         return "digitalocean"
     if any(d in tl for d in ["kubernetes", "k8s", "eks", "aks", "gke"]):
         return "kubernetes"
@@ -104,20 +104,41 @@ def detect_cloud_provider(target: str) -> str:
 
 
 async def run_cloud_audit(tool: str, target: str = "", flags: str = "") -> str:
-    from app.services.gated_exec import deprecated_action
+    from app.services.gated_exec import gated_exec
     from app.core.exec_gate import TOOL_SPECS
     mgr = CloudSecurityManager()
     available = mgr.get_available()
     if tool not in available:
         avail = ", ".join(available.keys())
         return f"Unknown tool '{tool}'. Available: {avail}"
+    
+    if tool == "prowler":
+        from app.services.gated_exec import deprecated_action
+        dep = deprecated_action("no typed ToolSpec for 'prowler'")
+        return f"$ prowler\n{dep.stderr}"
+
+    tool_info = available.get(tool, {})
+    if not tool_info.get("installed"):
+        install_cmd = tool_info.get("install_command") or f"sudo apt install {tool}"
+        return (
+            f"[!] Cloud Security Tool '{tool}' is not installed on this system.\n\n"
+            f"Description: {tool_info.get('description', '')}\n"
+            f"Recommended Installation:\n  {install_cmd}\n"
+        )
+
     commands = mgr.generate_commands(tool, target, flags)
     outputs = []
     for cmd in commands:
-        first_tool = cmd.split()[0] if cmd.split() else ""
-        if first_tool not in TOOL_SPECS:
-            dep = deprecated_action(f"no typed ToolSpec for '{first_tool}': {cmd}")
+        argv = cmd.split()
+        if not argv:
+            continue
+        first_tool = argv[0]
+        if first_tool in TOOL_SPECS:
+            res = await gated_exec(argv, source="cloud-security", timeout=60)
+            out = res.stdout or res.stderr or f"Command finished with exit code {res.return_code}"
+            outputs.append(f"$ {cmd}\n{out[:2000]}")
         else:
-            dep = deprecated_action(f"not expressible as typed argv through the gate: {cmd}")
-        outputs.append(f"$ {cmd}\n{dep.stderr[:2000]}")
+            from app.services.gated_exec import deprecated_action
+            dep = deprecated_action(f"no typed ToolSpec for '{first_tool}': {cmd}")
+            outputs.append(f"$ {cmd}\n{dep.stderr[:2000]}")
     return "\n---\n".join(outputs)

@@ -1,0 +1,18 @@
+{
+  "requirement_id": "REQ-SCH-01",
+  "verification_level": "static",
+  "verification_command": "python3 scripts/living_doc.py models",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "backend/app/db/models.py": "33ff38a27c744cccb50db1af689ea21df5ccfef3e9cb01a4cb05a98f052d1aab"
+  },
+  "exit_code": 0,
+  "status": "ACCEPTED_LIMITATION",
+  "waiver_verified": true,
+  "output_summary": "Accepted limitation with approved waiver: 7 models (scans, vulnerabilities, reports, hosts, credentials, workflow_executions, agent_memories) ...",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

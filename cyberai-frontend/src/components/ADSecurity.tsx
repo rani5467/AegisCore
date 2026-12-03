@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Shield, Server, Search, AlertTriangle, Activity, Target, Terminal, ChevronDown, ChevronRight, Copy, Check } from 'lucide-react';
+import { Shield, Search, Activity, Target, ChevronDown, ChevronRight, Copy, Check } from 'lucide-react';
 import { adEnum, adAttack, adVectors, adBloodhound } from '../services/api';
+import Phase9SplitLayout from './Phase9SplitLayout';
 
 export default function ADSecurity({ backendOnline }: { backendOnline: boolean }) {
   const [domain, setDomain] = useState('corp.local');
@@ -61,9 +62,12 @@ export default function ADSecurity({ backendOnline }: { backendOnline: boolean }
   const toggleVector = (key: string) => setExpandedVectors(prev => ({ ...prev, [key]: !prev[key] }));
 
   return (
-    <div className="flex h-full bg-deep text-white font-mono text-xs">
-      <div className="w-80 border-r border-slate-800/50 p-4 space-y-4 overflow-y-auto flex-shrink-0">
-        <h2 className="text-sm font-bold tracking-wider flex items-center gap-2"><Shield className="w-4 h-4 text-red-400" />AD / Kerberos</h2>
+    <Phase9SplitLayout
+      output={output}
+      emptyOutputText="Configure domain/DC and run enumeration or an attack..."
+      onClearOutput={() => setOutput('')}
+    >
+      <h2 className="text-sm font-bold tracking-wider flex items-center gap-2"><Shield className="w-4 h-4 text-red-400" />AD / Kerberos</h2>
 
         <div className="space-y-2">
           <label className="text-[10px] text-slate-500 uppercase tracking-widest">Domain</label>
@@ -127,16 +131,6 @@ export default function ADSecurity({ backendOnline }: { backendOnline: boolean }
             </div>
           ))}
         </div>
-      </div>
-
-      <div className="flex-1 p-4 overflow-y-auto">
-        <div className="flex items-center gap-2 mb-3">
-          <Terminal className="w-4 h-4 text-slate-500" />
-          <span className="text-[10px] text-slate-500 uppercase tracking-widest">Output</span>
-          {output && <button onClick={() => setOutput('')} className="ml-auto text-[10px] text-slate-600 hover:text-white transition">Clear</button>}
-        </div>
-        <pre className="bg-ink border border-slate-800 rounded-lg p-4 text-[11px] text-slate-300 overflow-auto whitespace-pre-wrap max-h-full">{output || 'Configure domain/DC and run enumeration or an attack...'}</pre>
-      </div>
-    </div>
+    </Phase9SplitLayout>
   );
 }

@@ -13,6 +13,11 @@ from app.api.terminal import ALLOWED_COMMANDS
 from app.nexus.models import ExecutionResult
 from app.services.tcp_client import generate_interact_command
 from app.nexus.error_handler import handle_command_failure, classify_error
+# P-AUDIT: canonical gate — every planner execution must flow through here.
+from app.core.exec_gate import (
+    ExecRequest, exec_gate, GateDenied, validate_exec_request,
+    _contains_embedded_sudo_password, _remote_cmd_invokes_sudo,
+)
 
 from typing import Optional, Callable
 
@@ -25,6 +30,7 @@ CONTAINER_ENABLED = os.environ.get(
 # scope-verified against ANOTHER mission's target.
 _mission_target_ctx: "ContextVar[Optional[str]]" = ContextVar("aegiscore_mission_target", default=None)
 _mission_container_ctx: ContextVar = ContextVar("aegiscore_mission_container", default=None)
+_mission_id_ctx: "ContextVar[Optional[str]]" = ContextVar("aegiscore_mission_id", default=None)
 
 
 def set_mission_target(target: Optional[str]):
@@ -41,6 +47,14 @@ def set_mission_container(container_id: Optional[str]):
 
 def get_mission_container() -> Optional[str]:
     return _mission_container_ctx.get()
+
+
+def set_mission_id(mission_id: Optional[str]):
+    _mission_id_ctx.set(mission_id)
+
+
+def get_mission_id() -> Optional[str]:
+    return _mission_id_ctx.get()
 
 def _split_chain(cmd: str) -> list[tuple[str, str]]:
     """Split on &&, ||, ; respecting shell quoting. Returns [(cmd, op), ...] with op='' for last."""
@@ -113,25 +127,19 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
     if not command_str:
         return ExecutionResult(command="", stdout="", stderr="Empty command", return_code=-1, execution_time=0.0)
 
-    # ── COMMAND SUBSTITUTION EXPANSION ($(...)) ──
-    # The executor runs WITHOUT a shell, so $() doesn't work natively.
-    # Pre-execute inner commands and substitute their output (max 3 expansions).
-    _sub_guard = 0
-    while re.search(r'\$\(([^)]+)\)', command_str) and _sub_guard < 3:
-        _sub_guard += 1
-        _sub_match = re.search(r'\$\(([^)]+)\)', command_str)
-        _inner_cmd = _sub_match.group(1).strip()
-        if callback:
-            await callback(f"[SUBST] Expanding $({_inner_cmd})...\n")
-        _inner_res = await shell_exec(_inner_cmd, timeout=min(timeout, 30), callback=callback)
-        _inner_out = (_inner_res.stdout or "").strip().split('\n')[0]  # first line only
-        if not _inner_out:
-            _inner_out = _inner_res.stderr.strip().split('\n')[0] if _inner_res.stderr else ""
-        if not _inner_out:
-            _inner_out = "NULL"
-            if callback:
-                await callback(f"[SUBST] Warning: $({_inner_cmd}) produced empty output, substituted 'NULL'.\n")
-        command_str = command_str[:_sub_match.start()] + _inner_out + command_str[_sub_match.end():]
+    # ── COMMAND SUBSTITUTION EXPANSION: BLOCKED (P-AUDIT BYPASS-2) ──
+    # $(...) and `...` are shell-language features that can inject arbitrary commands
+    # AFTER validation has already passed — a validated string becomes
+    # dangerous again after expansion.  The canonical gate requires structured
+    # argv, not shell strings.  Any command containing $() or backticks is rejected here,
+    # before any further processing.
+    if re.search(r'\$\(([^)]+)\)', command_str) or '`' in command_str:
+        return ExecutionResult(
+            command=command_str, stdout="", return_code=-1, execution_time=0.0,
+            stderr="[SECURITY] Command substitution $(...) or backticks `...` is not permitted through "
+                   "the canonical execution path. Use individual tool calls instead.",
+        )
+
 
     # ── MCP FUNCTION CALL CONVERTER ──
     # Convert AI-generated MCP function calls (run_foo('arg', kwarg='val')) to shell commands
@@ -285,7 +293,7 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
                     return ExecutionResult(command=command_str, stdout=res.stdout, stderr=f"Redirect write failed: {e}", return_code=-1, execution_time=res.execution_time)
             return res
 
-    # TCP interact prefix: generate and run multi-step TCP interaction script
+    # TCP interact prefix: route through canonical ExecGate native handler (no python3 / run_kali_tool bypass)
     if command_str.startswith("tcp_interact "):
         try:
             tcp_parts = shlex.split(command_str)
@@ -293,18 +301,22 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
             return ExecutionResult(command=command_str, stdout="", stderr=f"tcp_interact parse error: {e}", return_code=-1, execution_time=0.0)
         if len(tcp_parts) >= 4:
             host = tcp_parts[1]
-            try:
-                port = int(tcp_parts[2])
-            except ValueError:
-                return ExecutionResult(command=command_str, stdout="", stderr=f"Invalid port: {tcp_parts[2]}", return_code=-1, execution_time=0.0)
-            try:
-                steps = json.loads(tcp_parts[3])
-            except (json.JSONDecodeError, IndexError) as e:
-                return ExecutionResult(command=command_str, stdout="", stderr=f"Invalid steps JSON: {e}", return_code=-1, execution_time=0.0)
+            port_s = tcp_parts[2]
+            steps_raw = tcp_parts[3]
             t = int(tcp_parts[4]) if len(tcp_parts) > 4 else 10
-            cmd = generate_interact_command(host, port, steps, t)
-            cmd_parts = shlex.split(cmd)
-            result = await run_kali_tool(cmd_parts, timeout=t * (len(steps) + 2), callback=callback)
+            tcp_argv = ["tcp_interact", host, port_s, "--steps", steps_raw, "--timeout", str(t)]
+            try:
+                result = await exec_gate(
+                    ExecRequest(
+                        argv=tcp_argv,
+                        source="planner",
+                        user=user,
+                        target=get_mission_target() or host,
+                        timeout=t * 4,
+                    )
+                )
+            except GateDenied as e:
+                return ExecutionResult(command=command_str, stdout="", stderr=f"[GATE] {e}", return_code=-2, execution_time=0.0)
             return ExecutionResult(
                 command=command_str,
                 stdout=result.get("output", ""),
@@ -323,14 +335,12 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
 
         if " | " in command_str:
             parts_list = [p.strip() for p in command_str.split(" | ")]
-            for part in parts_list:
-                cmd_name = part.split()[0].lower() if part.split() else ""
-                if cmd_name not in ALLOWED_COMMANDS:
-                    return ExecutionResult(
-                        command=command_str, stdout="", stderr=f"Command '{cmd_name}' not allowed.",
-                        return_code=-2, execution_time=0.0,
-                    )
-            return await _run_pipeline(parts_list, timeout, callback)
+            # Full ExecGate validation of EVERY segment happens inside
+            # _run_pipeline — no pre-filter here that could be weaker.
+            return await _run_pipeline(
+                parts_list, timeout, callback,
+                user=user, target=get_mission_target() or "",
+            )
 
     try:
         parts = shlex.split(command_str)
@@ -430,6 +440,30 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
             execution_time=0.0
         )
 
+    # Reject unsafe remote sudo forms before any execution (fail closed; never silently downgrade).
+    from app.core.secret_redaction import redact_all_credentials
+    _has_inline_p, _remote_idx, _remote_cmd = _extract_remote_cmd_info(parts)
+    if _contains_embedded_sudo_password(_remote_cmd):
+        if callback:
+            await callback("[GATE] Embedded sudo password in remote command string rejected.\n")
+        return ExecutionResult(
+            command=redact_all_credentials(command_str),
+            stdout="",
+            stderr="[GATE] Embedded sudo password in remote SSH command is prohibited; supply sudo credentials out-of-band.",
+            return_code=-2,
+            execution_time=0.0,
+        )
+    if _has_inline_p and _remote_cmd_invokes_sudo(_remote_cmd):
+        if callback:
+            await callback("[GATE] Legacy inline sshpass -p cannot be combined with remote sudo.\n")
+        return ExecutionResult(
+            command=redact_all_credentials(command_str),
+            stdout="",
+            stderr="[GATE] Legacy inline 'sshpass -p' cannot be combined with remote sudo; use structured SSH and sudo credential transport.",
+            return_code=-2,
+            execution_time=0.0,
+        )
+
     # Auto-install missing tools
     from app.services.tool_installer import check_and_install
     _tool_to_check = parts[0].lower()
@@ -453,52 +487,36 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
             execution_time=0.0,
         )
 
-    # Enterprise Sovereignty Gate (Async HITL)
-    from app.core.config import HEXSTRIKE_UNRESTRICTED_MODE
-    if not HEXSTRIKE_UNRESTRICTED_MODE:
-        from app.nexus.enterprise.gate import ValidationGate, sudo_store
-        is_approved, justification = await ValidationGate.evaluate(command_str, user=user)
-
-        if not is_approved:
-            return ExecutionResult(
-                command=command_str,
-                stdout="",
-                stderr=justification,
-                return_code=-2, # Using -2 to designate an authorization block
-                execution_time=0.0
-            )
-        
+    # ── HITL + EXECUTION via canonical ExecGate (P-AUDIT BYPASS-1 fix) ──
+    # ValidationGate.evaluate is REMOVED — ExecGate is now the single
+    # authority for risk classification, HITL, audit, and physical execution.
+    # sudo_store is retained for credential retrieval only (not for gate decisions).
+    from app.nexus.enterprise.gate import sudo_store, ssh_store
     start_time = time.time()
 
-    # Proactive sudo password piping for remote SSH commands
-    # Avoids "no tty present" by passing password via stdin instead of -tt
-    if "sshpass" in command_str and "sudo" in command_str and "sudo -S" not in command_str and "| sudo" not in command_str:
-        _pw_match = re.search(r"sshpass\s+-p\s+'([^']*)'", command_str)
-        if _pw_match:
-            _pw = _pw_match.group(1)
-            _pw_esc = _pw.replace("'", "'\\''")
-            _remote_cmd_match = re.search(r"'([^']*sudo[^']*)'$", command_str)
-            if _remote_cmd_match:
-                _remote_cmd = _remote_cmd_match.group(1)
-                _new_remote = _remote_cmd.replace("sudo", f"echo '{_pw_esc}' | sudo -S", 1)
-                _new_cmd = command_str[:_remote_cmd_match.start(1)] + _new_remote + command_str[_remote_cmd_match.end(1):]
-                if _new_cmd != command_str:
-                    command_str = _new_cmd
-                    if callback:
-                        await callback(f"[SSH] Using password piping for remote sudo (avoids TTY requirement).\n")
-    
     # ── EXECUTION PHASE ──
-    # If container isolation is enabled, run in the mission container instead of host
-    if CONTAINER_ENABLED and get_mission_container():
+    # If container isolation is enabled, run in the mission container.
+    # exec_in_container now accepts structured argv (not a raw shell string).
+    _is_container_iso = (
+        CONTAINER_ENABLED
+        or os.environ.get("AEGISCORE_CONTAINER_ISOLATION", "").lower() in ("1", "true", "yes")
+        or os.environ.get("HEXSTRIKE_CONTAINER_ISOLATION", "").lower() in ("1", "true", "yes")
+    )
+    if _is_container_iso:
+        container_id = get_mission_container()
+        if not container_id:
+            raise RuntimeError(
+                "CONTAINER_ISOLATION is enabled but no active mission container is bound. "
+                "Refusing silent fallback to unisolated host execution."
+            )
         if callback:
-            await callback(f"[CONTAINER] Executing in isolated container {get_mission_container()[:12]}...\n")
+            await callback(f"[CONTAINER] Executing in isolated container {container_id[:12]}...\n")
         from app.services.container_runner import exec_in_container
         start = time.time()
         container_result = await exec_in_container(
-            get_mission_container(), command_str, timeout=timeout, callback=callback
+            container_id, parts, timeout=timeout, callback=callback
         )
         elapsed = round(time.time() - start, 2)
-        end_time = time.time()
         return ExecutionResult(
             command=command_str,
             stdout=container_result.get("stdout", ""),
@@ -515,80 +533,290 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
 
     # Handle explicit 'sudo' commands
     # NOTE: This system has the no-new-privs flag — sudo will NEVER work locally.
-    # Reject it early with a clear message instead of letting it hang.
+    from app.core.secret_redaction import redact_all_credentials
+    from app.core.tenant_context import get_current_tenant_context
     from app.services.subprocess_runner import SUDO_TOOLS
+
+    _ambient_ctx = get_current_tenant_context()
+    _cred_org_id = _ambient_ctx.organization_id if _ambient_ctx and _ambient_ctx.is_valid else None
+    _cred_ws_id = _ambient_ctx.workspace_id if _ambient_ctx and _ambient_ctx.is_valid else None
+    _cred_mission_id = get_mission_id()
+
     use_stdin = None
+    use_sudo_pw = None
+    _pending_remote_sudo_pw = None
+    _is_remote_ssh_sudo = _is_ssh_command_parts(parts) and _remote_cmd_invokes_sudo(_remote_cmd) and not _has_inline_p
+    exec_parts = parts
     if base_cmd == "sudo":
         _is_remote_sudo = "sshpass" in command_str or "ssh " in command_str
         if not _is_remote_sudo:
             if callback:
                 await callback(f"[SUDO] sudo is NOT available on this system (no-new-privs flag). Run commands directly without sudo.\n")
             return ExecutionResult(
-                command=command_str,
+                command=redact_all_credentials(command_str),
                 stdout="",
                 stderr="[SUDO] sudo is not available on this system due to the no-new-privileges security flag. Run the command directly without 'sudo' prefix.",
                 return_code=-1,
                 execution_time=0.0,
             )
-        # Remote sudo via SSH: use password piping
-        if sudo_store.get_cached_password(user=user):
-            use_stdin = sudo_store.get_cached_password(user=user) + "\n"
+        _sudo_pw = sudo_store.consume_cached_password(
+            user=user,
+            organization_id=_cred_org_id,
+            workspace_id=_cred_ws_id,
+            mission_id=_cred_mission_id,
+        )
+        if _sudo_pw:
+            use_stdin = _sudo_pw + "\n"
+            _sudo_pw = None
             if "-S" not in parts:
                 parts.insert(1, "-S")
-        
-    result = await run_kali_tool(parts, timeout=timeout, stdin_input=use_stdin, callback=callback)
-    
+    elif _is_remote_ssh_sudo:
+        _pre_sudo_pw = sudo_store.consume_cached_password(
+            user=user,
+            organization_id=_cred_org_id,
+            workspace_id=_cred_ws_id,
+            mission_id=_cred_mission_id,
+        )
+        if _pre_sudo_pw:
+            try:
+                exec_parts = _strip_ssh_tty_and_ensure_sudo_s(parts, wrap_sshpass=False)
+                use_sudo_pw = _pre_sudo_pw
+            except GateDenied as e:
+                sudo_store.clear_scope(
+                    user=user,
+                    organization_id=_cred_org_id,
+                    workspace_id=_cred_ws_id,
+                    mission_id=_cred_mission_id,
+                )
+                return ExecutionResult(
+                    command=redact_all_credentials(command_str),
+                    stdout="",
+                    stderr=f"[GATE] {e}",
+                    return_code=-2,
+                    execution_time=round(time.time() - start_time, 2),
+                )
+            finally:
+                _pre_sudo_pw = None
+
+    # ── Canonical ExecGate: risk → policy → HITL → audit → execute ──
+    # Build a callback adaptor: exec_gate emits (event_type, data); the
+    # local streaming callback expects raw text chunks.
+    _gate_cb = None
+    if callback:
+        async def _gate_cb(ev, data):
+            if ev == "tool_output":
+                await callback(data.get("output", ""))
+
+    _init_exec_kw = {
+        "argv": exec_parts,
+        "source": "planner",
+        "user": user,
+        "target": get_mission_target() or "",
+        "timeout": timeout,
+        "stdin_input": use_stdin,
+    }
+    if use_sudo_pw is not None:
+        _init_exec_kw["sudo_password"] = use_sudo_pw
+    if _cred_mission_id is not None:
+        _init_exec_kw["mission_id"] = _cred_mission_id
+
+    try:
+        result = await exec_gate(
+            ExecRequest(**_init_exec_kw),
+            callback=_gate_cb,
+        )
+    except GateDenied as e:
+        use_sudo_pw = None
+        if base_cmd == "sudo" or _is_remote_ssh_sudo:
+            sudo_store.clear_scope(
+                user=user,
+                organization_id=_cred_org_id,
+                workspace_id=_cred_ws_id,
+                mission_id=_cred_mission_id,
+            )
+        return ExecutionResult(
+            command=redact_all_credentials(command_str), stdout="",
+            stderr=f"[GATE] {e}",
+            return_code=-2,
+            execution_time=round(time.time() - start_time, 2),
+        )
+    except BaseException:
+        use_sudo_pw = None
+        if base_cmd == "sudo" or _is_remote_ssh_sudo:
+            sudo_store.clear_scope(
+                user=user,
+                organization_id=_cred_org_id,
+                workspace_id=_cred_ws_id,
+                mission_id=_cred_mission_id,
+            )
+        raise
+    finally:
+        use_stdin = None
+        if base_cmd == "sudo":
+            sudo_store.clear_scope(
+                user=user,
+                organization_id=_cred_org_id,
+                workspace_id=_cred_ws_id,
+                mission_id=_cred_mission_id,
+            )
+
+    _pending_remote_sudo_pw = use_sudo_pw
+    use_sudo_pw = None
+
     output_text = result.get("output", "")
     stderr_text = result.get("stderr", "")
     combined_output = output_text + stderr_text
 
-    # SSH password prompt detection
+    # SSH authentication retry + remote sudo stdin retry with isolated channels
     import re as _re
     _ssh_prompt = _re.search(r"([a-zA-Z0-9_.-]+)@([a-zA-Z0-9_.-]+)'s password:", combined_output)
-    if _ssh_prompt and "ssh" in command_str and "sshpass" not in command_str:
-        _ssh_user = _ssh_prompt.group(1)
-        _ssh_host = _ssh_prompt.group(2)
-        if callback:
-            await callback(f"[SSH] Password required for {_ssh_user}@{_ssh_host}. Requesting from UI...\n")
-        from app.nexus.enterprise.gate import ssh_store
-        _ssh_pass = await ssh_store.request_credentials(_ssh_host, 22, _ssh_user, f"SSH: {_ssh_user}@{_ssh_host}", user=user)
-        if _ssh_pass:
-            _ssh_cmd = command_str
-            if "ssh " in _ssh_cmd:
-                _ssh_cmd = _ssh_cmd.replace("ssh ", f"sshpass -p '{_ssh_pass}' ssh ", 1)
+    _active_ssh_pass = None
+    _ssh_user = None
+    _ssh_host = None
+    _ssh_argv = None
+    _retry_sudo_pw = None
+    _sudo_retry_argv = None
+    _needs_sudo = False
+    _did_remote_sudo_retry = False
+
+    try:
+        if _ssh_prompt and "ssh" in command_str and "sshpass" not in command_str:
+            _ssh_user = _ssh_prompt.group(1)
+            _ssh_host = _ssh_prompt.group(2)
+            if callback:
+                await callback(f"[SSH] Password required for {_ssh_user}@{_ssh_host}. Requesting from UI...\n")
+            try:
+                _active_ssh_pass = await ssh_store.request_credentials(
+                    _ssh_host,
+                    22,
+                    _ssh_user,
+                    f"SSH: {_ssh_user}@{_ssh_host}",
+                    user=user,
+                    organization_id=_cred_org_id,
+                    workspace_id=_cred_ws_id,
+                    mission_id=_cred_mission_id,
+                    one_time=True,
+                )
+                if _active_ssh_pass and "ssh " in command_str:
+                    _ssh_argv = ["sshpass"] + list(exec_parts)
+                    if callback:
+                        await callback("[SSH] Retrying with password...\n")
+                    _ssh_retry_kw = {
+                        "argv": _ssh_argv,
+                        "source": "planner:ssh-retry",
+                        "user": user,
+                        "target": get_mission_target() or "",
+                        "timeout": timeout,
+                        "ssh_password": _active_ssh_pass,
+                        "mission_id": _cred_mission_id,
+                    }
+                    if _pending_remote_sudo_pw is not None:
+                        _ssh_retry_kw["sudo_password"] = _pending_remote_sudo_pw
+                    # skip_hitl=True: original command was already approved above.
+                    try:
+                        result = await exec_gate(
+                            ExecRequest(**_ssh_retry_kw),
+                            callback=_gate_cb, skip_hitl=True,
+                        )
+                    except GateDenied as _e:
+                        result = {"output": f"[GATE] {_e}", "stderr": "", "returncode": -2, "status": "denied"}
+                    output_text = result.get("output", "")
+                    stderr_text = result.get("stderr", "")
+                    combined_output = output_text + stderr_text
+                    if result.get("returncode") == 5 or "permission denied" in combined_output.lower():
+                        _active_ssh_pass = None
+            finally:
+                _ssh_argv = None
+                _pending_remote_sudo_pw = None
+                ssh_store.clear_credentials(
+                    host=_ssh_host,
+                    port=22,
+                    target_username=_ssh_user,
+                    user=user,
+                    organization_id=_cred_org_id,
+                    workspace_id=_cred_ws_id,
+                    mission_id=_cred_mission_id,
+                )
+        else:
+            _pending_remote_sudo_pw = None
+
+        # Remote sudo via SSH: transport password out-of-band on SSH stdin (`sudo -S`),
+        # completely separate from `sshpass -d <fd>` and never inside remote command strings.
+        _needs_sudo = any(
+            x in combined_output.lower()
+            for x in ["no tty present", "askpass program", "sudo: a password is required", "terminal is required"]
+        )
+        if _needs_sudo and _is_remote_ssh_sudo:
+            if callback:
+                await callback("[SSH] Remote sudo password required. Requesting out-of-band credential...\n")
+            _retry_sudo_pw = await sudo_store.request_password(
+                f"Remote sudo authentication on {get_mission_target() or 'target'}",
+                user=user,
+                organization_id=_cred_org_id,
+                workspace_id=_cred_ws_id,
+                mission_id=_cred_mission_id,
+                one_time=True,
+            )
+            if _retry_sudo_pw:
+                _did_remote_sudo_retry = True
                 if callback:
-                    await callback(f"[SSH] Retrying with password...\n")
-                result = await run_kali_tool(shlex.split(_ssh_cmd), timeout=timeout, callback=callback)
+                    await callback("[SSH] Retrying remote sudo via stdin transport (`sudo -S`)...\n")
+                try:
+                    _sudo_retry_argv = _strip_ssh_tty_and_ensure_sudo_s(
+                        parts,
+                        wrap_sshpass=(_active_ssh_pass is not None),
+                    )
+                    _sudo_retry_kw = {
+                        "argv": _sudo_retry_argv,
+                        "source": "planner:sudo-retry",
+                        "user": user,
+                        "target": get_mission_target() or "",
+                        "timeout": timeout,
+                        "sudo_password": _retry_sudo_pw,
+                        "mission_id": _cred_mission_id,
+                    }
+                    if _active_ssh_pass is not None:
+                        _sudo_retry_kw["ssh_password"] = _active_ssh_pass
+                    result = await exec_gate(
+                        ExecRequest(**_sudo_retry_kw),
+                        callback=_gate_cb,
+                        skip_hitl=True,
+                    )
+                except GateDenied as _e:
+                    result = {"output": f"[GATE] {_e}", "stderr": "", "returncode": -2, "status": "denied"}
                 output_text = result.get("output", "")
                 stderr_text = result.get("stderr", "")
                 combined_output = output_text + stderr_text
+        elif not _did_remote_sudo_retry and (
+            "password is required" in combined_output.lower() or "no new privileges" in combined_output.lower()
+        ):
+            if callback:
+                await callback("[SUDO] Local privilege escalation via sudo is disabled by security policy.\n")
+    finally:
+        _active_ssh_pass = None
+        _pending_remote_sudo_pw = None
+        use_sudo_pw = None
+        _retry_sudo_pw = None
+        _sudo_retry_argv = None
+        _ssh_argv = None
+        if _ssh_host and _ssh_user:
+            ssh_store.clear_credentials(
+                host=_ssh_host,
+                port=22,
+                target_username=_ssh_user,
+                user=user,
+                organization_id=_cred_org_id,
+                workspace_id=_cred_ws_id,
+                mission_id=_cred_mission_id,
+            )
+        if base_cmd == "sudo" or _is_remote_ssh_sudo or _needs_sudo:
+            sudo_store.clear_scope(
+                user=user,
+                organization_id=_cred_org_id,
+                workspace_id=_cred_ws_id,
+                mission_id=_cred_mission_id,
+            )
 
-    # Remote sudo via SSH: "no tty present" fix — use password piping instead of -tt
-    # (sshpass + -tt conflicts because both try to control the TTY)
-    _needs_tt = any(x in combined_output for x in ["no tty present", "askpass program", "sudo: a password is required", "terminal is required"])
-    if _needs_tt and "sshpass" in command_str and "sudo" in command_str:
-        _pw_match = re.search(r"sshpass\s+-p\s+'([^']*)'", command_str)
-        if _pw_match:
-            _pw = _pw_match.group(1)
-            _pw = _pw.replace("'", "'\\''")
-            _remote_cmd_match = re.search(r"'([^']*sudo[^']*)'$", command_str)
-            if _remote_cmd_match:
-                _remote_cmd = _remote_cmd_match.group(1)
-                _new_remote = _remote_cmd.replace("sudo", f"echo '{_pw}' | sudo -S", 1)
-                _new_cmd = command_str[:_remote_cmd_match.start(1)] + _new_remote + command_str[_remote_cmd_match.end(1):]
-                if callback:
-                    await callback(f"[SSH] Retrying sudo with password piping (stdin) instead of -tt...\n")
-                result = await run_kali_tool(shlex.split(_new_cmd), timeout=timeout, callback=callback)
-                output_text = result.get("output", "")
-                combined_output = output_text + result.get("stderr", "")
-    elif "password is required" in combined_output or "no new privileges" in combined_output.lower():
-        print(f"[*] Sudo password required for: {command_str}. Requesting from UI...")
-        if "sudo" not in command_str:
-            password = await sudo_store.request_password(reason=f"Root required: {command_str}", user=user)
-            if password:
-                _sudo_parts = ["sudo", "-S"] + parts
-                result = await run_kali_tool(_sudo_parts, timeout=timeout, stdin_input=password + "\n", callback=callback)
-                output_text = result.get("output", "")
 
     end_time = time.time()
     
@@ -619,33 +847,58 @@ async def shell_exec(command_str: str, timeout: int = 600, callback: Optional[Ca
             pass
         
     return ExecutionResult(
-        command=command_str,
+        command=redact_all_credentials(command_str),
         stdout=output_text if ret_code == 0 else "",
         stderr=output_text if ret_code != 0 else "",
         return_code=ret_code,
         execution_time=round(end_time - start_time, 2)
     )
 
-async def _run_pipeline(commands: list, timeout: int, callback: Optional[Callable] = None) -> ExecutionResult:
-    """Execute a pipeline of commands using create_subprocess_exec (no shell)."""
+async def _run_pipeline(commands: list, timeout: int, callback: Optional[Callable] = None,
+                        *, user: str = "system", target: str = "") -> ExecutionResult:
+    """Execute a pipeline of commands using create_subprocess_exec (no shell).
+
+    INVARIANT 2: every executable in a pipeline passes ExecGate independently.
+    All segments are validated BEFORE any process is spawned. If any segment is
+    rejected, the entire pipeline is denied without executing anything.
+    """
     start_time = time.time()
+    cmd_str_all = " | ".join(commands)
+
+    # ── Pre-validate every segment through ExecGate ──
+    validated_parts_list: list = []
+    for i, cmd_str in enumerate(commands):
+        try:
+            _seg_parts = shlex.split(cmd_str)
+        except Exception as e:
+            return ExecutionResult(command=cmd_str_all, stdout="",
+                                   stderr=f"[GATE] Pipeline parse error segment {i}: {e}",
+                                   return_code=-1, execution_time=0.0)
+        if not _seg_parts:
+            continue
+        try:
+            validate_exec_request(ExecRequest(
+                argv=_seg_parts, source="planner:pipeline",
+                user=user, target=target,
+            ))
+        except GateDenied as _e:
+            return ExecutionResult(
+                command=cmd_str_all, stdout="",
+                stderr=f"[GATE] Pipeline segment {i} ({_seg_parts[0]!r}): {_e}",
+                return_code=-2, execution_time=0.0,
+            )
+        validated_parts_list.append(_seg_parts)
+
+    if not validated_parts_list:
+        return ExecutionResult(command=cmd_str_all, stdout="", stderr="No pipeline segments",
+                               return_code=-1, execution_time=0.0)
+
     processes = []
     pipe_w_fds = []  # keep write fds open until child starts
 
-    for i, cmd_str in enumerate(commands):
-        try:
-            parts = shlex.split(cmd_str)
-        except Exception as e:
-            for p in processes:
-                p.kill()
-            for fd in pipe_w_fds:
-                try: os.close(fd)
-                except: pass
-            return ExecutionResult(command=cmd_str, stdout="", stderr=f"Parse error: {e}", return_code=-1, execution_time=0.0)
-        if not parts:
-            continue
+    for i, parts in enumerate(validated_parts_list):
+        is_last = i == len(validated_parts_list) - 1
 
-        is_last = i == len(commands) - 1
         stdin_fd = None
         stdout_fd = asyncio.subprocess.PIPE
 
@@ -672,7 +925,7 @@ async def _run_pipeline(commands: list, timeout: int, callback: Optional[Callabl
         except: pass
 
     if not processes:
-        return ExecutionResult(command=" | ".join(commands), stdout="", stderr="No commands to execute", return_code=-1, execution_time=0.0)
+        return ExecutionResult(command=cmd_str_all, stdout="", stderr="No commands to execute", return_code=-1, execution_time=0.0)
 
     stdout_chunks = []
     stderr_chunks = []
@@ -702,14 +955,108 @@ async def _run_pipeline(commands: list, timeout: int, callback: Optional[Callabl
         for p in processes:
             p.kill()
         return ExecutionResult(
-            command=" | ".join(commands), stdout="".join(stdout_chunks),
+            command=cmd_str_all, stdout="".join(stdout_chunks),
             stderr="TIMEOUT", return_code=-1, execution_time=round(time.time() - start_time, 2),
         )
 
     ret_code = last_proc.returncode if last_proc else 0
     return ExecutionResult(
-        command=" | ".join(commands), stdout="".join(stdout_chunks),
+        command=cmd_str_all, stdout="".join(stdout_chunks),
         stderr="".join(stderr_chunks), return_code=ret_code if ret_code is not None else -1,
         execution_time=round(time.time() - start_time, 2),
     )
+
+
+def _is_ssh_command_parts(parts: list) -> bool:
+    return bool(parts) and parts[0].lower() in ("ssh", "sshpass")
+
+
+def _extract_remote_cmd_info(parts: list) -> tuple:
+    """Return ``(has_inline_sshpass_p, remote_start_idx_in_parts, remote_cmd)``."""
+    if not _is_ssh_command_parts(parts):
+        return False, None, ""
+    has_inline_p = False
+    i = 1
+    if parts[0].lower() == "sshpass":
+        while i < len(parts):
+            tok = parts[i]
+            if tok in ("-p", "--password"):
+                has_inline_p = True
+                i += 2
+                continue
+            if (tok.startswith("-p") and len(tok) > 2) or tok.startswith("--password="):
+                has_inline_p = True
+                i += 1
+                continue
+            break
+        if i >= len(parts) or parts[i] != "ssh":
+            return has_inline_p, None, ""
+        i += 1  # step past "ssh"
+    _ssh_val_flags = {"-p", "-o", "-i", "-L", "-R", "-D", "-W"}
+    while i < len(parts):
+        tok = parts[i]
+        if tok in _ssh_val_flags:
+            i += 2
+            continue
+        if tok.startswith("-") and tok != "-":
+            i += 1
+            continue
+        # First positional is destination host (`user@host`)
+        remote_idx = i + 1
+        return has_inline_p, remote_idx, " ".join(parts[remote_idx:]) if remote_idx < len(parts) else ""
+    return has_inline_p, None, ""
+
+
+def _strip_ssh_tty_and_ensure_sudo_s(parts: list, *, wrap_sshpass: bool = False) -> list:
+    """Build SSH argv for out-of-band `sudo -S` stdin transport without any secret in argv."""
+    from app.core.exec_gate import _validate_and_prepare_remote_sudo_command
+
+    out = []
+    i = 0
+    if parts and parts[0].lower() == "sshpass":
+        out.append("sshpass")
+        i = 1
+        while i < len(parts):
+            if parts[i] == "ssh":
+                break
+            out.append(parts[i])
+            i += 1
+    elif wrap_sshpass:
+        out.append("sshpass")
+
+    if i >= len(parts) or parts[i] != "ssh":
+        return list(parts)
+    out.append("ssh")
+    i += 1
+
+    _ssh_val_flags = {"-p", "-o", "-i", "-L", "-R", "-D", "-W"}
+    remote_idx = None
+    while i < len(parts):
+        tok = parts[i]
+        if tok in _ssh_val_flags:
+            out.append(tok)
+            if i + 1 < len(parts):
+                out.append(parts[i + 1])
+            i += 2
+            continue
+        if tok in ("-t", "-tt"):
+            i += 1
+            continue
+        if tok.startswith("-") and tok != "-":
+            out.append(tok)
+            i += 1
+            continue
+        out.append(tok)  # destination
+        remote_idx = i + 1
+        break
+
+    if remote_idx is not None and remote_idx < len(parts):
+        remote_cmd = " ".join(parts[remote_idx:])
+        out.append(_validate_and_prepare_remote_sudo_command(remote_cmd))
+    return out
+
+
+# Compatibility alias for shell_exec
+execute_command = shell_exec
+
 

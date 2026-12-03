@@ -296,7 +296,15 @@ def classify_validation_result(state: MissionState,
                   no verdict (the attempt cannot raise the candidate).
     """
     if confirmed_vulnerability(state) is not None:
-        return "CONFIRMED"
+        from app.nexus.planner import is_full_pentest_mission, pentest_target_findings_met
+        if not (is_full_pentest_mission(state) and not pentest_target_findings_met(state)):
+            return "CONFIRMED"
+        for f in getattr(state, "findings", []):
+            if getattr(f, "validation_status", "") == "confirmed" and getattr(f, "category", "") == "vulnerability":
+                _ft = str(getattr(f, "target", "") or "").split("?")[0].rstrip("/")
+                _pt = (pf.target or "").split("?")[0].rstrip("/")
+                if _ft and _ft == _pt:
+                    return "CONFIRMED"
     # ── P18 (C3): derived proof records are authoritative ──
     # The planner derives structural proof records (e.g.
     # auth_bypass_confirmed: HTTP 200 + credential material on an auth path
@@ -305,38 +313,101 @@ def classify_validation_result(state: MissionState,
     # "real attack executed, INFORMATIVE returned" failure. A record matching
     # this candidate's target IS the confirmation.
     for _r in getattr(state, "validation_results", None) or []:
-        if _r.get("type") == "auth_bypass_confirmed":
+        if _r.get("result_class") == "CONFIRMED" or _r.get("type") in ("auth_bypass_confirmed", "sqli_error_confirmed", "flag_captured"):
             _rt = str(_r.get("target") or "").split("?")[0].rstrip("/")
             _pt = (pf.target or "").split("?")[0].rstrip("/")
             if _rt and _rt == _pt:
                 return "CONFIRMED"
+
+    for _vr in getattr(state, "validator_results", None) or []:
+        if (_vr.get("result_class") == "CONFIRMED" or _vr.get("outcome") == "CONFIRMED") and _vr.get("is_trusted", False):
+            if _vr.get("candidate_id") == pf.id or str(_vr.get("target") or "").split("?")[0].rstrip("/") == (pf.target or "").split("?")[0].rstrip("/"):
+                return "CONFIRMED"
+
     text = output or ""
     oc = outcome or {}
     ftype = str(oc.get("failure_type") or "")
     # P15: step-budget kill — distinct class, never ERROR.
     if ftype == "TIMEOUT" or oc.get("policy_rule") == "EXEC_TIMEOUT":
         return "TIMEOUT"
-    # P15: authoritative application-level refusal (completed HTTP fetch).
-    http_status = oc.get("http_status")
-    if http_status is None and not success:
+
+    # Swallowed crash / traceback check: internal exceptions exiting 0 must not confirm
+    if "Traceback (most recent call last):" in text or "SyntaxError:" in text:
+        return "ERROR"
+
+    # Contradictory HTTP response detection (whether process exited 0 or not)
+    import re
+    status_code = None
+    if oc.get("http_status"):
+        try:
+            status_code = int(oc["http_status"])
+        except (ValueError, TypeError):
+            pass
+    if status_code is None and oc.get("exit_code"):
+        try:
+            ec = int(oc["exit_code"])
+            if 400 <= ec < 600:
+                status_code = ec
+        except (ValueError, TypeError):
+            pass
+    if status_code is None:
         pr = str(oc.get("policy_rule") or "")
         if pr.startswith("HTTP_"):
             try:
-                http_status = int(pr.split("_", 1)[1])
+                status_code = int(pr.split("_", 1)[1])
             except ValueError:
-                http_status = None
+                status_code = None
+    if status_code is None:
+        m_st = re.search(r"HTTP/(?:1\.[01]|2)\s+(\d{3})", text)
+        if not m_st:
+            m_st = re.search(r"\bHTTP_STATUS_WAS_(\d{3})\b", text)
+        if not m_st:
+            m_st = re.search(r"\bHTTP\s+(\d{3})\b", text)
+        if m_st:
+            try:
+                status_code = int(m_st.group(1))
+            except ValueError:
+                pass
+
+    if status_code and 400 <= status_code < 600:
+        if pf.category == "web_file_access" and status_code in (404, 410, 412):
+            return "REFUTED"
+        if status_code in (401, 403):
+            return "INFORMATIVE"
+        if not success:
+            return "ERROR"
+
     if not success:
-        try:
-            status_i = int(http_status) if http_status else None
-        except (TypeError, ValueError):
-            status_i = None
-        if status_i and 400 <= status_i < 500:
-            if pf.category == "web_file_access" and status_i in (404, 410, 412):
-                return "REFUTED"
-            if status_i in (401, 403):
-                return "INFORMATIVE"
         return "ERROR"
-    if fact_contains_flag(text) or fact_is_proof_grade(text):
+
+    if fact_contains_flag(text):
+        return "CONFIRMED"
+
+    if fact_is_proof_grade(text):
+        from app.nexus.validation import VALIDATOR_REGISTRY
+        is_registered_validator = tool in VALIDATOR_REGISTRY
+        # Untrusted execution primitives (sandbox_python, echo, bash, python) cannot confirm
+        if not is_registered_validator and tool != "local_http_fetch":
+            return "INFORMATIVE"
+        if tool == "local_http_fetch":
+            # Generic local_http_fetch must be backed by certified probe verification
+            has_probe_proof = (
+                getattr(pf, "validation_state", "") in ("VALIDATING", "VALIDATION_READY", "CANDIDATE", "UNTESTED", "PENDING")
+                and any(
+                    k in text.lower() for k in ("authentication bypass confirmed", "sql injection confirmed", "flag")
+                )
+            ) or any(
+                (_r.get("result_class") == "CONFIRMED" or _r.get("type") in ("auth_bypass_confirmed", "sqli_error_confirmed", "flag_captured"))
+                and str(_r.get("target") or "").split("?")[0].rstrip("/") == (pf.target or "").split("?")[0].rstrip("/")
+                for _r in (getattr(state, "validation_results", []) or [])
+            ) or any(
+                (_vr.get("result_class") == "CONFIRMED" or _vr.get("outcome") == "CONFIRMED")
+                and _vr.get("is_trusted", False)
+                and (_vr.get("candidate_id") == pf.id or str(_vr.get("target") or "").split("?")[0].rstrip("/") == (pf.target or "").split("?")[0].rstrip("/"))
+                for _vr in (getattr(state, "validator_results", []) or [])
+            )
+            if not has_probe_proof and not fact_contains_flag(text):
+                return "INFORMATIVE"
         return "CONFIRMED"
     if _negative_verdict(text):
         return "REFUTED"
@@ -498,7 +569,9 @@ def apply_escalation_step(state: MissionState, elapsed: float = 0.0) -> bool:
     if getattr(state, "objective_phase", "") != "EXPLOITATION":
         return False
     if confirmed_vulnerability(state) is not None:
-        return False
+        from app.nexus.planner import is_full_pentest_mission, pentest_target_findings_met
+        if not (is_full_pentest_mission(state) and not pentest_target_findings_met(state)):
+            return False
     abandoned_any = False
     for pf in list(getattr(state, "potential_findings", None) or []):
         t = tracker_for(state, candidate_key_of(pf))
@@ -552,3 +625,40 @@ def refresh_candidate_abandonment(state: MissionState) -> None:
         if t["abandoned"] and pf.confidence > config.VALIDATION_ABANDON_CONFIDENCE:
             pf.confidence = max(0.1, config.VALIDATION_ABANDON_CONFIDENCE - 0.05)
             pf.priority = _priority_for(pf.confidence)
+
+
+def is_candidate_skipped_by_memory(state: MissionState, pf: PotentialFinding) -> Tuple[bool, str]:
+    """Check if a candidate corresponds to an already-confirmed test signature on an unchanged target.
+
+    Enforces cross-mission persistent memory:
+    - Skips identical test signature on unchanged target.
+    - Does NOT skip other vulnerability classes on the same endpoint.
+    - Does NOT skip different endpoints with the same vulnerability class.
+    - Does NOT skip if target version fingerprint changed.
+    """
+    sec_mem = getattr(state, "security_memory", None)
+    if not sec_mem or not isinstance(sec_mem, dict):
+        return False, ""
+    if sec_mem.get("is_fingerprint_changed", False):
+        return False, ""
+    skipped_sigs = sec_mem.get("skipped_test_signatures") or set()
+    if not skipped_sigs:
+        return False, ""
+
+    from app.services.security_memory import normalize_endpoint_path
+    target_url = getattr(pf, "target", "") or ""
+    ep = normalize_endpoint_path(target_url)
+    cat = (getattr(pf, "category", "") or "").lower().strip()
+
+    for sig in skipped_sigs:
+        parts = sig.split("|")
+        if len(parts) >= 4:
+            s_meth, s_ep, s_fam, s_val = parts[0], parts[1], parts[2], parts[3]
+            if s_ep == ep:
+                fam_match = (
+                    s_fam == cat
+                    or (cat in ("web_authentication", "sql_injection") and s_fam in ("web_authentication", "sql_injection") and "login" in ep)
+                )
+                if fam_match:
+                    return True, f"previously confirmed finding ({sig}) on unchanged target"
+    return False, ""

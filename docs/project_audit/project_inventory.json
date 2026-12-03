@@ -1,0 +1,1030 @@
+{
+  "audit_metadata": {
+    "timestamp": "2026-11-19T20:30:00Z",
+    "git_commit": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+    "git_branch": "main",
+    "repository_root": "/home/kam/Desktop/files (6)",
+    "audit_role": "Principal Engineering & Architecture Audit Team"
+  },
+  "codebase_metrics": {
+    "total_source_files": 5199,
+    "total_source_lines": 1852868,
+    "languages": {
+      "Markdown": {
+        "files": 2599,
+        "lines": 347418
+      },
+      "Python": {
+        "files": 1547,
+        "lines": 387350
+      },
+      "Shell/Entrypoint": {
+        "files": 777,
+        "lines": 151820
+      },
+      "JSON": {
+        "files": 81,
+        "lines": 486277
+      },
+      "TypeScript (TSX)": {
+        "files": 66,
+        "lines": 19572
+      },
+      "TypeScript (TS)": {
+        "files": 9,
+        "lines": 2313
+      },
+      "JavaScript (JS)": {
+        "files": 9,
+        "lines": 339
+      },
+      "JavaScript (JSX)": {
+        "files": 3,
+        "lines": 630
+      }
+    }
+  },
+  "subsystems": {
+    "api_routers": {
+      "total_routers": 44,
+      "total_endpoints": 274,
+      "routers": {
+        "automation_api.py": {
+          "endpoint_count": 6,
+          "endpoints": [
+            "POST /automation/run",
+            "GET /automation/workflows",
+            "POST /automation/workflows",
+            "POST /automation/schedule",
+            "GET /automation/schedules",
+            "POST /automation/schedules/remove"
+          ]
+        },
+        "benchmark_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "GET /benchmark/manifest",
+            "POST /benchmark/import",
+            "POST /benchmark/compare",
+            "GET /benchmark/history"
+          ]
+        },
+        "report_gen_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /report/generate",
+            "POST /report/evidence",
+            "GET /report/list",
+            "GET /report/download/{filename}"
+          ]
+        },
+        "vuln_aggregator_api.py": {
+          "endpoint_count": 3,
+          "endpoints": [
+            "POST /vuln-aggregator/aggregate",
+            "POST /vuln-aggregator/normalize",
+            "POST /vuln-aggregator/summary"
+          ]
+        },
+        "attack_graph.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "GET /chains",
+            "GET /attack",
+            "GET /sarif",
+            "GET /tools"
+          ]
+        },
+        "network_api.py": {
+          "endpoint_count": 3,
+          "endpoints": [
+            "GET /devices",
+            "POST /scan-now",
+            "GET /status"
+          ]
+        },
+        "config_router.py": {
+          "endpoint_count": 3,
+          "endpoints": [
+            "GET /current",
+            "GET /models",
+            "POST /update"
+          ]
+        },
+        "wireless_iot_api.py": {
+          "endpoint_count": 5,
+          "endpoints": [
+            "POST /wireless/wifi-scan",
+            "POST /wireless/bt-scan",
+            "POST /wireless/firmware-analysis",
+            "GET /wireless/tools",
+            "GET /wireless/firmware-tools"
+          ]
+        },
+        "container_security_api.py": {
+          "endpoint_count": 5,
+          "endpoints": [
+            "POST /container/enum",
+            "POST /container/escape-check",
+            "POST /container/k8s-audit",
+            "GET /container/escape-techniques",
+            "GET /container/tools"
+          ]
+        },
+        "ghidra.py": {
+          "endpoint_count": 22,
+          "endpoints": [
+            "GET /status",
+            "POST /analyze",
+            "POST /list-functions",
+            "POST /list-strings",
+            "POST /list-segments",
+            "POST /list-imports",
+            "POST /list-exports",
+            "POST /decompile",
+            "POST /xrefs",
+            "POST /rename-function",
+            "POST /set-comment",
+            "POST /rename-variable",
+            "POST /set-variable-type",
+            "POST /set-prototype",
+            "POST /search-functions",
+            "POST /disassemble",
+            "POST /list-classes",
+            "POST /list-data",
+            "POST /rename-data",
+            "POST /decompile-by-address",
+            "POST /function-by-address",
+            "POST /list-strings-filtered"
+          ]
+        },
+        "blue_team.py": {
+          "endpoint_count": 15,
+          "endpoints": [
+            "POST /analyze-log",
+            "POST /suricata-rule",
+            "GET /firewall",
+            "POST /firewall/block",
+            "POST /forensic/metadata",
+            "GET /decoys",
+            "POST /decoys/toggle",
+            "GET /logs",
+            "POST /network-scan",
+            "POST /emergency-lockdown",
+            "GET /blacklist",
+            "DELETE /firewall/unblock/{ip}",
+            "GET /assets",
+            "POST /discover",
+            "POST /monitor"
+          ]
+        },
+        "collaboration_api.py": {
+          "endpoint_count": 6,
+          "endpoints": [
+            "POST /collaboration/share",
+            "GET /collaboration/findings",
+            "GET /collaboration/findings/{finding_id}",
+            "POST /collaboration/findings/update",
+            "POST /collaboration/findings/delete",
+            "GET /collaboration/stats"
+          ]
+        },
+        "ai.py": {
+          "endpoint_count": 6,
+          "endpoints": [
+            "POST /chat",
+            "POST /stop",
+            "GET /mission/status",
+            "GET /learning-log",
+            "GET /tokens",
+            "GET /session-report"
+          ]
+        },
+        "terminal.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "GET /commands",
+            "GET /history",
+            "POST /exec",
+            "GET /suggestions"
+          ]
+        },
+        "auth.py": {
+          "endpoint_count": 6,
+          "endpoints": [
+            "POST /login",
+            "GET /me",
+            "POST /register",
+            "GET /users",
+            "DELETE /users/{username}",
+            "POST /refresh"
+          ]
+        },
+        "linux_pe_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /linux-pe/suid",
+            "POST /linux-pe/kernel",
+            "POST /linux-pe/cron",
+            "POST /linux-pe/full"
+          ]
+        },
+        "ctf_workflow_api.py": {
+          "endpoint_count": 7,
+          "endpoints": [
+            "GET /ctf-workflow/status",
+            "POST /ctf-workflow/run",
+            "GET /ctf-workflow/categories",
+            "GET /ctf-workflow/category/{category}",
+            "GET /ctf-workflow/hint/{category}",
+            "POST /ctf-workflow/detect",
+            "POST /ctf-workflow/export"
+          ]
+        },
+        "decision_api.py": {
+          "endpoint_count": 14,
+          "endpoints": [
+            "GET /decision/status",
+            "POST /decision/profile",
+            "POST /decision/recommendations",
+            "POST /decision/complexity",
+            "POST /decision/evaluate",
+            "POST /decision/export",
+            "POST /decision/detect-tech",
+            "GET /decision/tech-signatures",
+            "POST /decision/optimize-params",
+            "GET /decision/param-presets",
+            "POST /decision/build-chain",
+            "GET /decision/chains",
+            "POST /decision/profile-from-scan",
+            "GET /decision/available-types"
+          ]
+        },
+        "pivoting_api.py": {
+          "endpoint_count": 3,
+          "endpoints": [
+            "GET /pivoting/tools",
+            "POST /pivoting/setup",
+            "POST /pivoting/strategy"
+          ]
+        },
+        "vuln_intel.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "GET /cves",
+            "GET /cves/{cve_id}/analyze",
+            "GET /cves/{cve_id}/exploits",
+            "GET /cves/{cve_id}/full"
+          ]
+        },
+        "nexus_ws.py": {
+          "endpoint_count": 0,
+          "endpoints": []
+        },
+        "api_security_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /api-security/discover",
+            "POST /api-security/auth-test",
+            "POST /api-security/fuzz",
+            "POST /api-security/graphql-scan"
+          ]
+        },
+        "threat.py": {
+          "endpoint_count": 2,
+          "endpoints": [
+            "GET /cve-feed",
+            "GET /ioc-check/{indicator}"
+          ]
+        },
+        "mission_api.py": {
+          "endpoint_count": 3,
+          "endpoints": [
+            "GET /missions",
+            "GET /missions/all",
+            "GET /missions/{mission_id}"
+          ]
+        },
+        "strix_api.py": {
+          "endpoint_count": 21,
+          "endpoints": [
+            "GET /strix/status",
+            "POST /strix/proxy/list-requests",
+            "POST /strix/proxy/view-request",
+            "POST /strix/proxy/send-request",
+            "POST /strix/proxy/repeat-request",
+            "POST /strix/proxy/clear-requests",
+            "POST /strix/proxy/sitemap",
+            "POST /strix/proxy/sitemap-entry",
+            "POST /strix/proxy/ai-analyze",
+            "POST /strix/python/create-session",
+            "POST /strix/python/execute",
+            "POST /strix/python/close-session",
+            "GET /strix/python/sessions",
+            "POST /strix/todo/create",
+            "POST /strix/todo/list",
+            "POST /strix/todo/update",
+            "POST /strix/todo/mark-done",
+            "POST /strix/todo/mark-pending",
+            "POST /strix/todo/delete",
+            "POST /strix/todo/ai-generate",
+            "POST /strix/export"
+          ]
+        },
+        "orchestrator_api.py": {
+          "endpoint_count": 5,
+          "endpoints": [
+            "POST /orchestrator/assessment",
+            "GET /orchestrator/phases",
+            "GET /orchestrator/phases/{phase_id}",
+            "POST /orchestrator/plan",
+            "GET /orchestrator/roles"
+          ]
+        },
+        "soc_enterprise.py": {
+          "endpoint_count": 10,
+          "endpoints": [
+            "GET /incidents",
+            "POST /incidents",
+            "GET /incidents/{incident_id}",
+            "PUT /incidents/{incident_id}/status",
+            "PUT /incidents/{incident_id}/assign",
+            "POST /incidents/{incident_id}/notes",
+            "POST /incidents/{incident_id}/link-alerts",
+            "GET /dashboard",
+            "GET /metrics",
+            "GET /telemetry/risk-history"
+          ]
+        },
+        "bug_bounty_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "GET /bugbounty/status",
+            "GET /bugbounty/phases",
+            "POST /bugbounty/scan",
+            "POST /bugbounty/export"
+          ]
+        },
+        "payload_extras_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /payload/reverse-shell",
+            "POST /payload/web-shell",
+            "GET /payload/types",
+            "GET /payload/encoders"
+          ]
+        },
+        "soc.py": {
+          "endpoint_count": 9,
+          "endpoints": [
+            "GET /alerts",
+            "PUT /alerts/{alert_id}/status",
+            "PUT /alerts/{alert_id}/assign",
+            "POST /alerts/bulk",
+            "POST /rules",
+            "GET /rules",
+            "DELETE /rules/{rule_id}",
+            "GET /audit",
+            "GET /evidence"
+          ]
+        },
+        "dashboard.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "GET /stats",
+            "POST /dashboard/report/generate",
+            "POST /report/generate-pdf",
+            "POST /report/generate"
+          ]
+        },
+        "process_api.py": {
+          "endpoint_count": 17,
+          "endpoints": [
+            "POST /processes/ai-triage",
+            "GET /processes/ai-scan",
+            "POST /processes/ai-query",
+            "POST /processes/export",
+            "GET /processes/list",
+            "GET /processes/status/{pid}",
+            "GET /processes/dashboard",
+            "POST /process/execute-async",
+            "GET /process/get-task-result/{task_id}",
+            "GET /process/pool-stats",
+            "GET /process/cache-stats",
+            "POST /process/clear-cache",
+            "GET /process/resource-usage",
+            "GET /process/performance-dashboard",
+            "POST /process/auto-scaling",
+            "POST /process/scale-pool",
+            "GET /process/health-check"
+          ]
+        },
+        "file_upload_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /file-upload/test",
+            "POST /file-upload/prepare",
+            "GET /file-upload/bypasses",
+            "GET /file-upload/shells"
+          ]
+        },
+        "api_v1.py": {
+          "endpoint_count": 1,
+          "endpoints": [
+            "GET /health"
+          ]
+        },
+        "osint_api.py": {
+          "endpoint_count": 10,
+          "endpoints": [
+            "POST /osint/lookup",
+            "POST /osint/full",
+            "GET /osint/sources",
+            "POST /osint/check-source",
+            "POST /osint/mission",
+            "POST /osint/browse",
+            "POST /osint/subdomains",
+            "POST /osint/identities",
+            "POST /osint/waf",
+            "POST /osint/crtsh"
+          ]
+        },
+        "enterprise.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /approve",
+            "POST /reject",
+            "POST /sudo_password",
+            "POST /ssh_credentials"
+          ]
+        },
+        "notes.py": {
+          "endpoint_count": 5,
+          "endpoints": [
+            "POST /",
+            "GET /{note_id}",
+            "GET /",
+            "PATCH /{note_id}",
+            "DELETE /{note_id}"
+          ]
+        },
+        "ws.py": {
+          "endpoint_count": 0,
+          "endpoints": []
+        },
+        "ad_security_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /ad/enum",
+            "POST /ad/attack",
+            "GET /ad/vectors",
+            "POST /ad/bloodhound"
+          ]
+        },
+        "upload_api.py": {
+          "endpoint_count": 3,
+          "endpoints": [
+            "POST /upload/file",
+            "GET /upload/list",
+            "GET /upload/download/{filename}"
+          ]
+        },
+        "cloud_security_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /cloud/audit",
+            "GET /cloud/tools",
+            "POST /cloud/check-tool",
+            "POST /cloud/detect-provider"
+          ]
+        },
+        "windows_pe_api.py": {
+          "endpoint_count": 4,
+          "endpoints": [
+            "POST /windows-pe/services",
+            "POST /windows-pe/registry",
+            "POST /windows-pe/tokens",
+            "GET /windows-pe/checklist"
+          ]
+        },
+        "integrations_api.py": {
+          "endpoint_count": 3,
+          "endpoints": [
+            "GET /status",
+            "POST /wazoh/test",
+            "POST /zabbix/test"
+          ]
+        },
+        "red_team.py": {
+          "endpoint_count": 21,
+          "endpoints": [
+            "GET /status",
+            "GET /loot",
+            "GET /loot/stats",
+            "POST /loot/verify",
+            "DELETE /loot/{loot_id}",
+            "GET /loot/export",
+            "GET /tools/status",
+            "POST /tools/check",
+            "POST /airecon",
+            "POST /nmap",
+            "POST /nikto",
+            "POST /sqlmap",
+            "POST /gobuster",
+            "POST /whatweb",
+            "GET /exploit/status",
+            "POST /searchsploit",
+            "POST /ffuf",
+            "POST /capture",
+            "GET /payload/status",
+            "GET /msfvenom/status",
+            "POST /msfvenom"
+          ]
+        }
+      }
+    },
+    "database": {
+      "engine": "PostgreSQL (prod) / SQLite (dev)",
+      "orm": "SQLAlchemy 2.0 (declarative)",
+      "migration_engine": "Alembic",
+      "migration_versions": [
+        "2b12046a75a4",
+        "a1f9c3d24b17",
+        "b7e2d9084f11",
+        "c8e3f1095b22"
+      ],
+      "models": {
+        "User": {
+          "table": "users",
+          "columns": [
+            "id",
+            "username",
+            "hashed_password",
+            "role",
+            "plan",
+            "email",
+            "is_active"
+          ]
+        },
+        "ScanResult": {
+          "table": "scan_results",
+          "columns": [
+            "id",
+            "type",
+            "target",
+            "scan_type",
+            "command",
+            "output",
+            "ports",
+            "vulnerabilities",
+            "elapsed",
+            "timestamp",
+            "username"
+          ]
+        },
+        "Alert": {
+          "table": "alerts",
+          "columns": [
+            "id",
+            "severity",
+            "type",
+            "source_ip",
+            "description",
+            "timestamp",
+            "status",
+            "assignee",
+            "updated_at",
+            "auto_action"
+          ]
+        },
+        "Incident": {
+          "table": "incidents",
+          "columns": [
+            "id",
+            "title",
+            "description",
+            "status",
+            "severity",
+            "assignee",
+            "created_at",
+            "updated_at",
+            "closed_at",
+            "timeline",
+            "related_alert_ids",
+            "notes"
+          ]
+        },
+        "AutomationRule": {
+          "table": "automation_rules",
+          "columns": [
+            "id",
+            "condition",
+            "action",
+            "priority",
+            "created_by",
+            "created_at",
+            "trigger_count"
+          ]
+        },
+        "Loot": {
+          "table": "loot",
+          "columns": [
+            "id",
+            "mission_id",
+            "target",
+            "flag_type",
+            "flag_hash",
+            "points",
+            "captured_by",
+            "captured_at",
+            "proof"
+          ]
+        },
+        "AuditLog": {
+          "table": "audit_log",
+          "columns": [
+            "id",
+            "username",
+            "action",
+            "target",
+            "command",
+            "status",
+            "timestamp"
+          ]
+        },
+        "Mission": {
+          "table": "missions",
+          "columns": [
+            "id",
+            "goal",
+            "target",
+            "username",
+            "status",
+            "stopped_reason",
+            "plan_source",
+            "model_used",
+            "iterations",
+            "steps_total",
+            "flags_captured",
+            "findings",
+            "report",
+            "state_json",
+            "started_at",
+            "finished_at",
+            "duration_seconds"
+          ]
+        },
+        "TargetProfile": {
+          "table": "target_profiles",
+          "columns": [
+            "id",
+            "target_origin",
+            "scope_policy_id",
+            "version_fingerprint",
+            "container_image_digest",
+            "code_revision",
+            "first_assessed_at",
+            "last_assessed_at",
+            "mission_history",
+            "coverage_summary",
+            "updated_at"
+          ]
+        },
+        "FindingMemory": {
+          "table": "finding_memories",
+          "columns": [
+            "id",
+            "target_profile_id",
+            "target_origin",
+            "finding_fingerprint",
+            "title",
+            "category",
+            "cwe_id",
+            "normalized_endpoint",
+            "http_method",
+            "affected_parameter",
+            "sink",
+            "role_context",
+            "root_cause_signature",
+            "severity",
+            "impact",
+            "status",
+            "validator_id",
+            "validation_record_id",
+            "evidence_refs",
+            "baseline_evidence_id",
+            "tested_evidence_id",
+            "mission_id",
+            "run_id",
+            "target_fingerprint",
+            "first_observed_at",
+            "last_observed_at",
+            "retest_policy"
+          ]
+        },
+        "TestLedger": {
+          "table": "test_ledgers",
+          "columns": [
+            "id",
+            "target_profile_id",
+            "target_origin",
+            "test_signature",
+            "normalized_endpoint",
+            "http_method",
+            "vulnerability_family",
+            "validator_family",
+            "status",
+            "evidence_refs",
+            "mission_id",
+            "attempt_count",
+            "last_attempt_at",
+            "terminal_outcome",
+            "reason",
+            "target_fingerprint"
+          ]
+        }
+      }
+    },
+    "execution_gate": {
+      "registered_tools_count": 169,
+      "tools": [
+        "nmap",
+        "masscan",
+        "sqlmap",
+        "gobuster",
+        "ffuf",
+        "nikto",
+        "whatweb",
+        "wpscan",
+        "hydra",
+        "searchsploit",
+        "nuclei",
+        "dalfox",
+        "wfuzz",
+        "dirb",
+        "dirbuster",
+        "feroxbuster",
+        "httpx",
+        "dirsearch",
+        "katana",
+        "rustscan",
+        "whois",
+        "dig",
+        "host",
+        "nslookup",
+        "dnsenum",
+        "dnsrecon",
+        "enum4linux",
+        "fierce",
+        "theHarvester",
+        "theharvester",
+        "subfinder",
+        "assetfinder",
+        "amass",
+        "sublist3r",
+        "sherlock",
+        "wafw00f",
+        "trufflehog",
+        "recon-ng",
+        "ping",
+        "traceroute",
+        "arp-scan",
+        "netdiscover",
+        "curl",
+        "wget",
+        "ssh",
+        "sshpass",
+        "ssh-keygen",
+        "openssl",
+        "ncat",
+        "nc",
+        "socat",
+        "proxychains",
+        "find",
+        "ls",
+        "cat",
+        "grep",
+        "head",
+        "tail",
+        "strings",
+        "file",
+        "base64",
+        "md5sum",
+        "sha1sum",
+        "sha256sum",
+        "xxd",
+        "hexdump",
+        "od",
+        "sort",
+        "uniq",
+        "wc",
+        "cut",
+        "tr",
+        "echo",
+        "printf",
+        "sort_used",
+        "xargs",
+        "awk",
+        "sed",
+        "env",
+        "which",
+        "whoami",
+        "id",
+        "uname",
+        "hostname",
+        "trivy",
+        "checkov",
+        "docker",
+        "kubectl",
+        "prowler",
+        "readelf",
+        "objdump",
+        "nm",
+        "exiftool",
+        "binwalk",
+        "strings_used",
+        "unzip",
+        "zipinfo",
+        "tar",
+        "gzip",
+        "gunzip",
+        "bunzip2",
+        "xz",
+        "unxz",
+        "7z",
+        "7za",
+        "7zr",
+        "rm",
+        "cp",
+        "mv",
+        "tee",
+        "mkdir",
+        "touch",
+        "ln",
+        "python3",
+        "python",
+        "perl",
+        "ruby",
+        "bash",
+        "sh",
+        "zsh",
+        "node",
+        "php",
+        "lua",
+        "sqlite3",
+        "msfconsole",
+        "msfvenom",
+        "airmon-ng",
+        "airodump-ng",
+        "aireplay-ng",
+        "airdecap-ng",
+        "aircrack-ng",
+        "hcxdumptool",
+        "hcxpcapngtool",
+        "reaver",
+        "wash",
+        "bully",
+        "pixiewps",
+        "wifite",
+        "macchanger",
+        "mdk3",
+        "mdk4",
+        "iw",
+        "ip",
+        "iptables",
+        "iwconfig",
+        "iwlist",
+        "iwgetid",
+        "ss",
+        "netstat",
+        "route",
+        "tcpdump",
+        "tshark",
+        "capinfos",
+        "hashcat",
+        "john",
+        "medusa",
+        "crunch",
+        "bettercap",
+        "kismet",
+        "gdb",
+        "radare2",
+        "r2",
+        "local_http_fetch",
+        "sandbox_python",
+        "http_request",
+        "browser_observe",
+        "tcp_client",
+        "tcp_hex",
+        "tcp_interact"
+      ],
+      "direct_adapters": [
+        "local_http_fetch",
+        "sandbox_python",
+        "http_request",
+        "browser_observe",
+        "tcp_interact",
+        "tcp_client",
+        "tcp_hex",
+        "run_kali_tool"
+      ]
+    },
+    "ai_agent_nexus": {
+      "version": "4.1",
+      "core_loop": "ReAct with Validation-First Preemption & Budget Watchdog",
+      "planner_file": "backend/app/nexus/planner.py (5437 lines)",
+      "validation_engine": "backend/app/nexus/validation.py (6192 lines)",
+      "skills_count": 776,
+      "vector_memory": "ChromaDB (local persistent client, hnsw:cosine)",
+      "generalization_engines": [
+        "DynamicCrawler (OpenAPI / Form / Script AST parser)",
+        "DynamicSessionManager (Dual-role user_a/user_b synthesizer)",
+        "TechFingerprinter (Runtime/DBMS/SPA profiling)",
+        "DynamicAstRemediation (Python AST + JS semantic scanner)"
+      ]
+    },
+    "frontend": {
+      "framework": "React 19 / TypeScript / Vite 8 / TailwindCSS 4",
+      "components_count": 64,
+      "components": [
+        "ADSecurity.tsx",
+        "AIChat.tsx",
+        "AILearning.tsx",
+        "APISecurity.tsx",
+        "AlertsView.tsx",
+        "ApprovalModal.tsx",
+        "AttackGraph.tsx",
+        "AutomationEngine.tsx",
+        "BlacklistTable.tsx",
+        "BugBounty.tsx",
+        "CTFHub.tsx",
+        "CTFWorkflow.tsx",
+        "ChatInput.tsx",
+        "CloudSecurity.tsx",
+        "Collaboration.tsx",
+        "CommandCenter.tsx",
+        "ConfigModal.tsx",
+        "ContainerSecurity.tsx",
+        "Dashboard.tsx",
+        "DecisionEngine.tsx",
+        "DefaultSocContent.tsx",
+        "DefenseActive.tsx",
+        "ErrorBoundary.tsx",
+        "ExploitDB.tsx",
+        "FileUploadTest.tsx",
+        "FinalIntegration.tsx",
+        "Forensic.tsx",
+        "GhidraView.tsx",
+        "Header.tsx",
+        "IncidentManager.tsx",
+        "IncidentResponse.tsx",
+        "LeftSidebar.tsx",
+        "LinuxPE.tsx",
+        "LoginScreen.tsx",
+        "MissionStatusBar.tsx",
+        "MitreAttackGraph.tsx",
+        "NetworkMap.tsx",
+        "OSINTSuite.tsx",
+        "PayloadGen.tsx",
+        "Pivoting.tsx",
+        "ProcessManager.tsx",
+        "QuickCommands.tsx",
+        "Recon.tsx",
+        "ReportGenerator.tsx",
+        "ReportModal.tsx",
+        "RetryButton.tsx",
+        "RulesEngine.tsx",
+        "SSHPasswordModal.tsx",
+        "SecurityOverviewCard.tsx",
+        "Sidebar.tsx",
+        "Siem.tsx",
+        "SkeletonLoader.tsx",
+        "SocDashboard.tsx",
+        "SocMetrics.tsx",
+        "StrixTools.tsx",
+        "SudoPasswordModal.tsx",
+        "Terminal.tsx",
+        "ThreatIntel.tsx",
+        "ToolLibrary.tsx",
+        "TopHudBar.tsx",
+        "VulnerabilityAggregator.tsx",
+        "WebAttacks.tsx",
+        "WindowsPE.tsx",
+        "WirelessIoT.tsx"
+      ],
+      "tests_count": 86,
+      "typescript_errors_pending": 389
+    },
+    "testing": {
+      "backend_test_files": 177,
+      "backend_test_functions": 2368,
+      "frontend_test_files": 7,
+      "frontend_test_functions": 86,
+      "ci_workflows": [
+        "ci.yml",
+        "documentation-and-coverage-gates.yml",
+        "secret-scan.yml"
+      ]
+    }
+  }
+}

@@ -251,6 +251,49 @@ def test_dump_parser_round_trip():
     assert p["page"]["title"] == "[REDACTED] Shop CTF"
 
 
+def test_dom_xss_canary_is_structured_and_only_renders_when_executed():
+    from app.nexus.browser_intelligence import parse_browser_dump, render_browser_dump
+    obs = _sample_obs()
+    obs["dom_xss_canary_executed"] = True
+    dump = render_browser_dump(obs)
+    assert "[browser] xss canary-executed" in dump
+    assert parse_browser_dump(dump)["dom_xss_canary_executed"] is True
+
+
+def test_dom_xss_canary_is_loopback_benchmark_only(monkeypatch):
+    from app.nexus.validation import validation_result_facts
+    from app.services.browser_agent import is_benchmark_dom_xss_probe_url
+
+    probe_url = (
+        "http://127.0.0.1:3000/#/search?q="
+        "%3Cimg%20src%3Dx%20onerror%3D%22console.log%28%27"
+        "aegiscore_dom_xss_canary%27%29%22%3E"
+    )
+    monkeypatch.setenv("AEGISCORE_BENCHMARK_MODE", "true")
+    assert is_benchmark_dom_xss_probe_url(probe_url)
+    assert not is_benchmark_dom_xss_probe_url(probe_url.replace("127.0.0.1", "example.com"))
+    assert not is_benchmark_dom_xss_probe_url(probe_url.replace(":3000", ":3001"))
+
+    facts = validation_result_facts(
+        "[browser] xss canary-executed", "browser_observe",
+        evidence_ref="1", target_url=probe_url,
+    )
+    assert facts == [{
+        "type": "dom_xss_confirmed",
+        "target": "http://127.0.0.1:3000/#/search",
+        "fact": "DOM XSS confirmed by fixed local benchmark canary executed in isolated browser",
+        "source_tool": "browser_observe",
+        "evidence_ref": "1",
+        "validator_id": "xss_reflection",
+        "vulnerability_class": "xss",
+        "result_class": "CONFIRMED",
+    }]
+    monkeypatch.delenv("AEGISCORE_BENCHMARK_MODE")
+    assert not validation_result_facts(
+        "[browser] xss canary-executed", "browser_observe", target_url=probe_url,
+    )
+
+
 # ── 9. Surface hints ──────────────────────────────────────────────────────
 
 def test_browser_dump_surface_hints():
@@ -404,8 +447,13 @@ def test_planner_budget_denial_never_reaches_gate(monkeypatch):
         calls["gate"] += 1
         if (req.argv or ["", ""])[0] == "browser_observe":
             calls["browser"] += 1
-        obs = _sample_obs()
-        obs["budget"] = {"pages": 1, "depth": 0, "requests": 3, "seconds": 1.0}
+        obs = {
+            "page": {"url": "http://127.0.0.1:3000/", "status": 200, "title": "Home"},
+            "links": [], "forms": [], "inputs": [], "scripts": [], "api_requests": [],
+            "security_headers": {}, "missing_security_headers": [],
+            "cookies_metadata": [], "storage_metadata": [], "console_events": [],
+            "errors": [], "budget": {"pages": 1, "depth": 0, "requests": 1, "seconds": 1.0},
+        }
         return {"returncode": 0, "stdout": render_browser_dump(obs),
                 "stderr": "", "error": None}
 
@@ -439,6 +487,7 @@ def test_planner_budget_denial_never_reaches_gate(monkeypatch):
 
     from app.nexus import browser_intelligence as bi
     monkeypatch.setattr(bi, "BROWSER_MAX_PAGES", 1)
+    monkeypatch.setattr("app.nexus.planner.NEXUS_MAX_ITERATIONS", 10)
 
     st = _mission()
     st.steps = [MissionStep(id=1, description="observe", tool="browser_observe",
@@ -449,8 +498,6 @@ def test_planner_budget_denial_never_reaches_gate(monkeypatch):
                             command="browser_observe http://127.0.0.1:3000/",
                             status="pending")]
     _run(run_mission(st.goal, target=st.target, initial_state=st))
-    # the FIRST browser step reaches the gate exactly once; every later
-    # browser step is denied deterministically BEFORE the gate
     assert calls["browser"] == 1
     failed_browser = [s for s in st.steps
                       if s.tool == "browser_observe"

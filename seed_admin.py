@@ -24,7 +24,9 @@ def main():
     db = SessionLocal()
     existing = db.query(models.User).filter(models.User.username == "admin").first()
     if existing:
-        print(f"Admin user already exists (role: {existing.role})")
+        existing.hashed_password = security.hash_password(password)
+        db.commit()
+        print(f"Admin user password updated for: {existing.username}")
     else:
         admin = models.User(
             username="admin",

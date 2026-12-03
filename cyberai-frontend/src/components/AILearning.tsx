@@ -1,64 +1,99 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Brain, Cpu, Database, Zap, ShieldCheck, Activity, Globe, Terminal, History, Activity as Pulse } from 'lucide-react';
+import { getDashboardStats, getCVEFeed, getLearningLog } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
 
-export default function AILearning({ call }) {
-  const [logs, setLogs] = useState([]);
-  const [cves, setCves] = useState([]);
-  const [stats, setStats] = useState(null);
+interface AILearningProps {
+  call?: (url: string, method?: string, body?: any) => Promise<any>;
+}
+
+export default function AILearning({ call }: AILearningProps) {
+  const [logs, setLogs] = useState<any[]>([]);
+  const [cves, setCves] = useState<any[]>([]);
+  const [stats, setStats] = useState<any>(null);
   const [loadAttempts, setLoadAttempts] = useState(0);
-  const logRef = useRef(null);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [cvesLoading, setCvesLoading] = useState(true);
+  const [logsLoading, setLogsLoading] = useState(true);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [cvesError, setCvesError] = useState<string | null>(null);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const logRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!call) return;
     let mounted = true;
     const loadStats = async () => {
+      if (mounted) {
+        setStatsLoading(true);
+        setStatsError(null);
+      }
       try {
-        const s = await call('/api/v1/dashboard/stats', 'GET');
-        if (s && mounted) setStats(s);
-      } catch {}
+        const s = await getDashboardStats(call);
+        if (mounted) setStats(s || null);
+      } catch (err) {
+        if (mounted) setStatsError(getApiErrorMessage(err, 'Unable to load cognitive metrics'));
+      } finally {
+        if (mounted) setStatsLoading(false);
+      }
     };
-    const delay = setTimeout(() => {
-      loadStats();
-      setLoadAttempts(1);
-    }, 2000);
+    loadStats();
+    setLoadAttempts(1);
     const t = setInterval(loadStats, 20000);
-    return () => { mounted = false; clearTimeout(delay); clearInterval(t); };
+    return () => { mounted = false; clearInterval(t); };
   }, [call]);
 
   useEffect(() => {
-    if (loadAttempts === 1 && !stats && call) {
+    if (loadAttempts === 1 && !stats) {
       const retry = setTimeout(async () => {
+        setStatsLoading(true);
+        setStatsError(null);
         try {
-          const s = await call('/api/v1/dashboard/stats', 'GET');
-          if (s) setStats(s);
-        } catch {}
+          const s = await getDashboardStats(call);
+          setStats(s || null);
+        } catch (err) {
+          setStatsError(getApiErrorMessage(err, 'Unable to load cognitive metrics'));
+        } finally {
+          setStatsLoading(false);
+        }
       }, 4000);
       return () => clearTimeout(retry);
     }
   }, [loadAttempts, stats, call]);
 
   useEffect(() => {
-    if (!call) return;
     const loadCves = async () => {
+      setCvesLoading(true);
+      setCvesError(null);
       try {
-        const r = await call('/api/v1/threat/cve-feed?limit=6', 'GET');
-        if (r?.cves) setCves(r.cves);
-      } catch {}
+        const r = await getCVEFeed('?limit=6', call);
+        setCves(Array.isArray(r?.cves) ? r.cves : []);
+      } catch (err) {
+        setCvesError(getApiErrorMessage(err, 'Unable to load the NVD vulnerability feed'));
+      } finally {
+        setCvesLoading(false);
+      }
     };
     const delay = setTimeout(loadCves, 2500);
     return () => clearTimeout(delay);
   }, [call]);
 
   useEffect(() => {
-    if (!call) return;
     const loadLog = async () => {
+      setLogsLoading(true);
+      setLogsError(null);
       try {
-        const r = await call('/api/v1/ai/learning-log', 'GET');
-        if (r?.log) {
+        const r = await getLearningLog(call);
+        if (Array.isArray(r?.log)) {
           const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
-          setLogs(r.log.map(entry => ({ ts, color: 'text-purple-400', tag: '[AI LEARNING]', msg: entry })));
+          setLogs(r.log.map((entry: any) => ({ ts, color: 'text-purple-400', tag: '[AI LEARNING]', msg: entry })));
+        } else {
+          setLogs([]);
         }
-      } catch {}
+      } catch (err) {
+        setLogsError(getApiErrorMessage(err, 'Unable to load the learning log'));
+      } finally {
+        setLogsLoading(false);
+      }
     };
     const delay = setTimeout(loadLog, 3000);
     const t = setInterval(loadLog, 30000);
@@ -66,7 +101,7 @@ export default function AILearning({ call }) {
   }, [call]);
 
   useEffect(() => {
-    const handler = (e) => {
+    const handler = (e: any) => {
       const ev = e.detail;
       const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
       
@@ -87,6 +122,12 @@ export default function AILearning({ call }) {
   }, [logs]);
 
   const backendConnected = stats !== null;
+  const sourceStatus = (loading: boolean, error: string | null, connected: unknown) => (
+    error ? { label: 'UNAVAILABLE', className: 'text-alert-red' }
+      : loading ? { label: 'LOADING', className: 'text-orange-400' }
+        : connected ? { label: 'LINKED', className: 'text-cyber-lime' }
+          : { label: 'NO DATA', className: 'text-slate-500' }
+  );
 
   return (
     <div className="space-y-6 animate-in slide-in-from-right-4 duration-500">
@@ -113,10 +154,10 @@ export default function AILearning({ call }) {
           </h4>
           <div className="space-y-6 flex-1">
              {[
-               { name: 'NVD Vulnerability Feed', connected: cves.length > 0, info: 'CVSS/CPE Analysis' },
-               { name: 'Local MCP Interface', connected: backendConnected, info: 'Tool execution logs' },
-               { name: 'Neural Memory Core', connected: backendConnected && stats?.ai_models, info: 'Model state syncing' },
-               { name: 'Temporal Cache', connected: stats?.redis_available, info: 'Fast IO propagation' },
+               { name: 'NVD Vulnerability Feed', connected: cves.length > 0, info: 'CVSS/CPE Analysis', state: sourceStatus(cvesLoading, cvesError, cves.length > 0) },
+               { name: 'Local MCP Interface', connected: backendConnected, info: 'Tool execution logs', state: sourceStatus(statsLoading, statsError, backendConnected) },
+               { name: 'Neural Memory Core', connected: backendConnected && stats?.ai_models, info: 'Model state syncing', state: sourceStatus(statsLoading, statsError, backendConnected && stats?.ai_models) },
+               { name: 'Temporal Cache', connected: stats?.redis_available, info: 'Fast IO propagation', state: sourceStatus(statsLoading, statsError, stats?.redis_available) },
              ].map((s, i) => (
                <div key={i} className="group">
                   <div className="flex justify-between items-end mb-2 px-1">
@@ -124,12 +165,12 @@ export default function AILearning({ call }) {
                         <span className="text-xs font-black text-white block uppercase tracking-tighter">{s.name}</span>
                         <span className="text-[9px] text-slate-500 font-bold uppercase tracking-widest">{s.info}</span>
                      </div>
-                     <span className={`text-[10px] font-black tracking-widest ${s.connected ? 'text-cyber-lime' : 'text-orange-400'}`}>
-                        {s.connected ? 'LINKED' : 'SYNCING'}
+                     <span className={`text-[10px] font-black tracking-widest ${s.state.className}`}>
+                        {s.state.label}
                      </span>
                   </div>
                   <div className="h-1.5 w-full bg-black/40 rounded-full overflow-hidden border border-slate-900 shadow-inner">
-                     <div className={`h-full transition-all duration-[2000ms] ${s.connected ? 'bg-gradient-to-r from-nexus-blue to-cyber-lime w-full shadow-[0_0_8px_rgba(132,204,22,0.3)]' : 'bg-orange-500 w-1/4 animate-pulse'}`} />
+                     <div className={`h-full transition-all duration-[2000ms] ${s.connected ? 'bg-gradient-to-r from-nexus-blue to-cyber-lime w-full shadow-[0_0_8px_rgba(132,204,22,0.3)]' : s.state.label === 'UNAVAILABLE' ? 'bg-alert-red w-1/4' : 'bg-orange-500 w-1/4 animate-pulse'}`} />
                   </div>
                </div>
              ))}
@@ -143,9 +184,13 @@ export default function AILearning({ call }) {
               <ShieldCheck className="w-3.5 h-3.5 text-alert-red" /> Global Intel Propagation
            </h4>
            <div className="space-y-3">
-              {cves.length === 0 ? (
+              {cvesError ? (
+                <div role="alert" className="py-20 text-center text-xs text-alert-red">NVD feed unavailable: {cvesError}</div>
+              ) : cvesLoading ? (
+                <div className="py-20 text-center text-xs text-slate-500 uppercase tracking-widest animate-pulse">Loading NVD feed...</div>
+              ) : cves.length === 0 ? (
                 <div className="py-20 flex flex-col items-center justify-center opacity-20 italic text-xs uppercase tracking-widest">Awaiting Live NVD Broadcast...</div>
-              ) : cves.map(c => (
+              ) : cves.map((c: any) => (
                 <div key={c.id} className="p-3 bg-deep/40 border border-slate-800/40 rounded-xl hover:bg-slate-900 hover:border-nexus-blue/30 transition-all group cursor-help">
                    <div className="flex justify-between items-center mb-1">
                       <span className="text-[11px] font-black text-nexus-blue group-hover:text-white transition-colors tracking-tighter">{c.id}</span>
@@ -164,7 +209,14 @@ export default function AILearning({ call }) {
               <Activity className="w-3.5 h-3.5 text-cyber-lime" /> Cognitive Metrics
            </h4>
            <div className="space-y-4">
-              {[
+              {statsError ? (
+                <div role="alert" className="p-3 border border-alert-red/30 bg-alert-red/10 rounded-xl text-xs text-alert-red">Cognitive metrics unavailable: {statsError}</div>
+              ) : statsLoading ? (
+                <div className="p-3 text-xs text-slate-500 uppercase tracking-widest animate-pulse">Loading cognitive metrics...</div>
+              ) : !stats ? (
+                <div className="p-3 text-xs text-slate-500">No cognitive metrics returned.</div>
+              ) : (
+              [
                 { label: 'Threat Indicators Ingested', val: stats?.cve_analyzed || 0, color: 'text-alert-red' },
                 { label: 'Autonomous Sequences', val: stats?.scan_count || 0, color: 'text-orange-500' },
                 { label: 'Platform Mitigations', val: stats?.attacks_blocked || 0, color: 'text-nexus-blue' }
@@ -173,11 +225,12 @@ export default function AILearning({ call }) {
                    <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{s.label}</span>
                    <span className={`${s.color} text-2xl font-black tabular-nums tracking-tighter drop-shadow-sm`}>{s.val}</span>
                 </div>
-              ))}
+              ))
+              )}
               <div className="pt-4 border-t border-slate-800/50 mt-2">
                  <div className="flex justify-between items-center text-[10px]">
                     <span className="text-slate-500 font-black uppercase tracking-widest">Cognitive State</span>
-                    <span className="text-cyber-lime font-black uppercase tracking-widest bg-cyber-lime/10 px-2 py-0.5 rounded shadow-[0_0_8px_rgba(132,204,22,0.2)] animate-pulse">OPTIMIZED</span>
+                    <span className={`${statsError ? 'text-alert-red bg-alert-red/10' : 'text-cyber-lime bg-cyber-lime/10'} font-black uppercase tracking-widest px-2 py-0.5 rounded shadow-[0_0_8px_rgba(132,204,22,0.2)] animate-pulse`}>{statsError ? 'UNAVAILABLE' : statsLoading ? 'LOADING' : 'OPTIMIZED'}</span>
                  </div>
               </div>
            </div>
@@ -200,7 +253,11 @@ export default function AILearning({ call }) {
          </div>
 
          <div className="flex-1 p-8 overflow-y-auto font-mono text-[11px] leading-relaxed custom-scrollbar bg-black/40 z-0" ref={logRef}>
-            {logs.length === 0 && (
+            {logsError ? (
+              <div role="alert" className="h-full flex items-center justify-center text-center text-xs text-alert-red">Learning log unavailable: {logsError}</div>
+            ) : logsLoading ? (
+              <div className="h-full flex items-center justify-center text-center text-xs text-slate-500 uppercase tracking-widest animate-pulse">Loading learning log...</div>
+            ) : logs.length === 0 && (
               <div className="h-full flex flex-col items-center justify-center opacity-20 italic space-y-4">
                  <Brain className="w-16 h-16" />
                  <p className="text-center text-xs tracking-[0.4em] uppercase font-black">Initializing Sovereign Perception Layer...</p>

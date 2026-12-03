@@ -165,6 +165,40 @@ def background_tenant_context(
         current_tenant_ctx.reset(token)
 
 
+def resolve_optional_tenant_context(
+    db: Session,
+    current_user: models.User,
+    org_selector: Optional[str] = None,
+    ws_selector: Optional[str] = None,
+    request_id: Optional[str] = None,
+    lifecycle: Optional[ContextLifecycle] = None,
+) -> Optional[TenantContext]:
+    """
+    Resolve TenantContext when an organization/workspace selector or default exists.
+
+    Returns None only when no tenant selector or persisted default is configured
+    (TENANT_SELECTION_REQUIRED). Propagates 403/401 when an unauthorized or
+    inactive organization/workspace is targeted.
+    """
+    try:
+        return resolve_tenant_context(
+            db=db,
+            current_user=current_user,
+            org_selector=org_selector,
+            ws_selector=ws_selector,
+            request_id=request_id,
+            lifecycle=lifecycle,
+        )
+    except HTTPException as exc:
+        if (
+            exc.status_code == status.HTTP_400_BAD_REQUEST
+            and isinstance(exc.detail, str)
+            and exc.detail.startswith("TENANT_SELECTION_REQUIRED")
+        ):
+            return None
+        raise
+
+
 def resolve_tenant_context(
     db: Session,
     current_user: models.User,

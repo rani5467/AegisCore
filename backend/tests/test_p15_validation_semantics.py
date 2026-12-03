@@ -240,7 +240,8 @@ def test_suppressed_class_skipped_for_new_candidate(monkeypatch):
 
 # ── 11: structural auth-bypass verifier ─────────────────────────────────────
 
-_BYPASS_OUT = ("[local_http_fetch] POST http://127.0.0.1:3000/rest/user/login"
+_BYPASS_OUT = ("baseline probe: HTTP 401 Unauthorized\n"
+               "[local_http_fetch] POST http://127.0.0.1:3000/rest/user/login"
                " -> HTTP 200\nheaders: {'content-type': 'application/json'}\n"
                '{"authentication":{"token":"eyJhbGciOiJI","success":true}}')
 
@@ -251,6 +252,55 @@ def test_auth_bypass_probe_confirms_differentially():
                                    auth_bypass_probe=True)
     hit = [r for r in recs if r["type"] == "auth_bypass_confirmed"]
     assert hit and fact_is_proof_grade(hit[0]["fact"])
+
+
+def test_auth_bypass_probe_confirms_raw_json_response():
+    """Real local_http_fetch output is the raw JSON response body with http_status=200."""
+    from app.nexus.validation import validation_result_facts, fact_is_proof_grade
+    raw_json = '{"authentication":{"token":"eyJhbGciOiJI","bid":1,"umail":"admin@juice-sh.op"}}'
+    recs = validation_result_facts(
+        raw_json, "local_http_fetch", "step-10",
+        auth_bypass_probe=True,
+        target_url="http://127.0.0.1:3000/rest/user/login",
+        http_status=200,
+        baseline_rejected=True,
+    )
+    hit = [r for r in recs if r["type"] == "auth_bypass_confirmed"]
+    assert len(hit) == 1
+    assert hit[0]["target"] == "http://127.0.0.1:3000/rest/user/login"
+    assert fact_is_proof_grade(hit[0]["fact"])
+
+
+def test_auth_bypass_provenance_promotes_finding_in_synthesis():
+    """Verify that an auth_bypass_confirmed validator result promotes finding to CONFIRMED."""
+    from app.nexus.models import MissionState, EvidenceItem
+    from app.nexus.validation import register_validator_result
+    from app.nexus.synthesis import synthesize_findings
+    state = MissionState(goal="validate auth", target="http://127.0.0.1:3000")
+    fact = "authentication bypass confirmed by differential response via local_http_fetch"
+    state.evidence_items = [
+        EvidenceItem(
+            id="e1",
+            source_tool="local_http_fetch",
+            target="http://127.0.0.1:3000",
+            observation=fact,
+            normalized_fact=fact,
+            references=["step-10"],
+            sources=["local_http_fetch"],
+            request_url="http://127.0.0.1:3000/rest/user/login",
+        )
+    ]
+    register_validator_result(
+        state,
+        validator_id="auth_bypass_probe",
+        target="http://127.0.0.1:3000/rest/user/login",
+        fact=fact,
+        evidence_refs=["step-10"],
+        result_class="CONFIRMED",
+        tool="local_http_fetch",
+    )
+    findings = synthesize_findings(state)
+    assert any(f.validation_status == "confirmed" for f in findings)
 
 
 def test_non_probe_token_response_is_not_proof():
@@ -312,9 +362,25 @@ def test_artifact_feeds_objective_progress_not_completion():
 
 # ── 13: size-cap truncation ────────────────────────────────────────────────
 
-def test_oversized_response_truncates_instead_of_error():
+def test_oversized_response_truncates_instead_of_error(monkeypatch):
     """A response larger than the cap returns the first max_bytes with the
     truncation marker — same bound, no discarded fetch."""
+    from unittest.mock import AsyncMock, MagicMock
+    import httpx
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.is_redirect = False
+    mock_resp.headers = {"Content-Type": "text/html"}
+    mock_resp.text = "A" * 200
+    mock_resp.content = b"A" * 200
+
+
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_client.request.return_value = mock_resp
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: mock_client)
 
     async def _run():
         from app.core.url_policy import fetch_with_policy
@@ -322,12 +388,10 @@ def test_oversized_response_truncates_instead_of_error():
             "http://127.0.0.1:3000/", allow_loopback=True, max_bytes=64)
 
     res = asyncio.new_event_loop().run_until_complete(_run())
-    # the lab root is > 64 bytes, so truncation must engage
-    if res["headers"].get("X-Truncated") == "true":
-        assert len(res["body"]) <= 64 + 16
-    else:
-        # target served less than the cap — policy path exercised either way
-        assert res["status"] == 200
+    # the response is 200 bytes (> 64 bytes), so truncation must engage
+    assert res["headers"].get("X-Truncated") == "true"
+    assert len(res["body"]) <= 64 + 16
+
 
 
 # ── 14: below-threshold visibility ─────────────────────────────────────────

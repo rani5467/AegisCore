@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +31,45 @@ except ImportError:
     logger.warning("playwright not installed. Browser agent unavailable.")
 
 
+class BrowserSecurityError(RuntimeError):
+    """Raised when browser execution violates security boundary invariants."""
+    pass
+
+
+def check_browser_sandbox_safety(args: Optional[List[str]] = None) -> None:
+    """Fail-closed safeguard against launching un-sandboxed Chromium in a root context.
+
+    If the current process runs as root (euid == 0 or uid == 0) and the launch
+    configuration disables the browser sandbox (--no-sandbox or --disable-setuid-sandbox),
+    execution is strictly refused before process creation.
+    """
+    is_root = False
+    if hasattr(os, "geteuid"):
+        is_root = (os.geteuid() == 0)
+    elif hasattr(os, "getuid"):
+        is_root = (os.getuid() == 0)
+
+    arg_str = " ".join(args or [])
+    disables_sandbox = "--no-sandbox" in arg_str or "--disable-setuid-sandbox" in arg_str
+
+    if is_root and disables_sandbox:
+        err_msg = (
+            "Refusing to launch Chromium with disabled sandbox (--no-sandbox) in a root context (UID 0). "
+            "To resolve this risk, run AegisCore under an unprivileged user (UID != 0) "
+            "or deploy a dedicated browser sidecar container."
+        )
+        try:
+            from app.services.audit import audit_event
+            audit_event("system", "browser:launch_denied", {
+                "reason": "root_context_sandbox_disabled",
+                "uid": 0,
+                "disables_sandbox": True,
+            })
+        except Exception:
+            pass
+        raise BrowserSecurityError(err_msg)
+
+
 class BrowserInstance:
     def __init__(self):
         self._playwright = None
@@ -44,20 +83,53 @@ class BrowserInstance:
         self._pinned_origin: str | None = None
 
     async def launch(self, headless: bool = True) -> None:
+        from app.core import config as app_cfg
+        sidecar_url = getattr(app_cfg, "AEGISCORE_BROWSER_SIDECAR_URL", "")
+        sidecar_token = getattr(app_cfg, "AEGISCORE_BROWSER_SIDECAR_TOKEN", "")
+        browser_mode = getattr(app_cfg, "AEGISCORE_BROWSER_MODE", "auto")
+
+        if browser_mode == "disabled":
+            raise BrowserSecurityError("Browser execution is explicitly disabled (AEGISCORE_BROWSER_MODE=disabled)")
+
+        if browser_mode == "sidecar" and not sidecar_url:
+            raise BrowserSecurityError("Browser sidecar mode requested but AEGISCORE_BROWSER_SIDECAR_URL is not set")
+
+        if sidecar_url:
+            if not _HAS_PLAYWRIGHT:
+                raise RuntimeError("playwright is not installed")
+            self._playwright = await async_playwright().start()
+            headers = {"X-AegisCore-Browser-Token": sidecar_token} if sidecar_token else {}
+            try:
+                self._browser = await self._playwright.chromium.connect_over_cdp(
+                    sidecar_url,
+                    headers=headers,
+                    timeout=getattr(app_cfg, "AEGISCORE_BROWSER_CONNECT_TIMEOUT", 10.0) * 1000,
+                )
+            except Exception as e:
+                raise BrowserSecurityError(f"Failed to connect to browser sidecar over CDP: {e}")
+            self._context = await self._browser.new_context(
+                viewport={"width": 1280, "height": 720},
+                user_agent="AegisCore-BrowserAgent/1.0",
+            )
+            self._context.on("page", self._on_page_created)
+            page = await self._context.new_page()
+            self._add_page(page)
+            return
+
+        launch_args = [
+            "--no-sandbox",
+            "--disable-setuid-sandbox",
+            "--disable-dev-shm-usage",
+        ]
+        # Fail-closed safeguard: refuse launch under root with disabled sandbox
+        check_browser_sandbox_safety(launch_args)
+
         if not _HAS_PLAYWRIGHT:
             raise RuntimeError("playwright is not installed")
         self._playwright = await async_playwright().start()
-        # Scope discipline (P1-F): no same-origin-policy-disabling switch and
-        # no certificate-validation bypass — either would turn the browser
-        # into an exfiltration primitive. --no-sandbox stays: the process
-        # runs inside a container as an unprivileged user.
         self._browser = await self._playwright.chromium.launch(
             headless=headless,
-            args=[
-                "--no-sandbox",
-                "--disable-setuid-sandbox",
-                "--disable-dev-shm-usage",
-            ],
+            args=launch_args,
         )
         self._context = await self._browser.new_context(
             viewport={"width": 1280, "height": 720},
@@ -326,25 +398,83 @@ class BrowserInstance:
             return "unknown"
 
 
+def _resolve_browser_scope(
+    organization_id: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+) -> tuple[str, str]:
+    """Resolve and validate (organization_id, workspace_id) for BrowserManager."""
+    from app.core.tenant_context import current_tenant_ctx, get_current_tenant_context
+
+    raw_ctx = current_tenant_ctx.get(None)
+    if raw_ctx is not None:
+        ctx = get_current_tenant_context()
+        if ctx is None or not getattr(ctx, "is_valid", False):
+            raise ValueError("TENANT_CONTEXT_EXPIRED: Active validated TenantContext required for BrowserManager")
+        ctx_org = str(getattr(ctx, "organization_id", "") or "").strip()
+        ctx_ws = str(getattr(ctx, "workspace_id", "") or "").strip()
+        if not ctx_org:
+            raise ValueError("TENANT_ORGANIZATION_REQUIRED: Active organization_id required for BrowserManager")
+        if not ctx_ws:
+            raise ValueError("TENANT_WORKSPACE_REQUIRED: Active workspace_id required for BrowserManager")
+        if organization_id is not None and str(organization_id).strip() != ctx_org:
+            raise ValueError("CROSS_TENANT_DENIED: Explicit organization_id mismatches active TenantContext")
+        if workspace_id is not None and str(workspace_id).strip() != ctx_ws:
+            raise ValueError("CROSS_TENANT_DENIED: Explicit workspace_id mismatches active TenantContext")
+        return ctx_org, ctx_ws
+
+    if organization_id is not None and workspace_id is not None:
+        clean_org = str(organization_id).strip()
+        clean_ws = str(workspace_id).strip()
+        if clean_org and clean_ws:
+            return clean_org, clean_ws
+
+    raise ValueError("TENANT_CONTEXT_REQUIRED: Valid TenantContext or explicit (organization_id, workspace_id) required")
+
+
 class BrowserManager:
     def __init__(self):
-        self._instances: dict[str, BrowserInstance] = {}
+        self._instances: dict[tuple[str, str, str], BrowserInstance] = {}
 
-    async def get_or_create(self, agent_id: str = "default") -> BrowserInstance:
-        if agent_id not in self._instances:
+    async def get_or_create(
+        self,
+        agent_id: str = "default",
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ) -> BrowserInstance:
+        org_id, ws_id = _resolve_browser_scope(organization_id, workspace_id)
+        key = (org_id, ws_id, agent_id)
+        if key not in self._instances:
             instance = BrowserInstance()
             await instance.launch(headless=True)
-            self._instances[agent_id] = instance
-        return self._instances[agent_id]
+            self._instances[key] = instance
+        return self._instances[key]
 
-    async def close_agent(self, agent_id: str) -> None:
-        if agent_id in self._instances:
-            await self._instances[agent_id].close()
-            del self._instances[agent_id]
+    async def close_agent(
+        self,
+        agent_id: str,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ) -> None:
+        org_id, ws_id = _resolve_browser_scope(organization_id, workspace_id)
+        key = (org_id, ws_id, agent_id)
+        if key in self._instances:
+            await self._instances[key].close()
+            del self._instances[key]
+
+    async def close_tenant(
+        self,
+        organization_id: Optional[str] = None,
+        workspace_id: Optional[str] = None,
+    ) -> None:
+        org_id, ws_id = _resolve_browser_scope(organization_id, workspace_id)
+        for key in [k for k in list(self._instances.keys()) if k[0] == org_id and k[1] == ws_id]:
+            await self._instances[key].close()
+            del self._instances[key]
 
     async def close_all(self) -> None:
-        for agent_id in list(self._instances.keys()):
-            await self.close_agent(agent_id)
+        for key in list(self._instances.keys()):
+            await self._instances[key].close()
+            del self._instances[key]
 
 
 browser_manager = BrowserManager()
@@ -370,6 +500,41 @@ _SECURITY_HEADERS = (
     "x-content-type-options", "x-frame-options",
     "referrer-policy", "permissions-policy",
 )
+
+# This is deliberately not a general XSS payload facility. The fixed canary
+# is used only by the local Juice Shop benchmark to demonstrate a DOM execution
+# boundary without displaying UI, reading data, or making requests.
+DOM_XSS_CANARY_MARKER = "aegiscore_dom_xss_canary"
+_DOM_XSS_LAB_PAYLOAD = (
+    '<img src=x onerror="console.log(\'' + DOM_XSS_CANARY_MARKER + '\')">'
+)
+_DOM_XSS_LAB_HOSTS = {"127.0.0.1", "localhost", "localhost.localdomain", "::1"}
+
+
+def is_benchmark_dom_xss_probe_url(url: str, state: Optional[Any] = None) -> bool:
+    """True only for AegisCore's fixed, loopback-only DOM-XSS lab probe."""
+    try:
+        from app.nexus.benchmark import is_benchmark_mode
+        if not is_benchmark_mode(state):
+            return False
+    except Exception:
+        if os.environ.get("AEGISCORE_BENCHMARK_MODE", "").lower() not in ("1", "true", "yes"):
+            return False
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        route, _, query = (parsed.fragment or "").partition("?")
+        values = parse_qs(query, keep_blank_values=True)
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "http"
+        and host in _DOM_XSS_LAB_HOSTS
+        and port == 3000
+        and route == "/search"
+        and values.get("q") == [_DOM_XSS_LAB_PAYLOAD]
+    )
 
 _CHROMIUM = os.environ.get("AEGISCORE_CHROMIUM", "/usr/bin/chromium")
 
@@ -430,11 +595,13 @@ class ObserveBrowser:
     """One-shot headless chromium session for a single in-scope page."""
 
     def __init__(self, url: str, *, timeout_ms: int = 15000,
-                 max_requests: int = 40, max_bytes: int = 2_000_000):
+                 max_requests: int = 40, max_bytes: int = 2_000_000,
+                 extra_headers: Optional[Dict[str, str]] = None):
         self.url = url
         self.timeout_ms = timeout_ms
         self.max_requests = max_requests
         self.max_bytes = max_bytes
+        self.extra_headers = extra_headers or {}
         self.host = ""
         self.proc: Optional[subprocess.Popen] = None
         self.user_data_dir: Optional[str] = None
@@ -451,6 +618,8 @@ class ObserveBrowser:
         self._main_response: Dict[str, Any] = {}
         self._scope_blocked: bool = False
         self._scope_reason: str = ""
+        self._dom_xss_probe = is_benchmark_dom_xss_probe_url(url)
+        self._dom_xss_canary_executed = False
 
     # ── lifecycle ────────────────────────────────────────────────────────────
     async def run(self) -> Dict[str, Any]:
@@ -466,17 +635,94 @@ class ObserveBrowser:
         try:
             await self._launch()
             await self._observe_page()
+        except BrowserSecurityError as e:
+            logger.error(f"[ObserveBrowser] Root browser sandbox safety violation: {e}")
+            return {
+                "scope_blocked": True,
+                "scope_block_reason": f"Security policy: {e}",
+                "errors": [f"Security policy: {e}"],
+            }
         finally:
             await self._shutdown()
         return self._observation()
 
     async def _launch(self) -> None:
+        from app.core import config as app_cfg
+        sidecar_url = getattr(app_cfg, "AEGISCORE_BROWSER_SIDECAR_URL", "")
+        sidecar_token = getattr(app_cfg, "AEGISCORE_BROWSER_SIDECAR_TOKEN", "")
+        browser_mode = getattr(app_cfg, "AEGISCORE_BROWSER_MODE", "auto")
+
+        if browser_mode == "disabled":
+            raise BrowserSecurityError("Browser execution is explicitly disabled (AEGISCORE_BROWSER_MODE=disabled)")
+
+        if browser_mode == "sidecar" and not sidecar_url:
+            raise BrowserSecurityError("Browser sidecar mode requested but AEGISCORE_BROWSER_SIDECAR_URL is not set")
+
+        if sidecar_url:
+            if httpx is None:
+                raise RuntimeError("httpx required for the browser driver")
+            headers = {}
+            if sidecar_token:
+                headers["X-AegisCore-Browser-Token"] = sidecar_token
+
+            timeout = getattr(app_cfg, "AEGISCORE_BROWSER_CONNECT_TIMEOUT", 10.0)
+            try:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    v_resp = await client.get(f"{sidecar_url}/json/version", headers=headers)
+                    if v_resp.status_code in (401, 403):
+                        raise BrowserSecurityError(f"Unauthorized access to browser sidecar at {sidecar_url} (HTTP {v_resp.status_code})")
+                    v_resp.raise_for_status()
+
+                    resp = await client.put(f"{sidecar_url}/json/new?about:blank", headers=headers)
+                    resp.raise_for_status()
+                    target = resp.json()
+            except Exception as e:
+                logger.error(f"[ObserveBrowser] Failed connecting to browser sidecar at {sidecar_url}: {e}")
+                raise BrowserSecurityError(f"Browser sidecar unavailable at {sidecar_url}: {e}")
+
+            ws_url = target.get("webSocketDebuggerUrl")
+            if not ws_url:
+                raise BrowserSecurityError("Browser sidecar did not return a valid webSocketDebuggerUrl")
+
+            if websockets is None:
+                raise RuntimeError("websockets required for the browser driver")
+
+            ws_headers = headers if sidecar_token else None
+            try:
+                self.ws = await websockets.connect(
+                    ws_url, additional_headers=ws_headers, max_size=self.max_bytes, open_timeout=timeout)
+            except Exception as e:
+                raise BrowserSecurityError(f"Failed to connect to sidecar WebSocket {ws_url}: {e}")
+
+            self._reader = asyncio.create_task(self._read_loop())
+            await self._enable_domains()
+            return
+
         if not os.path.exists(_CHROMIUM):
             raise RuntimeError(f"chromium not available at {_CHROMIUM}")
+        # Fail-closed safeguard: refuse launch under root with disabled sandbox before creating files
+        check_browser_sandbox_safety(list(_LAUNCH_FLAGS))
         self.user_data_dir = tempfile.mkdtemp(prefix="aegiscore-browser-")
         args = chromium_launch_args(self.user_data_dir)
+        # P-AUDIT BYPASS-7: Chromium uses static args from chromium_launch_args()
+        # (no user-controlled input). Option C (ServiceProcessGate) validates
+        # pre-launch authorization before Popen.
+        from app.services.process_manager_service import validate_service_process, register_process
+        validate_service_process("browser_agent", _CHROMIUM, args)
+
+        try:
+            from app.services.audit import audit_event
+            audit_event("system", "browser:chromium_launch",
+                        {"argv": args[:5], "purpose": "CDP browser for observe_mission_page"})
+        except Exception:
+            pass
         self.proc = subprocess.Popen(
             args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            register_process(self.proc.pid, "chromium-browser (CDP)", process_obj=self.proc)
+        except Exception:
+            pass
+
         port_path = os.path.join(self.user_data_dir, "DevToolsActivePort")
         deadline = time.time() + 15.0
         port = None
@@ -514,6 +760,8 @@ class ObserveBrowser:
     async def _enable_domains(self) -> None:
         for domain in ("Page", "Runtime", "Network"):
             await self._send(f"{domain}.enable")
+        if self.extra_headers:
+            await self._send("Network.setExtraHTTPHeaders", {"headers": self.extra_headers})
         await self._send("Network.setRequestInterception",
                          {"patterns": [{"urlPattern": "*"}]})
         await self._send("Network.setCacheDisabled", {"cacheDisabled": True})
@@ -598,6 +846,8 @@ class ObserveBrowser:
             text = " ".join(
                 str(a.get("value", a.get("description", "")))[:200]
                 for a in args)
+            if self._dom_xss_probe and text.strip() == DOM_XSS_CANARY_MARKER:
+                self._dom_xss_canary_executed = True
             self._console.append({"level": params.get("type") or "log",
                                   "text": text[:200]})
 
@@ -630,6 +880,10 @@ class ObserveBrowser:
                                    timeout=self.timeout_ms / 1000.0)
         except asyncio.TimeoutError:
             pass
+        # SPA fragment routes commonly update after the document load event.
+        # This small fixed window lets the metadata observer receive those
+        # bounded client-side events without adding polling or interaction.
+        await asyncio.sleep(0.75)
         href = await self._evaluate(_HREF_EXPR) or ""
         if href and not self._in_scope(href):
             self._scope_blocked = True
@@ -721,6 +975,7 @@ class ObserveBrowser:
             "cookies_metadata": self._cookies,
             "storage_metadata": storage_meta,
             "console_events": self._console,
+            "dom_xss_canary_executed": self._dom_xss_canary_executed,
             "technologies": technologies,
             "scope_blocked": self._scope_blocked,
             "scope_block_reason": self._scope_reason,
@@ -817,13 +1072,15 @@ class ObserveBrowser:
 
 
 async def observe_mission_page(url: str, *, timeout_ms: int = 15000,
-                               max_requests: int = 40) -> str:
+                               max_requests: int = 40,
+                               extra_headers: Optional[Dict[str, str]] = None) -> str:
     """Observe one in-scope page (P5). Bounded, metadata-first, redacted.
 
     Returns the deterministic ``[browser]`` dump text (never cookie values,
     never raw content, always same-origin)."""
     driver = ObserveBrowser(url, timeout_ms=timeout_ms,
-                            max_requests=max_requests)
+                            max_requests=max_requests,
+                            extra_headers=extra_headers)
     obs = await driver.run()
     from app.nexus.browser_intelligence import render_browser_dump
     return render_browser_dump(obs)

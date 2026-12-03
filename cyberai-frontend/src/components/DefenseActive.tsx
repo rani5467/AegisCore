@@ -1,37 +1,105 @@
 import React, { useState, useEffect } from 'react';
 import { Shield, ShieldAlert, Cpu, RefreshCw, Trash2, Flame, ShieldCheck, Zap, Activity, Terminal } from 'lucide-react';
+import { getApiErrorMessage } from '../utils/apiError';
+import { blockIP as blockIpApi, getBlueDecoys, getFirewallRules, toggleBlueDecoy } from '../services/api';
 
-export default function DefenseActive({ call, backendOnline }) {
-  const [rules, setRules] = useState('Initializing Firewall State...');
+interface DefenseActiveProps {
+  call?: (url: string, method?: string, body?: any) => Promise<any>;
+  backendOnline?: boolean;
+}
+
+export default function DefenseActive({ call, backendOnline }: DefenseActiveProps) {
+  const [rules, setRules] = useState('Awaiting firewall status from backend...');
   const [ipToBlock, setIpToBlock] = useState('');
   const [busy, setBusy] = useState(false);
+  const [decoys, setDecoys] = useState<Array<{ id: string; name: string; active: boolean }>>([]);
+  const [decoysLoading, setDecoysLoading] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     fetchRules();
+    fetchDecoys();
   }, [backendOnline]);
 
-  const fetchRules = async () => {
-    if (!backendOnline) { setRules('INTERFACE DISCONNECTED: Backend link required for local firewall orchestration.'); return; }
+  const fetchDecoys = async () => {
+    if (!backendOnline) {
+      setDecoys([]);
+      return;
+    }
+    setDecoysLoading(true);
     try {
-      const res = await call('/api/v1/blue/firewall', 'GET');
-      setRules(res.rules || 'SYSCALL_RESTRICT: No active iptables policy detected or permission denied.');
-    } catch {
-      setRules('EXCEPTION: Error retrieving local firewall state.');
+      const res = await getBlueDecoys(call);
+      if (Array.isArray(res?.decoys)) {
+        setDecoys(res.decoys);
+      } else {
+        setDecoys([]);
+      }
+    } catch (e) {
+      setActionError(getApiErrorMessage(e, 'Failed to load decoy telemetry'));
+    } finally {
+      setDecoysLoading(false);
+    }
+  };
+
+  const toggleDecoy = async (id: any) => {
+    if (!backendOnline) return;
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await toggleBlueDecoy(String(id), call);
+      if (res?.status === 'success') {
+        setDecoys(prev => prev.map(d => d.id === id ? { ...d, active: Boolean(res.active) } : d));
+      } else {
+        setActionError('Decoy state change was not confirmed by backend.');
+      }
+    } catch (e) {
+      setActionError(getApiErrorMessage(e, 'Failed to toggle decoy state'));
+    }
+  };
+
+  const deployAllDecoys = async () => {
+    for (const d of decoys) {
+      if (!d.active) {
+        await toggleDecoy(d.id);
+      }
+    }
+  };
+
+  const fetchRules = async () => {
+    if (!backendOnline) {
+      setRules('INTERFACE DISCONNECTED: Backend link required for local firewall orchestration.');
+      return;
+    }
+    setActionError(null);
+    try {
+      const res = await getFirewallRules(call);
+      setRules(res?.rules || 'SYSCALL_RESTRICT: No active iptables policy detected or permission denied.');
+    } catch (e) {
+      const msg = getApiErrorMessage(e, 'Error retrieving local firewall state');
+      setRules(`EXCEPTION: ${msg}`);
+      setActionError(msg);
     }
   };
 
   const blockIp = async () => {
-    if (!ipToBlock || !backendOnline) return;
+    if (!ipToBlock.trim() || !backendOnline) return;
     setBusy(true);
-    setRules(`[~] PROPAGATING BLOCK RULE: dropping all packets from source ${ipToBlock}...`);
+    setActionError(null);
+    setActionSuccess(null);
+    setRules(`[~] PROPAGATING BLOCK RULE: dropping all packets from source ${ipToBlock.trim()}...`);
     try {
-      await call('/api/v1/blue/firewall/block', 'POST', { ip: ipToBlock });
+      await blockIpApi(ipToBlock.trim(), call);
+      setActionSuccess(`Blocked traffic from ${ipToBlock.trim()}.`);
       setIpToBlock('');
-      setTimeout(fetchRules, 500);
-    } catch {
-      setRules('FAILURE: Block request rejected (Root privileges may be missing).');
+      await fetchRules();
+    } catch (e) {
+      const msg = getApiErrorMessage(e, 'Block request rejected');
+      setActionError(msg);
+      setRules(`FAILURE: ${msg}`);
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
 
   return (
@@ -50,12 +118,23 @@ export default function DefenseActive({ call, backendOnline }) {
           </p>
         </div>
         <button 
-          onClick={fetchRules}
+          onClick={() => { void fetchRules(); void fetchDecoys(); }}
           className="p-2.5 bg-panel/30 border border-slate-800 rounded-xl hover:bg-panel/50 text-slate-400 hover:text-white transition-all"
         >
-          <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-4 h-4 ${busy || decoysLoading ? 'animate-spin' : ''}`} />
         </button>
       </div>
+
+      {actionError && (
+        <div className="p-3.5 rounded-xl bg-alert-red/10 border border-alert-red/40 text-alert-red text-xs font-mono">
+          {actionError}
+        </div>
+      )}
+      {actionSuccess && (
+        <div className="p-3.5 rounded-xl bg-cyber-lime/10 border border-cyber-lime/40 text-cyber-lime text-xs font-mono">
+          {actionSuccess}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         
@@ -93,19 +172,33 @@ export default function DefenseActive({ call, backendOnline }) {
                   <Zap className="w-3.5 h-3.5 text-cyber-lime" /> Honeypot Orchestration
                </h4>
                <div className="space-y-4">
-                  {[
-                    { name: 'SSH Decoy (Port 22)', active: true },
-                    { name: 'Web Portal Honey (80)', active: false },
-                    { name: 'SMB Ghost Share', active: false },
-                  ].map((h, i) => (
-                    <div key={i} className="flex justify-between items-center p-3 bg-deep/50 border border-slate-800/40 rounded-xl">
-                       <span className="text-[10px] font-bold text-slate-300 uppercase tracking-tighter">{h.name}</span>
-                       <div className={`w-8 h-4 rounded-full relative transition-colors ${h.active ? 'bg-cyber-lime' : 'bg-slate-800'}`}>
-                          <div className={`absolute top-1 w-2 h-2 rounded-full bg-white transition-all ${h.active ? 'right-1' : 'left-1'}`} />
-                       </div>
+                  {decoysLoading ? (
+                    <div className="text-xs font-mono text-slate-500 py-3">Loading decoy telemetry...</div>
+                  ) : decoys.length === 0 ? (
+                    <div className="text-xs font-mono text-slate-500 py-3 border border-dashed border-slate-800 rounded-xl px-3">
+                      {backendOnline ? 'No decoys reported by backend.' : 'Backend offline — decoy telemetry unavailable.'}
                     </div>
-                  ))}
-                  <button className="w-full py-3 mt-2 bg-nexus-blue/10 hover:bg-nexus-blue text-nexus-blue hover:text-white border border-nexus-blue/30 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all">Deploy Decoys</button>
+                  ) : (
+                    decoys.map((h, i) => (
+                      <div
+                         key={h.id || i}
+                         onClick={() => toggleDecoy(h.id)}
+                         className="flex justify-between items-center p-3 bg-deep/50 border border-slate-800/40 rounded-xl cursor-pointer hover:border-nexus-blue/30 transition-all group"
+                      >
+                         <span className="text-[10px] font-bold text-slate-300 group-hover:text-white uppercase tracking-tighter">{h.name}</span>
+                         <div className={`w-8 h-4 rounded-full relative transition-colors ${h.active ? 'bg-cyber-lime' : 'bg-slate-800'}`}>
+                            <div className={`absolute top-1 w-2 h-2 rounded-full bg-white transition-all ${h.active ? 'right-1' : 'left-1'}`} />
+                         </div>
+                      </div>
+                    ))
+                  )}
+                  <button
+                     onClick={deployAllDecoys}
+                     disabled={!backendOnline || busy || decoys.length === 0}
+                     className="w-full py-3 mt-2 bg-nexus-blue/10 hover:bg-nexus-blue text-nexus-blue hover:text-white border border-nexus-blue/30 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all disabled:opacity-50"
+                  >
+                     Deploy Decoys
+                  </button>
                </div>
             </div>
 

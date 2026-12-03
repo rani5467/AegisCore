@@ -152,9 +152,23 @@ def success_conditions_for(state: MissionState, obj: CTFObjective) -> List[str]:
     return ["objective satisfied per mission goal"]
 
 
+def _resolve_objective(state: MissionState) -> Optional[CTFObjective]:
+    """Return the mission CTFObjective, converting from dict if deserialized."""
+    obj = getattr(state, "ctf_objective", None)
+    if obj is None:
+        return None
+    if isinstance(obj, dict):
+        try:
+            obj = CTFObjective(**obj)
+            state.ctf_objective = obj
+        except Exception:
+            return None
+    return obj
+
+
 def ensure_objective(state: MissionState) -> CTFObjective:
     """Create (or reuse) the mission's CTFObjective deterministically."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is not None:
         return obj
     otype = infer_objective_type(state.goal or "")
@@ -330,7 +344,7 @@ def blocked_key(decision: Dict[str, Any]) -> Optional[str]:
 def record_blocked_paths(state: MissionState) -> int:
     """Scan deterministic validation outcomes and record refuted/abandoned
     paths on the objective. Returns the number of NEWLY blocked paths."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None:
         return 0
     seen = {b.get("key") for b in obj.blocked_paths}
@@ -390,7 +404,7 @@ def blocked_path_penalty(state: MissionState, strategy: Any) -> float:
     """Penalty for a strategy that would repeat a blocked objective path.
     Zero when the surface received materially new evidence (the path may
     reopen, matching the P8 rule)."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None or not obj.blocked_paths:
         return 0.0
     penalty = 0.0
@@ -421,7 +435,7 @@ def _finding_asset(f: Any) -> str:
 def dead_end_penalty(state: MissionState, pf: PotentialFinding) -> float:
     """Penalty for a candidate whose confirmed finding did not advance the
     objective ("interesting finding -> endless analysis" guard)."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None or objective_verified(state, obj):
         return 0.0
     if obj.progress >= _PROGRESS_VALIDATED:
@@ -445,7 +459,7 @@ def objective_bonus_active(state: MissionState) -> bool:
     credential/confirmation signals and no blocked paths) get NO ranking
     adjustment — their behavior is byte-identical to a mission without a
     CTFObjective."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None:
         return False
     if obj.objective_type != "CHALLENGE_COMPLETION":
@@ -458,7 +472,7 @@ def objective_bonus_active(state: MissionState) -> bool:
 
 def objective_relevance_for_strategy(state: MissionState, strategy: Any) -> float:
     """Bounded objective-relevance bonus for a Phase-3 strategy (0..0.6)."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None:
         return 0.0
     bonus = 0.0
@@ -480,7 +494,7 @@ def objective_gain_for_surface(state: MissionState, surface: Dict[str, Any]) -> 
     """Deterministic objective-gain estimate for acting on a surface
     (-0.5..1.0): relevant + untested + flag proximity + prerequisite
     progress, minus unrelated activity."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None or surface is None:
         return 0.0
     vc = surface.get("value_class", "regular")
@@ -505,7 +519,7 @@ def objective_gain_for_surface(state: MissionState, surface: Dict[str, Any]) -> 
 
 def objective_gain_for_candidate(state: MissionState, pf: PotentialFinding) -> float:
     """Objective-gain for a candidate, derived from its surface + category."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None:
         return 0.0
     reg = getattr(state, "surfaces", None) or {}
@@ -661,7 +675,7 @@ def _append_event(state: MissionState, rec: Dict[str, Any]) -> None:
 
 def objective_block_render(state: MissionState) -> str:
     """Prompt block: deterministic objective status (authoritative)."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None:
         return ""
     lines = [f"OBJECTIVE STATUS (deterministic — the model cannot change it):"]
@@ -683,7 +697,7 @@ def objective_block_render(state: MissionState) -> str:
 
 def objective_telemetry_fields(state: MissionState) -> Dict[str, Any]:
     """Compact objective summary for status/report payloads (no secrets)."""
-    obj = getattr(state, "ctf_objective", None)
+    obj = _resolve_objective(state)
     if obj is None:
         return {}
     return {

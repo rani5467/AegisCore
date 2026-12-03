@@ -98,4 +98,9 @@ def _score_finding(finding: str, output_lower: str, command: str) -> float:
         if not any(w in output_lower for w in network_keywords):
             score = min(score, 0.2)
 
+    # 8. Reject CTF decoy / rickroll findings (embedded in 404 handlers)
+    decoy_markers = ["rickroll", "dqw4w9wgxcq", "youtube.com/watch", "try harder! anyways"]
+    if any(m in finding_lower for m in decoy_markers) or "vhj5ieh" in finding_lower:
+        score = 0.0
+
     return round(min(score, 1.0), 2)

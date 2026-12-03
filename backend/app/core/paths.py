@@ -30,6 +30,8 @@ def _project_root() -> Path:
 
 DEFAULT_ALLOWED_ROOTS: list[Path] = [
     Path("/usr/share/wordlists"),  # read-only wordlist location (see check_operation)
+    Path("/usr/share/dirb/wordlists"),
+    Path("/usr/share/seclists"),
     _project_root(),  # backend/ (skills, assets the app legitimately touches)
     _project_root().parent / "reports",       # generated reports
     _project_root().parent / "evidence_log.md",  # evidence log (file root handled below)
@@ -148,12 +150,37 @@ def check_operation(path_str: str, operation: str, *, root: Optional[Path] = Non
     if operation in ("read", "search") and root is None:
         # Wordlists are read-only, world-readable data — safe for read/search ops.
         candidate = Path(path_str).expanduser()
+        raw_str = str(candidate)
+        norm = os.path.normpath(raw_str)
+        if re.search(r"(^|/)\.\.(/|$)", norm):
+            raise SafePathError("Path traversal (..) is not allowed")
+        # Check the *requested* path before resolving symlinks. Debian's dirb
+        # wordlists are exposed as /usr/share/wordlists/dirb ->
+        # /usr/share/dirb/wordlists; resolving first used to reject this
+        # approved, read-only distribution path as a generic /usr/share path.
+        lexical_candidate = candidate.absolute()
+        wordlist_roots = (
+            Path("/usr/share/wordlists"),
+            Path("/usr/share/dirb/wordlists"),
+            Path("/usr/share/seclists"),
+        )
+        for wroot in wordlist_roots:
+            try:
+                lexical_candidate.relative_to(wroot)
+                if operation == "read" and lexical_candidate.exists() and not lexical_candidate.is_file():
+                    raise SafePathError(f"Cannot read non-file path: {lexical_candidate}")
+                return Path(os.path.realpath(str(lexical_candidate)))
+            except ValueError:
+                pass
         real_candidate = Path(os.path.realpath(str(candidate)))
-        try:
-            real_candidate.relative_to(Path("/usr/share/wordlists"))
-            return real_candidate
-        except ValueError:
-            pass
+        for wroot in wordlist_roots:
+            try:
+                real_candidate.relative_to(wroot)
+                if operation == "read" and real_candidate.exists() and not real_candidate.is_file():
+                    raise SafePathError(f"Cannot read non-file path: {real_candidate}")
+                return real_candidate
+            except ValueError:
+                pass
     real = resolve_under_root(path_str, root=root)
     if operation == "read":
         if real.exists() and not real.is_file():
@@ -163,6 +190,13 @@ def check_operation(path_str: str, operation: str, *, root: Optional[Path] = Non
         # find/cp sources: resolve under allowed roots, allow dirs and files.
         return real
     if operation in ("write", "delete"):
+        # Source tree protection: prevent agent write operations from modifying application code
+        app_code = _project_root()
+        if contains(app_code, real):
+            reports_dir = _project_root().parent / "reports"
+            evidence_file = _project_root().parent / "evidence_log.md"
+            if not (contains(reports_dir, real) or real == evidence_file):
+                raise SafePathError(f"Modification of application source tree is prohibited by policy: {real}")
         parent = real.parent
         if not parent.is_dir():
             raise SafePathError(f"Parent directory missing: {parent}")

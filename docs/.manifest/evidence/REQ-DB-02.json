@@ -1,0 +1,18 @@
+{
+  "requirement_id": "REQ-DB-02",
+  "verification_level": "deployment",
+  "verification_command": "python3 scripts/db_backup.py status",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "scripts/db_backup.py": "28ab6d20317847770f79c5a656deb1e2dc4b0f985d77bc82e2d5801e6c1f2d2c"
+  },
+  "exit_code": 0,
+  "status": "ACCEPTED_LIMITATION",
+  "waiver_verified": true,
+  "output_summary": "Accepted limitation with approved waiver: Database backup engine is implemented as a standalone operational CLI utility rather than an in-proc...",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

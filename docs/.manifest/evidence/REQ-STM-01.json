@@ -1,0 +1,20 @@
+{
+  "requirement_id": "REQ-STM-01",
+  "verification_level": "unit",
+  "verification_command": "python3 -m pytest backend/tests/test_mission_report_redaction_and_timing_budget.py",
+  "executed_at": "2026-10-24T09:22:25.865351+00:00",
+  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "source_fingerprints": {
+    "backend/app/nexus/stop_reason.py": "d0e79395c545dcd40678f101b1e7916f26c8a52af5211680c7b35a474085a07a"
+  },
+  "duration_sec": 10.285,
+  "exit_code": 0,
+  "status": "PASSED",
+  "test_count": 25,
+  "assertions_verified": true,
+  "output_summary": "return self.__pydantic_serializer__.to_python( | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================= 25 passed, 11 warnings in 1.66s ========================",
+  "environment": {
+    "os": "Linux",
+    "python": "3.13"
+  }
+}

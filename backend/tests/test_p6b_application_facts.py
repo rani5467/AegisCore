@@ -225,13 +225,18 @@ def test_application_fact_cannot_confirm_vulnerability():
 # ── 12. P4-C Target-B confirmation still passes ──────────────────────────────
 
 def test_target_b_p4c_confirmation_still_passes():
+    """RULE 3: Target-B's flag-capture fact still synthesizes a CONFIRMED
+    vulnerability — but the synthesis layer now requires validator
+    provenance, so this test wires ``flag_capture`` on the evidence item."""
     from app.nexus.synthesis import synthesize_findings
     from app.nexus.validation import confirmed_vulnerability
     from app.nexus.evidence import EvidenceStore, sync_state_evidence
     st = _mission()
     store = EvidenceStore()
     store.add("1", "local_http_fetch", st.target or "127.0.0.1",
-              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"])
+              ["validation succeeded: flag 'TGT-B-FLAG-p4-sqli-read-only' captured via local_http_fetch"],
+              validator_id="flag_capture",
+              validation_result="flag captured")
     sync_state_evidence(st, store)
     synthesize_findings(st)
     assert confirmed_vulnerability(st) is not None

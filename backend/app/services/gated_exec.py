@@ -94,10 +94,12 @@ async def gated_exec(
                 reason=reason,
             )
         )
+        stdout_val = result.get("stdout") or result.get("output", "")
+        stderr_val = result.get("stderr") or ("" if result.get("returncode", 0) == 0 else result.get("output", ""))
         return GatedResult(
             command=command,
-            stdout=result.get("stdout", ""),
-            stderr=result.get("stderr", ""),
+            stdout=stdout_val,
+            stderr=stderr_val,
             return_code=result.get("returncode", -1),
             execution_time=round(time.time() - start, 2),
             risk_class=result.get("risk_class", ""),
