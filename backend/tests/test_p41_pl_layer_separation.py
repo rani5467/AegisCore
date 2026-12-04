@@ -92,10 +92,11 @@ disable_strict_invariants()
 
 # ── TEST 1: ncat blocked by gate -> planner selects HTTP alternative ─────────
 
-def test_test1_ncat_blocked_selects_http_alternative():
+def test_test1_ncat_blocked_selects_http_alternative(monkeypatch):
     """When the planner produces a bare ncat probe, the preflight must
     reject it with a SHAPE_REJECTED reason pointing the planner at
     `local_http_fetch`."""
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = preflight_check(
         "nc", ["nc", "-zv", "127.0.0.1", "3000"],
         target="http://127.0.0.1:3000",
@@ -152,7 +153,8 @@ def test_test3_missing_wordlist_caught_before_executor():
     assert "non-wordlist" in v.alternative.lower() or "discovery" in v.alternative.lower()
 
 
-def test_test3b_dirsearch_missing_wordlist_caught():
+def test_test3b_dirsearch_missing_wordlist_caught(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = preflight_check(
         "dirsearch",
         ["dirsearch", "-u", "http://127.0.0.1:3000/login",

@@ -62,7 +62,8 @@ READ_ONLY = [
 
 
 @pytest.mark.parametrize("cmd", STATE_CHANGING)
-def test_state_changing_commands_require_hitl(cmd):
+def test_state_changing_commands_require_hitl(cmd, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = validate_exec_request(ExecRequest(
         argv=cmd.split(), user="u", source="test", target="localhost", reason="t"))
     assert v.risk in (RiskClass.NETWORK, RiskClass.PRIVILEGED), cmd
@@ -70,7 +71,8 @@ def test_state_changing_commands_require_hitl(cmd):
 
 
 @pytest.mark.parametrize("cmd", READ_ONLY)
-def test_read_only_commands_stay_safe(cmd):
+def test_read_only_commands_stay_safe(cmd, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = validate_exec_request(ExecRequest(
         argv=cmd.split(), user="u", source="test", target="localhost", reason="t"))
     assert v.risk == RiskClass.SAFE_READ, cmd
@@ -91,6 +93,7 @@ def test_state_changing_never_executes_without_approval(cmd, monkeypatch):
     import asyncio
     from app.core.exec_gate import exec_gate, GateDenied
 
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     from app.nexus.enterprise.gate import approval_store as _store
     monkeypatch.setattr(_store, "request_approval", _deny_all)
 

@@ -225,7 +225,8 @@ def test_f_coverage_score_affects_priority():
 
 # ─── Test G — Planner telemetry records reasons ──────────────────────────────
 
-def test_g_planner_telemetry_records_reasons():
+def test_g_planner_telemetry_records_reasons(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     state = MissionState(
         goal="Assess http://127.0.0.1:3000",
         target="http://127.0.0.1:3000",

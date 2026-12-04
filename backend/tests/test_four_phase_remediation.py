@@ -181,7 +181,8 @@ def test_capability_admission_container_isolation():
 
 # ── Phase 3.2: Gobuster Argument Parsing ──────────────────────────────────────
 
-def test_gobuster_argument_parsing():
+def test_gobuster_argument_parsing(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     cmd = "gobuster dir -u http://127.0.0.1:3000 -w /usr/share/wordlists/dirb/common.txt -t 20 -b 404 --no-error"
     req = ExecRequest.from_string(cmd, target="http://127.0.0.1:3000")
     vreq = validate_exec_request(req)

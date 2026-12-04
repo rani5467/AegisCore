@@ -136,12 +136,14 @@ def test_out_of_scope_private_hosts_denied(cmd):
     "ffuf -u http://10.0.0.11:3000/FUZZ -w w.txt",
     "wpscan --url http://10.0.0.11:3000",
 ])
-def test_in_scope_targets_allowed_no_hitl_change(cmd):
+def test_in_scope_targets_allowed_no_hitl_change(cmd, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = _v(cmd, target=MISSION)
     assert v.risk == RiskClass.NETWORK
 
 
-def test_cidr_scope_admits_neighbors():
+def test_cidr_scope_admits_neighbors(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = _v("nikto -h http://192.168.100.42", target="192.168.100.0/24")
     assert v.risk == RiskClass.NETWORK
 

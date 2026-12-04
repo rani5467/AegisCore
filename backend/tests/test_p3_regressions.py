@@ -10,6 +10,11 @@ from app.core.exec_gate import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _mock_which(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
+
+
 def _v(argv: str):
     return validate_exec_request(
         ExecRequest(user="audit", source="test", argv=argv.split(), target=argv)

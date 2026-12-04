@@ -200,7 +200,8 @@ def test_local_http_fetch_gate_allows_loopback_target():
 
 # ── B.4: nikto host/URL shape + wordlist roots ────────────────────────────────
 
-def test_nikto_accepts_bare_host_port():
+def test_nikto_accepts_bare_host_port(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = validate_exec_request(ExecRequest(
         argv=["nikto", "-h", "127.0.0.1:8080", "-Tuning", "1"],
         target="127.0.0.1", source="test", user="test",
@@ -208,7 +209,8 @@ def test_nikto_accepts_bare_host_port():
     assert v.tool == "nikto"
 
 
-def test_gobuster_ffuf_accept_tmp_benchmark_wordlist():
+def test_gobuster_ffuf_accept_tmp_benchmark_wordlist(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = validate_exec_request(ExecRequest(
         argv=["gobuster", "dir", "-u", "http://127.0.0.1:8080",
               "-w", "/tmp/aegiscore-benchmark/wordlists/common.txt"],
@@ -407,6 +409,7 @@ def test_plateau_streak_increments_only_on_no_new_evidence(monkeypatch, tmp_path
 
     monkeypatch.setattr("app.nexus.planner.validate_exec_request", lambda req: _StubValid())
     monkeypatch.setattr("app.nexus.capabilities._installed", lambda t: True)
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
 
     async def stub_gate(req, **kw):
         if req.argv and req.argv[0] == "gobuster":
@@ -567,7 +570,8 @@ def test_non_retryable_denial_blocks_same_strategy():
     assert m.repeat_blocked(o2) is False
 
 
-def test_failure_memory_alternatives_available_for_reflection():
+def test_failure_memory_alternatives_available_for_reflection(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     from app.nexus.capabilities import nearby_capabilities
     alts = nearby_capabilities("sqlmap", scope_localhost=True)
     assert alts, "failed web_vuln tool must offer alternatives"
