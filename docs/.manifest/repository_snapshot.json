@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T22:13:22.737529+00:00",
-  "elapsed_seconds": 3.7,
+  "timestamp": "2026-12-06T22:24:45.672694+00:00",
+  "elapsed_seconds": 4.34,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "c4975ebbe7b098ad4acaa6026eb8e24d4ebde291",
+    "head_commit": "72e818af5aa599aac8b06cce52f3dda304415b0d",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 1,
-    "untracked_count": 2,
+    "modified_count": 3,
+    "untracked_count": 1,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -22,19 +22,19 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12774,
-    "total_lines": 2111758,
-    "total_bytes": 1885556221,
-    "python_modules_parsed": 1619,
+    "total_files": 12775,
+    "total_lines": 2112110,
+    "total_bytes": 1885568712,
+    "python_modules_parsed": 1620,
     "classes_discovered": 1135,
-    "functions_discovered": 10897,
+    "functions_discovered": 10902,
     "methods_discovered": 3749,
-    "total_callables": 14646,
+    "total_callables": 14651,
     "routes_discovered": 286,
     "database_models": 11,
     "frontend_components": 69,
-    "test_suites": 229,
-    "total_tests": 3064,
+    "test_suites": 230,
+    "total_tests": 3068,
     "scan_errors_count": 0
   },
   "scan_errors": [],
@@ -86,8 +86,8 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 547171,
-      "bytes": 45401161
+      "lines": 547175,
+      "bytes": 45401603
     },
     "Markdown": {
       "count": 2575,
@@ -96,8 +96,8 @@
     },
     "No Extension": {
       "count": 773,
-      "lines": 151483,
-      "bytes": 8468724
+      "lines": 151485,
+      "bytes": 8468758
     },
     "Other (.backup)": {
       "count": 1,
@@ -240,14 +240,14 @@
       "bytes": 83465
     },
     "Python": {
-      "count": 1619,
-      "lines": 441371,
-      "bytes": 17979714
+      "count": 1620,
+      "lines": 441487,
+      "bytes": 17984125
     },
     "Shell / CLI": {
       "count": 1,
-      "lines": 115,
-      "bytes": 3879
+      "lines": 345,
+      "bytes": 11483
     },
     "Shell Script": {
       "count": 9,
@@ -307,9 +307,9 @@
       "bytes": 882355
     },
     "Backend Tests & Test Fixtures": {
-      "count": 242,
-      "lines": 87930,
-      "bytes": 3823699
+      "count": 243,
+      "lines": 88046,
+      "bytes": 3828110
     },
     "Benchmark Harness": {
       "count": 45,
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 477,
-      "lines": 1119939,
-      "bytes": 1256918285
+      "lines": 1120175,
+      "bytes": 1256926365
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -16099,10 +16099,10 @@
     ]
   },
   "test_catalog": {
-    "total_test_files": 229,
-    "total_tests": 3064,
+    "total_test_files": 230,
+    "total_tests": 3068,
     "total_test_classes": 226,
-    "total_fixtures": 83,
+    "total_fixtures": 84,
     "total_async_tests": 250,
     "test_suites": [
       {
@@ -17879,85 +17879,85 @@
               {
                 "name": "test_g_headless_gui_tool_rejected_in_headless_environment",
                 "qualified_name": "TestAutonomousHardeningPass.test_g_headless_gui_tool_rejected_in_headless_environment",
-                "line": 298,
+                "line": 299,
                 "is_async": false
               },
               {
                 "name": "test_h_soft_404_result_not_registered_as_endpoint",
                 "qualified_name": "TestAutonomousHardeningPass.test_h_soft_404_result_not_registered_as_endpoint",
-                "line": 310,
+                "line": 312,
                 "is_async": false
               },
               {
                 "name": "test_i_fuzzing_noise_does_not_become_vulnerability",
                 "qualified_name": "TestAutonomousHardeningPass.test_i_fuzzing_noise_does_not_become_vulnerability",
-                "line": 329,
+                "line": 331,
                 "is_async": false
               },
               {
                 "name": "test_j_tool_execution_errors_do_not_become_application_evidence",
                 "qualified_name": "TestAutonomousHardeningPass.test_j_tool_execution_errors_do_not_become_application_evidence",
-                "line": 351,
+                "line": 353,
                 "is_async": false
               },
               {
                 "name": "test_k_policy_denial_does_not_create_vulnerability_evidence",
                 "qualified_name": "TestAutonomousHardeningPass.test_k_policy_denial_does_not_create_vulnerability_evidence",
-                "line": 369,
+                "line": 371,
                 "is_async": false
               },
               {
                 "name": "test_l_swagger_exposure_remains_attack_surface",
                 "qualified_name": "TestAutonomousHardeningPass.test_l_swagger_exposure_remains_attack_surface",
-                "line": 378,
+                "line": 380,
                 "is_async": false
               },
               {
                 "name": "test_m_http_500_alone_does_not_become_confirmed_vulnerability",
                 "qualified_name": "TestAutonomousHardeningPass.test_m_http_500_alone_does_not_become_confirmed_vulnerability",
-                "line": 387,
+                "line": 389,
                 "is_async": false
               },
               {
                 "name": "test_n_multiple_stack_traces_same_root_cause_grouped",
                 "qualified_name": "TestAutonomousHardeningPass.test_n_multiple_stack_traces_same_root_cause_grouped",
-                "line": 397,
+                "line": 399,
                 "is_async": false
               },
               {
                 "name": "test_o_strong_candidate_prioritized_over_generic_recon",
                 "qualified_name": "TestAutonomousHardeningPass.test_o_strong_candidate_prioritized_over_generic_recon",
-                "line": 419,
+                "line": 421,
                 "is_async": false
               },
               {
                 "name": "test_p_zero_information_actions_receive_diminishing_priority",
                 "qualified_name": "TestAutonomousHardeningPass.test_p_zero_information_actions_receive_diminishing_priority",
-                "line": 448,
+                "line": 450,
                 "is_async": false
               },
               {
                 "name": "test_q_hard_1800_second_budget_remains_enforced",
                 "qualified_name": "TestAutonomousHardeningPass.test_q_hard_1800_second_budget_remains_enforced",
-                "line": 478,
+                "line": 480,
                 "is_async": false
               },
               {
                 "name": "test_r_benchmark_metadata_isolation_remains_intact",
                 "qualified_name": "TestAutonomousHardeningPass.test_r_benchmark_metadata_isolation_remains_intact",
-                "line": 488,
+                "line": 490,
                 "is_async": false
               },
               {
                 "name": "test_s_localhost_only_scope_remains_intact",
                 "qualified_name": "TestAutonomousHardeningPass.test_s_localhost_only_scope_remains_intact",
-                "line": 497,
+                "line": 499,
                 "is_async": false
               },
               {
                 "name": "test_t_execgate_and_capability_admission_remain_mandatory",
                 "qualified_name": "TestAutonomousHardeningPass.test_t_execgate_and_capability_admission_remain_mandatory",
-                "line": 517,
+                "line": 519,
                 "is_async": true
               }
             ]
@@ -19056,6 +19056,52 @@
         "control_mentions": []
       },
       {
+        "file": "test_cyberai_cli.py",
+        "rel_path": "backend/tests/test_cyberai_cli.py",
+        "total_tests": 4,
+        "classes": [],
+        "standalone_tests": [
+          {
+            "name": "test_help_commands_match_dispatch_table",
+            "qualified_name": "test_help_commands_match_dispatch_table",
+            "line": 29,
+            "is_async": false
+          },
+          {
+            "name": "test_login_stores_secure_session_and_resolves_tenant",
+            "qualified_name": "test_login_stores_secure_session_and_resolves_tenant",
+            "line": 37,
+            "is_async": false
+          },
+          {
+            "name": "test_authenticated_api_call_forwards_bearer_and_tenant_headers",
+            "qualified_name": "test_authenticated_api_call_forwards_bearer_and_tenant_headers",
+            "line": 83,
+            "is_async": false
+          },
+          {
+            "name": "test_logout_removes_session_file",
+            "qualified_name": "test_logout_removes_session_file",
+            "line": 110,
+            "is_async": false
+          }
+        ],
+        "fixtures": [],
+        "imported_modules": [
+          "__future__",
+          "importlib.machinery",
+          "importlib.util",
+          "io",
+          "json",
+          "os",
+          "pathlib",
+          "pytest",
+          "stat",
+          "unittest.mock"
+        ],
+        "control_mentions": []
+      },
+      {
         "file": "test_db_backup_recovery.py",
         "rel_path": "backend/tests/test_db_backup_recovery.py",
         "total_tests": 6,
@@ -19282,19 +19328,19 @@
           {
             "name": "test_fuzzer_prerequisite_http_service",
             "qualified_name": "test_fuzzer_prerequisite_http_service",
-            "line": 330,
+            "line": 331,
             "is_async": false
           },
           {
             "name": "test_plateau_recovery_pivots_to_unassessed_services",
             "qualified_name": "test_plateau_recovery_pivots_to_unassessed_services",
-            "line": 346,
+            "line": 348,
             "is_async": false
           },
           {
             "name": "test_honest_terminal_status_on_plateau_without_flags",
             "qualified_name": "test_honest_terminal_status_on_plateau_without_flags",
-            "line": 369,
+            "line": 371,
             "is_async": false
           }
         ],
@@ -20636,7 +20682,7 @@
           {
             "name": "test_loopback_timeout_clamped_to_45",
             "qualified_name": "test_loopback_timeout_clamped_to_45",
-            "line": 194,
+            "line": 195,
             "is_async": false
           }
         ],
@@ -22487,49 +22533,49 @@
           {
             "name": "test_policy_rejects_downgrade_cli_when_production",
             "qualified_name": "test_policy_rejects_downgrade_cli_when_production",
-            "line": 110,
+            "line": 111,
             "is_async": false
           },
           {
             "name": "test_policy_rejects_programmatic_stamp_and_downgrade",
             "qualified_name": "test_policy_rejects_programmatic_stamp_and_downgrade",
-            "line": 125,
+            "line": 127,
             "is_async": false
           },
           {
             "name": "test_policy_permits_upgrade_in_production",
             "qualified_name": "test_policy_permits_upgrade_in_production",
-            "line": 152,
+            "line": 154,
             "is_async": false
           },
           {
             "name": "test_policy_permits_historical_testing_in_test_env",
             "qualified_name": "test_policy_permits_historical_testing_in_test_env",
-            "line": 176,
+            "line": 179,
             "is_async": false
           },
           {
             "name": "test_alembic_x_db_url_override_targets_staging_database",
             "qualified_name": "test_alembic_x_db_url_override_targets_staging_database",
-            "line": 200,
+            "line": 203,
             "is_async": false
           },
           {
             "name": "test_production_migrate_cli_runner",
             "qualified_name": "test_production_migrate_cli_runner",
-            "line": 221,
+            "line": 224,
             "is_async": false
           },
           {
             "name": "test_atomic_sqlite_disaster_recovery",
             "qualified_name": "test_atomic_sqlite_disaster_recovery",
-            "line": 253,
+            "line": 256,
             "is_async": false
           },
           {
             "name": "test_postgresql_18_production_migration_policy",
             "qualified_name": "test_postgresql_18_production_migration_policy",
-            "line": 301,
+            "line": 304,
             "is_async": false
           }
         ],
@@ -22771,61 +22817,61 @@
           {
             "name": "test_preflight_rejects_sqlmap_without_testable_input",
             "qualified_name": "test_preflight_rejects_sqlmap_without_testable_input",
-            "line": 516,
+            "line": 517,
             "is_async": false
           },
           {
             "name": "test_preflight_protects_doc_paths_from_heavy_scanners",
             "qualified_name": "test_preflight_protects_doc_paths_from_heavy_scanners",
-            "line": 539,
+            "line": 541,
             "is_async": false
           },
           {
             "name": "test_service_inventory_records_retained",
             "qualified_name": "test_service_inventory_records_retained",
-            "line": 556,
+            "line": 559,
             "is_async": false
           },
           {
             "name": "test_priority_1b_probes_untested_discovered_ports",
             "qualified_name": "test_priority_1b_probes_untested_discovered_ports",
-            "line": 592,
+            "line": 595,
             "is_async": false
           },
           {
             "name": "test_plan_adaptation_ledger_records_provenance",
             "qualified_name": "test_plan_adaptation_ledger_records_provenance",
-            "line": 614,
+            "line": 617,
             "is_async": false
           },
           {
             "name": "test_missing_headers_and_banners_stay_unconfirmed",
             "qualified_name": "test_missing_headers_and_banners_stay_unconfirmed",
-            "line": 639,
+            "line": 642,
             "is_async": false
           },
           {
             "name": "test_hypotheses_cannot_confirm_without_active_validator",
             "qualified_name": "test_hypotheses_cannot_confirm_without_active_validator",
-            "line": 655,
+            "line": 658,
             "is_async": false
           },
           {
             "name": "test_honest_terminal_classification_and_status",
             "qualified_name": "test_honest_terminal_classification_and_status",
-            "line": 673,
+            "line": 676,
             "is_async": false
           },
           {
             "name": "test_priority_1b_respects_non_http_service_inventory_and_probed_urls",
             "qualified_name": "test_priority_1b_respects_non_http_service_inventory_and_probed_urls",
-            "line": 707,
+            "line": 710,
             "is_async": false
           },
           {
             "name": "test_reflect_uses_bugbounty_scheduler_as_fallback_only",
             "qualified_name": "test_reflect_uses_bugbounty_scheduler_as_fallback_only",
-            "line": 730,
+            "line": 733,
             "is_async": false
           }
         ],
@@ -22881,73 +22927,73 @@
           {
             "name": "test_router_has_auth_dependency",
             "qualified_name": "test_router_has_auth_dependency",
-            "line": 70,
+            "line": 73,
             "is_async": false
           },
           {
             "name": "test_mcp_mount_requires_token",
             "qualified_name": "test_mcp_mount_requires_token",
-            "line": 76,
+            "line": 79,
             "is_async": false
           },
           {
             "name": "test_strix_python_exec_routes_removed",
             "qualified_name": "test_strix_python_exec_routes_removed",
-            "line": 87,
+            "line": 90,
             "is_async": false
           },
           {
             "name": "test_process_execute_async_removed",
             "qualified_name": "test_process_execute_async_removed",
-            "line": 94,
+            "line": 97,
             "is_async": false
           },
           {
             "name": "test_mcp_run_command_removed",
             "qualified_name": "test_mcp_run_command_removed",
-            "line": 99,
+            "line": 102,
             "is_async": false
           },
           {
             "name": "test_gate_bans_interpreters",
             "qualified_name": "test_gate_bans_interpreters",
-            "line": 113,
+            "line": 116,
             "is_async": false
           },
           {
             "name": "test_gate_bans_metacharacters",
             "qualified_name": "test_gate_bans_metacharacters",
-            "line": 118,
+            "line": 121,
             "is_async": false
           },
           {
             "name": "test_gate_schema_flag_rejection",
             "qualified_name": "test_gate_schema_flag_rejection",
-            "line": 124,
+            "line": 127,
             "is_async": false
           },
           {
             "name": "test_gate_requires_hitl_for_ai_and_network",
             "qualified_name": "test_gate_requires_hitl_for_ai_and_network",
-            "line": 130,
+            "line": 133,
             "is_async": false
           },
           {
             "name": "test_gate_audits_and_marks_gated",
             "qualified_name": "test_gate_audits_and_marks_gated",
-            "line": 138,
+            "line": 141,
             "is_async": false
           },
           {
             "name": "test_risk_classifier_levels",
             "qualified_name": "test_risk_classifier_levels",
-            "line": 149,
+            "line": 152,
             "is_async": false
           },
           {
             "name": "test_interpreter_and_socket_tools_not_in_allowed_set",
             "qualified_name": "test_interpreter_and_socket_tools_not_in_allowed_set",
-            "line": 157,
+            "line": 160,
             "is_async": false
           }
         ],
@@ -24289,97 +24335,97 @@
           {
             "name": "test_ssh_password_never_leaks_to_model_prompts_or_callbacks",
             "qualified_name": "test_ssh_password_never_leaks_to_model_prompts_or_callbacks",
-            "line": 78,
+            "line": 83,
             "is_async": false
           },
           {
             "name": "test_evidence_grounded_rewrite_of_unobtained_password",
             "qualified_name": "test_evidence_grounded_rewrite_of_unobtained_password",
-            "line": 123,
+            "line": 128,
             "is_async": false
           },
           {
             "name": "test_goal_provided_password_never_rewritten",
             "qualified_name": "test_goal_provided_password_never_rewritten",
-            "line": 134,
+            "line": 139,
             "is_async": false
           },
           {
             "name": "test_observed_password_never_rewritten",
             "qualified_name": "test_observed_password_never_rewritten",
-            "line": 145,
+            "line": 150,
             "is_async": false
           },
           {
             "name": "test_no_candidate_no_rewrite",
             "qualified_name": "test_no_candidate_no_rewrite",
-            "line": 155,
+            "line": 160,
             "is_async": false
           },
           {
             "name": "test_double_quotes_preserved_on_rewrite",
             "qualified_name": "test_double_quotes_preserved_on_rewrite",
-            "line": 164,
+            "line": 169,
             "is_async": false
           },
           {
             "name": "test_candidate_extraction_dedup_and_no_false_positive",
             "qualified_name": "test_candidate_extraction_dedup_and_no_false_positive",
-            "line": 172,
+            "line": 177,
             "is_async": false
           },
           {
             "name": "test_env_fallback_still_wins_for_placeholders",
             "qualified_name": "test_env_fallback_still_wins_for_placeholders",
-            "line": 182,
+            "line": 187,
             "is_async": false
           },
           {
             "name": "test_unquoted_hallucinated_password_rewritten_with_evidence",
             "qualified_name": "test_unquoted_hallucinated_password_rewritten_with_evidence",
-            "line": 192,
+            "line": 197,
             "is_async": false
           },
           {
             "name": "test_lowercase_case_drift_rewritten_to_canonical_case",
             "qualified_name": "test_lowercase_case_drift_rewritten_to_canonical_case",
-            "line": 205,
+            "line": 210,
             "is_async": false
           },
           {
             "name": "test_canonical_observed_password_not_rewritten_to_other_candidate",
             "qualified_name": "test_canonical_observed_password_not_rewritten_to_other_candidate",
-            "line": 218,
+            "line": 223,
             "is_async": false
           },
           {
             "name": "test_targetless_denial_does_not_embargo_targeted_sshpass",
             "qualified_name": "test_targetless_denial_does_not_embargo_targeted_sshpass",
-            "line": 230,
+            "line": 235,
             "is_async": false
           },
           {
             "name": "test_targetless_denial_still_blocks_bare_sshpass_repeat",
             "qualified_name": "test_targetless_denial_still_blocks_bare_sshpass_repeat",
-            "line": 245,
+            "line": 250,
             "is_async": false
           },
           {
             "name": "test_same_host_denial_blocks_repeat_targeted_step",
             "qualified_name": "test_same_host_denial_blocks_repeat_targeted_step",
-            "line": 256,
+            "line": 261,
             "is_async": false
           },
           {
             "name": "test_child_env_never_raises_gui_askpass_dialog",
             "qualified_name": "test_child_env_never_raises_gui_askpass_dialog",
-            "line": 271,
+            "line": 276,
             "is_async": false
           },
           {
             "name": "test_run_subprocess_child_env_contains_askpass_guard",
             "qualified_name": "test_run_subprocess_child_env_contains_askpass_guard",
-            "line": 284,
+            "line": 289,
             "is_async": false
           }
         ],
@@ -25745,79 +25791,79 @@
           {
             "name": "test_strategy_health_suppression_and_recovery",
             "qualified_name": "test_strategy_health_suppression_and_recovery",
-            "line": 208,
+            "line": 209,
             "is_async": false
           },
           {
             "name": "test_suppressed_class_skipped_for_new_candidate",
             "qualified_name": "test_suppressed_class_skipped_for_new_candidate",
-            "line": 224,
+            "line": 225,
             "is_async": false
           },
           {
             "name": "test_auth_bypass_probe_confirms_differentially",
             "qualified_name": "test_auth_bypass_probe_confirms_differentially",
-            "line": 253,
+            "line": 254,
             "is_async": false
           },
           {
             "name": "test_auth_bypass_probe_confirms_raw_json_response",
             "qualified_name": "test_auth_bypass_probe_confirms_raw_json_response",
-            "line": 261,
+            "line": 262,
             "is_async": false
           },
           {
             "name": "test_auth_bypass_provenance_promotes_finding_in_synthesis",
             "qualified_name": "test_auth_bypass_provenance_promotes_finding_in_synthesis",
-            "line": 278,
+            "line": 279,
             "is_async": false
           },
           {
             "name": "test_non_probe_token_response_is_not_proof",
             "qualified_name": "test_non_probe_token_response_is_not_proof",
-            "line": 310,
+            "line": 311,
             "is_async": false
           },
           {
             "name": "test_probe_against_401_is_not_confirmation",
             "qualified_name": "test_probe_against_401_is_not_confirmation",
-            "line": 317,
+            "line": 318,
             "is_async": false
           },
           {
             "name": "test_planner_detects_injected_probe_argv",
             "qualified_name": "test_planner_detects_injected_probe_argv",
-            "line": 325,
+            "line": 326,
             "is_async": false
           },
           {
             "name": "test_artifact_record_progress_not_proof",
             "qualified_name": "test_artifact_record_progress_not_proof",
-            "line": 341,
+            "line": 342,
             "is_async": false
           },
           {
             "name": "test_artifact_feeds_objective_progress_not_completion",
             "qualified_name": "test_artifact_feeds_objective_progress_not_completion",
-            "line": 353,
+            "line": 354,
             "is_async": false
           },
           {
             "name": "test_oversized_response_truncates_instead_of_error",
             "qualified_name": "test_oversized_response_truncates_instead_of_error",
-            "line": 369,
+            "line": 370,
             "is_async": false
           },
           {
             "name": "test_below_threshold_candidate_surfaces_blocked_with_reason",
             "qualified_name": "test_below_threshold_candidate_surfaces_blocked_with_reason",
-            "line": 403,
+            "line": 404,
             "is_async": false
           },
           {
             "name": "test_at_threshold_candidate_not_blocked",
             "qualified_name": "test_at_threshold_candidate_not_blocked",
-            "line": 417,
+            "line": 418,
             "is_async": false
           }
         ],
@@ -26499,13 +26545,13 @@
           {
             "name": "test_env_option_parsing_contract",
             "qualified_name": "test_env_option_parsing_contract",
-            "line": 97,
+            "line": 98,
             "is_async": false
           },
           {
             "name": "test_known_flag_rules_unchanged",
             "qualified_name": "test_known_flag_rules_unchanged",
-            "line": 105,
+            "line": 106,
             "is_async": false
           }
         ],
@@ -26573,13 +26619,13 @@
           {
             "name": "test_browser_observe_still_same_host",
             "qualified_name": "test_browser_observe_still_same_host",
-            "line": 150,
+            "line": 151,
             "is_async": false
           },
           {
             "name": "test_intel_allowlist_rejects_foreign_and_insecure",
             "qualified_name": "test_intel_allowlist_rejects_foreign_and_insecure",
-            "line": 160,
+            "line": 161,
             "is_async": false
           }
         ],
@@ -27028,65 +27074,67 @@
           {
             "name": "test_ip_state_change_is_network_hitl",
             "qualified_name": "test_ip_state_change_is_network_hitl",
-            "line": 31,
+            "line": 36,
             "is_async": false
           },
           {
             "name": "test_ip_read_only_stays_safe_read",
             "qualified_name": "test_ip_read_only_stays_safe_read",
-            "line": 44,
+            "line": 49,
             "is_async": false
           },
           {
             "name": "test_iw_state_change_is_network_hitl",
             "qualified_name": "test_iw_state_change_is_network_hitl",
-            "line": 56,
+            "line": 61,
             "is_async": false
           },
           {
             "name": "test_iw_read_only_stays_safe_read",
             "qualified_name": "test_iw_read_only_stays_safe_read",
-            "line": 68,
+            "line": 73,
             "is_async": false
           },
           {
             "name": "test_common_argument_shapes_valid",
             "qualified_name": "test_common_argument_shapes_valid",
-            "line": 88,
+            "line": 93,
             "is_async": false
           },
           {
             "name": "test_medusa_aireplay_valid_shapes",
             "qualified_name": "test_medusa_aireplay_valid_shapes",
-            "line": 103,
+            "line": 108,
             "is_async": false
           },
           {
             "name": "test_nmap_extra_positional_still_rejected",
             "qualified_name": "test_nmap_extra_positional_still_rejected",
-            "line": 113,
+            "line": 118,
             "is_async": false
           },
           {
             "name": "test_version_help_flags_valid",
             "qualified_name": "test_version_help_flags_valid",
-            "line": 135,
+            "line": 140,
             "is_async": false
           },
           {
             "name": "test_provider_gating_uses_key_presence",
             "qualified_name": "test_provider_gating_uses_key_presence",
-            "line": 146,
+            "line": 151,
             "is_async": false
           },
           {
             "name": "test_mission_state_has_plan_metadata",
             "qualified_name": "test_mission_state_has_plan_metadata",
-            "line": 161,
+            "line": 166,
             "is_async": false
           }
         ],
-        "fixtures": [],
+        "fixtures": [
+          "_mock_which"
+        ],
         "imported_modules": [
           "app.core.exec_gate",
           "app.services",
@@ -27124,133 +27172,133 @@
           {
             "name": "test_outcome_already_consistent_with_runtime_result",
             "qualified_name": "test_outcome_already_consistent_with_runtime_result",
-            "line": 76,
+            "line": 77,
             "is_async": false
           },
           {
             "name": "test_runtime_too_long_returns_TIMEOUT",
             "qualified_name": "test_runtime_too_long_returns_TIMEOUT",
-            "line": 85,
+            "line": 86,
             "is_async": false
           },
           {
             "name": "test_alternatives_are_bounded_categories_without_bypass_hints",
             "qualified_name": "test_alternatives_are_bounded_categories_without_bypass_hints",
-            "line": 94,
+            "line": 95,
             "is_async": false
           },
           {
             "name": "test_memory_remembers_non_retryable_and_reports_repeat",
             "qualified_name": "test_memory_remembers_non_retryable_and_reports_repeat",
-            "line": 106,
+            "line": 107,
             "is_async": false
           },
           {
             "name": "test_memory_never_hard_blocks_retryable_failures",
             "qualified_name": "test_memory_never_hard_blocks_retryable_failures",
-            "line": 116,
+            "line": 117,
             "is_async": false
           },
           {
             "name": "test_memory_is_bounded",
             "qualified_name": "test_memory_is_bounded",
-            "line": 125,
+            "line": 126,
             "is_async": false
           },
           {
             "name": "test_memory_different_targets_do_not_cross_block",
             "qualified_name": "test_memory_different_targets_do_not_cross_block",
-            "line": 135,
+            "line": 136,
             "is_async": false
           },
           {
             "name": "test_memory_escalates_env_failures_to_non_retryable_after_attempts",
             "qualified_name": "test_memory_escalates_env_failures_to_non_retryable_after_attempts",
-            "line": 145,
+            "line": 146,
             "is_async": false
           },
           {
             "name": "test_memory_env_escalation_ignores_non_env_runtime_failures",
             "qualified_name": "test_memory_env_escalation_ignores_non_env_runtime_failures",
-            "line": 173,
+            "line": 174,
             "is_async": false
           },
           {
             "name": "test_mission_context_localhost_only",
             "qualified_name": "test_mission_context_localhost_only",
-            "line": 195,
+            "line": 196,
             "is_async": false
           },
           {
             "name": "test_mission_context_never_derived_from_model_text",
             "qualified_name": "test_mission_context_never_derived_from_model_text",
-            "line": 206,
+            "line": 207,
             "is_async": false
           },
           {
             "name": "test_ssrf_strategy_denied_once_then_blocked_without_regate",
             "qualified_name": "test_ssrf_strategy_denied_once_then_blocked_without_regate",
-            "line": 247,
+            "line": 248,
             "is_async": false
           },
           {
             "name": "test_runtime_missing_tool_blocks_identical_retry",
             "qualified_name": "test_runtime_missing_tool_blocks_identical_retry",
-            "line": 270,
+            "line": 272,
             "is_async": false
           },
           {
             "name": "test_retryable_repair_is_not_blocked",
             "qualified_name": "test_retryable_repair_is_not_blocked",
-            "line": 309,
+            "line": 311,
             "is_async": false
           },
           {
             "name": "test_ai_cannot_bypass_policy_through_proposal",
             "qualified_name": "test_ai_cannot_bypass_policy_through_proposal",
-            "line": 334,
+            "line": 336,
             "is_async": false
           },
           {
             "name": "test_observer_prompt_has_policy_block_and_untrusted_marker",
             "qualified_name": "test_observer_prompt_has_policy_block_and_untrusted_marker",
-            "line": 361,
+            "line": 364,
             "is_async": false
           },
           {
             "name": "test_reflect_prompt_contains_policy_memory_and_scope",
             "qualified_name": "test_reflect_prompt_contains_policy_memory_and_scope",
-            "line": 381,
+            "line": 384,
             "is_async": false
           },
           {
             "name": "test_create_initial_plan_preserves_provider_error",
             "qualified_name": "test_create_initial_plan_preserves_provider_error",
-            "line": 429,
+            "line": 432,
             "is_async": false
           },
           {
             "name": "test_mission_state_serializes_outcomes_and_context",
             "qualified_name": "test_mission_state_serializes_outcomes_and_context",
-            "line": 451,
+            "line": 454,
             "is_async": false
           },
           {
             "name": "test_reflect_accepts_raw_dict_new_steps",
             "qualified_name": "test_reflect_accepts_raw_dict_new_steps",
-            "line": 469,
+            "line": 472,
             "is_async": false
           },
           {
             "name": "test_fallback_plan_for_http_target_is_web_capable",
             "qualified_name": "test_fallback_plan_for_http_target_is_web_capable",
-            "line": 512,
+            "line": 515,
             "is_async": false
           },
           {
             "name": "test_fallback_plan_non_http_unchanged",
             "qualified_name": "test_fallback_plan_non_http_unchanged",
-            "line": 525,
+            "line": 528,
             "is_async": false
           }
         ],
@@ -27822,109 +27870,109 @@
           {
             "name": "test_test2_ffuf_invalid_invocation_classified_as_usage_error",
             "qualified_name": "test_test2_ffuf_invalid_invocation_classified_as_usage_error",
-            "line": 112,
+            "line": 113,
             "is_async": false
           },
           {
             "name": "test_test3_missing_wordlist_caught_before_executor",
             "qualified_name": "test_test3_missing_wordlist_caught_before_executor",
-            "line": 142,
+            "line": 143,
             "is_async": false
           },
           {
             "name": "test_test3b_dirsearch_missing_wordlist_caught",
             "qualified_name": "test_test3b_dirsearch_missing_wordlist_caught",
-            "line": 155,
+            "line": 156,
             "is_async": false
           },
           {
             "name": "test_test4_angular_html_no_port_inference",
             "qualified_name": "test_test4_angular_html_no_port_inference",
-            "line": 168,
+            "line": 170,
             "is_async": false
           },
           {
             "name": "test_test5_negative_scan_yields_zero_vuln_findings",
             "qualified_name": "test_test5_negative_scan_yields_zero_vuln_findings",
-            "line": 201,
+            "line": 203,
             "is_async": false
           },
           {
             "name": "test_test6_technology_observation_yields_zero_vuln_findings",
             "qualified_name": "test_test6_technology_observation_yields_zero_vuln_findings",
-            "line": 227,
+            "line": 229,
             "is_async": false
           },
           {
             "name": "test_test7_http_200_service_yields_zero_vuln_findings",
             "qualified_name": "test_test7_http_200_service_yields_zero_vuln_findings",
-            "line": 247,
+            "line": 249,
             "is_async": false
           },
           {
             "name": "test_test8_root_page_retrieved_exploitation_stays_zero",
             "qualified_name": "test_test8_root_page_retrieved_exploitation_stays_zero",
-            "line": 267,
+            "line": 269,
             "is_async": false
           },
           {
             "name": "test_test9_original_plan_preserved_across_failure",
             "qualified_name": "test_test9_original_plan_preserved_across_failure",
-            "line": 313,
+            "line": 315,
             "is_async": false
           },
           {
             "name": "test_test10_plateau_blocked_while_ready_tasks_remain",
             "qualified_name": "test_test10_plateau_blocked_while_ready_tasks_remain",
-            "line": 357,
+            "line": 359,
             "is_async": false
           },
           {
             "name": "test_test11_failed_task_does_not_drop_unrelated_ready",
             "qualified_name": "test_test11_failed_task_does_not_drop_unrelated_ready",
-            "line": 389,
+            "line": 391,
             "is_async": false
           },
           {
             "name": "test_test12_hypothesis_creation_preserves_existing_queue",
             "qualified_name": "test_test12_hypothesis_creation_preserves_existing_queue",
-            "line": 414,
+            "line": 416,
             "is_async": false
           },
           {
             "name": "test_layer_separation_transition_table",
             "qualified_name": "test_layer_separation_transition_table",
-            "line": 442,
+            "line": 444,
             "is_async": false
           },
           {
             "name": "test_layer_separation_observation_to_finding_only_when_proof_grade",
             "qualified_name": "test_layer_separation_observation_to_finding_only_when_proof_grade",
-            "line": 453,
+            "line": 455,
             "is_async": false
           },
           {
             "name": "test_canonical_retryable_table_is_locked",
             "qualified_name": "test_canonical_retryable_table_is_locked",
-            "line": 464,
+            "line": 466,
             "is_async": false
           },
           {
             "name": "test_intelligence_boundary_for_all_failure_classes",
             "qualified_name": "test_intelligence_boundary_for_all_failure_classes",
-            "line": 495,
+            "line": 497,
             "is_async": false
           },
           {
             "name": "test_benchmark_diagnostics_exposes_required_keys",
             "qualified_name": "test_benchmark_diagnostics_exposes_required_keys",
-            "line": 524,
+            "line": 526,
             "is_async": false
           },
           {
             "name": "test_plateau_stop_triggered_returns_false_when_ready_exists",
             "qualified_name": "test_plateau_stop_triggered_returns_false_when_ready_exists",
-            "line": 550,
+            "line": 552,
             "is_async": false
           }
         ],
@@ -28777,19 +28825,19 @@
           {
             "name": "test_read_only_commands_stay_safe",
             "qualified_name": "test_read_only_commands_stay_safe",
-            "line": 73,
+            "line": 74,
             "is_async": false
           },
           {
             "name": "test_state_changing_never_executes_without_approval",
             "qualified_name": "test_state_changing_never_executes_without_approval",
-            "line": 89,
+            "line": 91,
             "is_async": false
           },
           {
             "name": "test_read_only_commands_pass_gate_without_hitl",
             "qualified_name": "test_read_only_commands_pass_gate_without_hitl",
-            "line": 112,
+            "line": 115,
             "is_async": false
           }
         ],
@@ -28898,115 +28946,115 @@
           {
             "name": "test_gobuster_ffuf_accept_tmp_benchmark_wordlist",
             "qualified_name": "test_gobuster_ffuf_accept_tmp_benchmark_wordlist",
-            "line": 211,
+            "line": 212,
             "is_async": false
           },
           {
             "name": "test_ffuf_wordlist_from_share_is_allowed_read_only",
             "qualified_name": "test_ffuf_wordlist_from_share_is_allowed_read_only",
-            "line": 226,
+            "line": 228,
             "is_async": false
           },
           {
             "name": "test_evidence_dedup_merges_references",
             "qualified_name": "test_evidence_dedup_merges_references",
-            "line": 237,
+            "line": 239,
             "is_async": false
           },
           {
             "name": "test_evidence_store_is_bounded",
             "qualified_name": "test_evidence_store_is_bounded",
-            "line": 249,
+            "line": 251,
             "is_async": false
           },
           {
             "name": "test_single_banner_never_confirmed",
             "qualified_name": "test_single_banner_never_confirmed",
-            "line": 272,
+            "line": 274,
             "is_async": false
           },
           {
             "name": "test_service_exposure_never_auto_confirmed_by_two_tools",
             "qualified_name": "test_service_exposure_never_auto_confirmed_by_two_tools",
-            "line": 282,
+            "line": 284,
             "is_async": false
           },
           {
             "name": "test_conflicting_service_identity_rejected",
             "qualified_name": "test_conflicting_service_identity_rejected",
-            "line": 303,
+            "line": 305,
             "is_async": false
           },
           {
             "name": "test_reflection_result_structured_decision_schema",
             "qualified_name": "test_reflection_result_structured_decision_schema",
-            "line": 316,
+            "line": 318,
             "is_async": false
           },
           {
             "name": "test_reflection_next_capability_becomes_validated_step",
             "qualified_name": "test_reflection_next_capability_becomes_validated_step",
-            "line": 331,
+            "line": 333,
             "is_async": false
           },
           {
             "name": "test_reflection_rejected_capability_recorded_not_appended",
             "qualified_name": "test_reflection_rejected_capability_recorded_not_appended",
-            "line": 370,
+            "line": 372,
             "is_async": false
           },
           {
             "name": "test_plateau_streak_increments_only_on_no_new_evidence",
             "qualified_name": "test_plateau_streak_increments_only_on_no_new_evidence",
-            "line": 403,
+            "line": 405,
             "is_async": false
           },
           {
             "name": "test_plateau_reflection_prompt_asks_for_different_tool_class",
             "qualified_name": "test_plateau_reflection_prompt_asks_for_different_tool_class",
-            "line": 451,
+            "line": 454,
             "is_async": false
           },
           {
             "name": "test_plateau_stop_predicate",
             "qualified_name": "test_plateau_stop_predicate",
-            "line": 487,
+            "line": 490,
             "is_async": false
           },
           {
             "name": "test_mission_incomplete_distinct_from_complete",
             "qualified_name": "test_mission_incomplete_distinct_from_complete",
-            "line": 499,
+            "line": 502,
             "is_async": false
           },
           {
             "name": "test_report_evidence_backed_only_and_lists_unverified",
             "qualified_name": "test_report_evidence_backed_only_and_lists_unverified",
-            "line": 524,
+            "line": 527,
             "is_async": false
           },
           {
             "name": "test_report_empty_state_no_crash",
             "qualified_name": "test_report_empty_state_no_crash",
-            "line": 540,
+            "line": 543,
             "is_async": false
           },
           {
             "name": "test_non_retryable_denial_blocks_same_strategy",
             "qualified_name": "test_non_retryable_denial_blocks_same_strategy",
-            "line": 551,
+            "line": 554,
             "is_async": false
           },
           {
             "name": "test_failure_memory_alternatives_available_for_reflection",
             "qualified_name": "test_failure_memory_alternatives_available_for_reflection",
-            "line": 570,
+            "line": 573,
             "is_async": false
           },
           {
             "name": "test_mission_state_serializes_new_fields",
             "qualified_name": "test_mission_state_serializes_new_fields",
-            "line": 578,
+            "line": 582,
             "is_async": false
           }
         ],
@@ -29093,247 +29141,247 @@
           {
             "name": "test_validation_candidates_reference_classes_not_tool_names",
             "qualified_name": "test_validation_candidates_reference_classes_not_tool_names",
-            "line": 221,
+            "line": 222,
             "is_async": false
           },
           {
             "name": "test_candidate_for_login_endpoint_includes_http_request_class",
             "qualified_name": "test_candidate_for_login_endpoint_includes_http_request_class",
-            "line": 236,
+            "line": 237,
             "is_async": false
           },
           {
             "name": "test_reflection_prompt_contains_potential_findings_and_budget",
             "qualified_name": "test_reflection_prompt_contains_potential_findings_and_budget",
-            "line": 247,
+            "line": 248,
             "is_async": false
           },
           {
             "name": "test_execute_step_populates_potential_findings",
             "qualified_name": "test_execute_step_populates_potential_findings",
-            "line": 290,
+            "line": 291,
             "is_async": false
           },
           {
             "name": "test_reflect_completes_immediately_on_confirmed_vulnerability",
             "qualified_name": "test_reflect_completes_immediately_on_confirmed_vulnerability",
-            "line": 319,
+            "line": 320,
             "is_async": false
           },
           {
             "name": "test_run_mission_stops_execution_on_confirmed_vulnerability",
             "qualified_name": "test_run_mission_stops_execution_on_confirmed_vulnerability",
-            "line": 355,
+            "line": 356,
             "is_async": false
           },
           {
             "name": "test_run_mission_inserts_cheap_probe_before_scanner",
             "qualified_name": "test_run_mission_inserts_cheap_probe_before_scanner",
-            "line": 405,
+            "line": 406,
             "is_async": false
           },
           {
             "name": "test_raw_output_endpoint_facts_are_deterministic",
             "qualified_name": "test_raw_output_endpoint_facts_are_deterministic",
-            "line": 466,
+            "line": 467,
             "is_async": false
           },
           {
             "name": "test_validation_result_facts_are_deterministic",
             "qualified_name": "test_validation_result_facts_are_deterministic",
-            "line": 492,
+            "line": 493,
             "is_async": false
           },
           {
             "name": "test_run_mission_inserts_post_validation_after_probe",
             "qualified_name": "test_run_mission_inserts_post_validation_after_probe",
-            "line": 515,
+            "line": 516,
             "is_async": false
           },
           {
             "name": "test_reflection_completion_blocked_while_finding_unvalidated",
             "qualified_name": "test_reflection_completion_blocked_while_finding_unvalidated",
-            "line": 565,
+            "line": 566,
             "is_async": false
           },
           {
             "name": "test_reflection_completion_allowed_when_classes_exhausted",
             "qualified_name": "test_reflection_completion_allowed_when_classes_exhausted",
-            "line": 608,
+            "line": 609,
             "is_async": false
           },
           {
             "name": "test_run_mission_without_confirmation_stays_incomplete",
             "qualified_name": "test_run_mission_without_confirmation_stays_incomplete",
-            "line": 678,
+            "line": 679,
             "is_async": false
           },
           {
             "name": "test_validation_step_still_passes_gate_validation",
             "qualified_name": "test_validation_step_still_passes_gate_validation",
-            "line": 726,
+            "line": 727,
             "is_async": false
           },
           {
             "name": "test_unknown_validation_tool_rejected_before_execution",
             "qualified_name": "test_unknown_validation_tool_rejected_before_execution",
-            "line": 756,
+            "line": 758,
             "is_async": false
           },
           {
             "name": "test_remaining_mission_time_and_refusal_on_low_remaining",
             "qualified_name": "test_remaining_mission_time_and_refusal_on_low_remaining",
-            "line": 785,
+            "line": 787,
             "is_async": false
           },
           {
             "name": "test_run_mission_budget_expiry_marks_incomplete",
             "qualified_name": "test_run_mission_budget_expiry_marks_incomplete",
-            "line": 799,
+            "line": 801,
             "is_async": false
           },
           {
             "name": "test_budget_status_exposed_to_reflection",
             "qualified_name": "test_budget_status_exposed_to_reflection",
-            "line": 866,
+            "line": 868,
             "is_async": false
           },
           {
             "name": "test_afp_negative_nmap_confirmed_phrase_is_not_proof",
             "qualified_name": "test_afp_negative_nmap_confirmed_phrase_is_not_proof",
-            "line": 917,
+            "line": 919,
             "is_async": false
           },
           {
             "name": "test_afp_negative_bypass_demonstration_is_not_proof",
             "qualified_name": "test_afp_negative_bypass_demonstration_is_not_proof",
-            "line": 924,
+            "line": 926,
             "is_async": false
           },
           {
             "name": "test_afp_positive_bypass_alone_is_not_proof",
             "qualified_name": "test_afp_positive_bypass_alone_is_not_proof",
-            "line": 931,
+            "line": 933,
             "is_async": false
           },
           {
             "name": "test_afp_exploit_with_flag_alone_is_not_proof",
             "qualified_name": "test_afp_exploit_with_flag_alone_is_not_proof",
-            "line": 942,
+            "line": 944,
             "is_async": false
           },
           {
             "name": "test_afp_flag_in_unreferenced_evidence_is_not_proof",
             "qualified_name": "test_afp_flag_in_unreferenced_evidence_is_not_proof",
-            "line": 955,
+            "line": 957,
             "is_async": false
           },
           {
             "name": "test_afp_high_confidence_without_proof_stays_incomplete",
             "qualified_name": "test_afp_high_confidence_without_proof_stays_incomplete",
-            "line": 973,
+            "line": 975,
             "is_async": false
           },
           {
             "name": "test_afp_negative_sentence_with_confirmed_never_triggers",
             "qualified_name": "test_afp_negative_sentence_with_confirmed_never_triggers",
-            "line": 1029,
+            "line": 1031,
             "is_async": false
           },
           {
             "name": "test_afp_mocked_reflection_no_false_confirm",
             "qualified_name": "test_afp_mocked_reflection_no_false_confirm",
-            "line": 1051,
+            "line": 1053,
             "is_async": false
           },
           {
             "name": "test_validation_result_facts_canonical_structure",
             "qualified_name": "test_validation_result_facts_canonical_structure",
-            "line": 1107,
+            "line": 1109,
             "is_async": false
           },
           {
             "name": "test_flag_capture_creates_evidence_without_crash",
             "qualified_name": "test_flag_capture_creates_evidence_without_crash",
-            "line": 1124,
+            "line": 1126,
             "is_async": false
           },
           {
             "name": "test_synthesis_positive_proof_alone_is_not_confirmed",
             "qualified_name": "test_synthesis_positive_proof_alone_is_not_confirmed",
-            "line": 1164,
+            "line": 1166,
             "is_async": false
           },
           {
             "name": "test_synthesis_validator_provenance_allows_confirmation",
             "qualified_name": "test_synthesis_validator_provenance_allows_confirmation",
-            "line": 1181,
+            "line": 1183,
             "is_async": false
           },
           {
             "name": "test_synthesis_two_sources_without_proof_not_confirmed",
             "qualified_name": "test_synthesis_two_sources_without_proof_not_confirmed",
-            "line": 1202,
+            "line": 1204,
             "is_async": false
           },
           {
             "name": "test_synthesis_two_sources_negated_language_not_confirmed",
             "qualified_name": "test_synthesis_two_sources_negated_language_not_confirmed",
-            "line": 1215,
+            "line": 1217,
             "is_async": false
           },
           {
             "name": "test_synthesis_deterministic_validation_fact_confirms",
             "qualified_name": "test_synthesis_deterministic_validation_fact_confirms",
-            "line": 1228,
+            "line": 1230,
             "is_async": false
           },
           {
             "name": "test_inserted_validation_step_executes_immediately",
             "qualified_name": "test_inserted_validation_step_executes_immediately",
-            "line": 1342,
+            "line": 1344,
             "is_async": false
           },
           {
             "name": "test_no_reflection_between_insertion_and_validation_execution",
             "qualified_name": "test_no_reflection_between_insertion_and_validation_execution",
-            "line": 1364,
+            "line": 1366,
             "is_async": false
           },
           {
             "name": "test_scanner_queued_behind_validation_runs_after",
             "qualified_name": "test_scanner_queued_behind_validation_runs_after",
-            "line": 1388,
+            "line": 1390,
             "is_async": false
           },
           {
             "name": "test_validation_reservation_protects_validation_step",
             "qualified_name": "test_validation_reservation_protects_validation_step",
-            "line": 1406,
+            "line": 1408,
             "is_async": false
           },
           {
             "name": "test_insufficient_budget_for_validation_ends_incomplete",
             "qualified_name": "test_insufficient_budget_for_validation_ends_incomplete",
-            "line": 1426,
+            "line": 1428,
             "is_async": false
           },
           {
             "name": "test_validation_step_remains_gated_hitl",
             "qualified_name": "test_validation_step_remains_gated_hitl",
-            "line": 1449,
+            "line": 1451,
             "is_async": false
           },
           {
             "name": "test_confirmation_stops_mission_immediately_after_validation",
             "qualified_name": "test_confirmation_stops_mission_immediately_after_validation",
-            "line": 1467,
+            "line": 1469,
             "is_async": false
           },
           {
             "name": "test_report_reserve_preserved",
             "qualified_name": "test_report_reserve_preserved",
-            "line": 1496,
+            "line": 1498,
             "is_async": false
           }
         ],
@@ -30940,37 +30988,37 @@
           {
             "name": "test_host_filesystem_goal_hint_keeps_filesystem_steps_allowed",
             "qualified_name": "test_host_filesystem_goal_hint_keeps_filesystem_steps_allowed",
-            "line": 399,
+            "line": 400,
             "is_async": false
           },
           {
             "name": "test_target_b_p4c_confirmation_still_passes",
             "qualified_name": "test_target_b_p4c_confirmation_still_passes",
-            "line": 417,
+            "line": 418,
             "is_async": false
           },
           {
             "name": "test_existing_evidence_ref_semantics_intact",
             "qualified_name": "test_existing_evidence_ref_semantics_intact",
-            "line": 443,
+            "line": 444,
             "is_async": false
           },
           {
             "name": "test_evidence_truth_report_has_no_confirmed_without_proof",
             "qualified_name": "test_evidence_truth_report_has_no_confirmed_without_proof",
-            "line": 477,
+            "line": 478,
             "is_async": false
           },
           {
             "name": "test_negative_scan_result_never_becomes_vulnerability_finding",
             "qualified_name": "test_negative_scan_result_never_becomes_vulnerability_finding",
-            "line": 497,
+            "line": 498,
             "is_async": false
           },
           {
             "name": "test_prose_service_word_does_not_create_identity_finding",
             "qualified_name": "test_prose_service_word_does_not_create_identity_finding",
-            "line": 510,
+            "line": 511,
             "is_async": false
           }
         ],
@@ -32526,223 +32574,223 @@
           {
             "name": "test_nmap_all_profiles_pass_exec_gate",
             "qualified_name": "test_nmap_all_profiles_pass_exec_gate",
-            "line": 48,
+            "line": 49,
             "is_async": false
           },
           {
             "name": "test_nmap_stealth_and_evasion_specific_flags",
             "qualified_name": "test_nmap_stealth_and_evasion_specific_flags",
-            "line": 62,
+            "line": 63,
             "is_async": false
           },
           {
             "name": "test_searchsploit_exec_gate_and_endpoint",
             "qualified_name": "test_searchsploit_exec_gate_and_endpoint",
-            "line": 81,
+            "line": 82,
             "is_async": false
           },
           {
             "name": "test_exploit_status_endpoint",
             "qualified_name": "test_exploit_status_endpoint",
-            "line": 109,
+            "line": 127,
             "is_async": false
           },
           {
             "name": "test_terminal_exec_security_and_execution",
             "qualified_name": "test_terminal_exec_security_and_execution",
-            "line": 119,
+            "line": 137,
             "is_async": false
           },
           {
             "name": "test_process_manager_observability",
             "qualified_name": "test_process_manager_observability",
-            "line": 140,
+            "line": 158,
             "is_async": false
           },
           {
             "name": "test_parse_nmap_xml_and_plaintext",
             "qualified_name": "test_parse_nmap_xml_and_plaintext",
-            "line": 180,
+            "line": 198,
             "is_async": false
           },
           {
             "name": "test_recon_scan_xml_with_vulnerabilities",
             "qualified_name": "test_recon_scan_xml_with_vulnerabilities",
-            "line": 215,
+            "line": 233,
             "is_async": false
           },
           {
             "name": "test_recon_nmap_endpoint_response_structure",
             "qualified_name": "test_recon_nmap_endpoint_response_structure",
-            "line": 246,
+            "line": 264,
             "is_async": false
           },
           {
             "name": "test_recon_loot_capture_and_listing",
             "qualified_name": "test_recon_loot_capture_and_listing",
-            "line": 277,
+            "line": 295,
             "is_async": false
           },
           {
             "name": "test_tool_library_status_endpoint",
             "qualified_name": "test_tool_library_status_endpoint",
-            "line": 314,
+            "line": 332,
             "is_async": false
           },
           {
             "name": "test_tool_library_check_endpoint",
             "qualified_name": "test_tool_library_check_endpoint",
-            "line": 331,
+            "line": 349,
             "is_async": false
           },
           {
             "name": "test_terminal_commands_catalog_endpoint",
             "qualified_name": "test_terminal_commands_catalog_endpoint",
-            "line": 348,
+            "line": 366,
             "is_async": false
           },
           {
             "name": "test_terminal_history_audit_endpoint",
             "qualified_name": "test_terminal_history_audit_endpoint",
-            "line": 371,
+            "line": 389,
             "is_async": false
           },
           {
             "name": "test_payload_forge_status_and_generation",
             "qualified_name": "test_payload_forge_status_and_generation",
-            "line": 403,
+            "line": 421,
             "is_async": false
           },
           {
             "name": "test_ghidra_re_engine_and_binary_analysis",
             "qualified_name": "test_ghidra_re_engine_and_binary_analysis",
-            "line": 444,
+            "line": 462,
             "is_async": false
           },
           {
             "name": "test_loot_capture_and_stats",
             "qualified_name": "test_loot_capture_and_stats",
-            "line": 516,
+            "line": 534,
             "is_async": false
           },
           {
             "name": "test_loot_cryptographic_verification",
             "qualified_name": "test_loot_cryptographic_verification",
-            "line": 554,
+            "line": 572,
             "is_async": false
           },
           {
             "name": "test_loot_export_and_deletion",
             "qualified_name": "test_loot_export_and_deletion",
-            "line": 590,
+            "line": 608,
             "is_async": false
           },
           {
             "name": "test_bug_bounty_status_and_phases_endpoints",
             "qualified_name": "test_bug_bounty_status_and_phases_endpoints",
-            "line": 629,
+            "line": 647,
             "is_async": false
           },
           {
             "name": "test_bug_bounty_scan_and_export_endpoints",
             "qualified_name": "test_bug_bounty_scan_and_export_endpoints",
-            "line": 655,
+            "line": 673,
             "is_async": false
           },
           {
             "name": "test_ctf_workflow_categories_and_hints",
             "qualified_name": "test_ctf_workflow_categories_and_hints",
-            "line": 707,
+            "line": 725,
             "is_async": false
           },
           {
             "name": "test_ctf_workflow_detection_and_execution",
             "qualified_name": "test_ctf_workflow_detection_and_execution",
-            "line": 740,
+            "line": 758,
             "is_async": false
           },
           {
             "name": "test_ctf_workflow_status_and_export",
             "qualified_name": "test_ctf_workflow_status_and_export",
-            "line": 786,
+            "line": 804,
             "is_async": false
           },
           {
             "name": "test_decision_engine_status_and_types",
             "qualified_name": "test_decision_engine_status_and_types",
-            "line": 837,
+            "line": 855,
             "is_async": false
           },
           {
             "name": "test_decision_profile_and_complexity",
             "qualified_name": "test_decision_profile_and_complexity",
-            "line": 863,
+            "line": 881,
             "is_async": false
           },
           {
             "name": "test_decision_pro_engine_endpoints",
             "qualified_name": "test_decision_pro_engine_endpoints",
-            "line": 908,
+            "line": 926,
             "is_async": false
           },
           {
             "name": "test_decision_evaluate_and_export_endpoints",
             "qualified_name": "test_decision_evaluate_and_export_endpoints",
-            "line": 966,
+            "line": 984,
             "is_async": false
           },
           {
             "name": "test_process_manager_ai_triage_endpoint",
             "qualified_name": "test_process_manager_ai_triage_endpoint",
-            "line": 1040,
+            "line": 1058,
             "is_async": false
           },
           {
             "name": "test_process_manager_ai_scan_endpoint",
             "qualified_name": "test_process_manager_ai_scan_endpoint",
-            "line": 1098,
+            "line": 1116,
             "is_async": false
           },
           {
             "name": "test_process_manager_ai_query_endpoint",
             "qualified_name": "test_process_manager_ai_query_endpoint",
-            "line": 1113,
+            "line": 1131,
             "is_async": false
           },
           {
             "name": "test_process_manager_export_endpoint",
             "qualified_name": "test_process_manager_export_endpoint",
-            "line": 1130,
+            "line": 1148,
             "is_async": false
           },
           {
             "name": "test_strix_status_endpoint",
             "qualified_name": "test_strix_status_endpoint",
-            "line": 1154,
+            "line": 1172,
             "is_async": false
           },
           {
             "name": "test_strix_proxy_ai_analyze_endpoint",
             "qualified_name": "test_strix_proxy_ai_analyze_endpoint",
-            "line": 1172,
+            "line": 1190,
             "is_async": false
           },
           {
             "name": "test_strix_todo_ai_generate_endpoint",
             "qualified_name": "test_strix_todo_ai_generate_endpoint",
-            "line": 1251,
+            "line": 1269,
             "is_async": false
           },
           {
             "name": "test_strix_export_endpoint",
             "qualified_name": "test_strix_export_endpoint",
-            "line": 1280,
+            "line": 1298,
             "is_async": false
           },
           {
             "name": "test_strix_security_hardening_disabled_endpoints",
             "qualified_name": "test_strix_security_hardening_disabled_endpoints",
-            "line": 1301,
+            "line": 1319,
             "is_async": false
           }
         ],
@@ -32756,7 +32804,8 @@
           "app.services.process_manager_service",
           "fastapi.testclient",
           "json",
-          "pytest"
+          "pytest",
+          "shutil"
         ],
         "control_mentions": []
       },
@@ -33424,97 +33473,97 @@
           {
             "name": "test_01_unrestricted_disabled_when_configuration_absent",
             "qualified_name": "test_01_unrestricted_disabled_when_configuration_absent",
-            "line": 167,
+            "line": 173,
             "is_async": false
           },
           {
             "name": "test_02_auto_and_placeholder_acks_never_authorize",
             "qualified_name": "test_02_auto_and_placeholder_acks_never_authorize",
-            "line": 185,
+            "line": 191,
             "is_async": false
           },
           {
             "name": "test_03_rejected_in_production_and_host_deployments",
             "qualified_name": "test_03_rejected_in_production_and_host_deployments",
-            "line": 198,
+            "line": 204,
             "is_async": false
           },
           {
             "name": "test_04_unrestricted_configuration_cannot_bypass_toolspec",
             "qualified_name": "test_04_unrestricted_configuration_cannot_bypass_toolspec",
-            "line": 270,
+            "line": 276,
             "is_async": false
           },
           {
             "name": "test_05_unknown_and_unregistered_tools_rejected",
             "qualified_name": "test_05_unknown_and_unregistered_tools_rejected",
-            "line": 304,
+            "line": 310,
             "is_async": false
           },
           {
             "name": "test_06_safe_read_cannot_authorize_arbitrary_or_downgraded_commands",
             "qualified_name": "test_06_safe_read_cannot_authorize_arbitrary_or_downgraded_commands",
-            "line": 318,
+            "line": 324,
             "is_async": false
           },
           {
             "name": "test_07_host_impacting_operations_classified_and_process_pool_denied",
             "qualified_name": "test_07_host_impacting_operations_classified_and_process_pool_denied",
-            "line": 360,
+            "line": 367,
             "is_async": false
           },
           {
             "name": "test_08_hitl_cannot_be_disabled_by_unrestricted_or_skip_hitl",
             "qualified_name": "test_08_hitl_cannot_be_disabled_by_unrestricted_or_skip_hitl",
-            "line": 396,
+            "line": 404,
             "is_async": true
           },
           {
             "name": "test_09_invalid_expired_and_unbound_tokens_fail_closed",
             "qualified_name": "test_09_invalid_expired_and_unbound_tokens_fail_closed",
-            "line": 428,
+            "line": 436,
             "is_async": true
           },
           {
             "name": "test_10_single_use_and_production_separation_of_duties",
             "qualified_name": "test_10_single_use_and_production_separation_of_duties",
-            "line": 538,
+            "line": 546,
             "is_async": true
           },
           {
             "name": "test_11_legitimate_safe_read_operations_work",
             "qualified_name": "test_11_legitimate_safe_read_operations_work",
-            "line": 613,
+            "line": 621,
             "is_async": true
           },
           {
             "name": "test_12_authorized_firewall_and_host_control_paths_gated",
             "qualified_name": "test_12_authorized_firewall_and_host_control_paths_gated",
-            "line": 638,
+            "line": 647,
             "is_async": false
           },
           {
             "name": "test_13_build_command_does_not_wrap_non_builtin_operator_tokens",
             "qualified_name": "test_13_build_command_does_not_wrap_non_builtin_operator_tokens",
-            "line": 682,
+            "line": 691,
             "is_async": false
           },
           {
             "name": "test_13_build_command_preserves_explicit_shell_builtins",
             "qualified_name": "test_13_build_command_preserves_explicit_shell_builtins",
-            "line": 690,
+            "line": 699,
             "is_async": false
           },
           {
             "name": "test_14_exec_gate_rejects_standalone_shell_operators_and_blocks_escalation",
             "qualified_name": "test_14_exec_gate_rejects_standalone_shell_operators_and_blocks_escalation",
-            "line": 712,
+            "line": 721,
             "is_async": true
           },
           {
             "name": "test_15_legitimate_data_and_scoped_constructs_not_rejected_for_operators",
             "qualified_name": "test_15_legitimate_data_and_scoped_constructs_not_rejected_for_operators",
-            "line": 725,
+            "line": 734,
             "is_async": false
           }
         ],
@@ -42411,10 +42460,10 @@
       "rel_path": "backend/Dockerfile",
       "category": "Other / Miscellaneous",
       "language": "No Extension",
-      "size_bytes": 386,
-      "line_count": 16,
+      "size_bytes": 420,
+      "line_count": 18,
       "is_binary": false,
-      "sha256": "5337fbbfa0fbda860045e2510b4216d1bbe3821e411a96cb0b80bacc6594c93d"
+      "sha256": "2ff3d516e4a76d55db60eab60bf96fd916db5e1ce9ce18e1d31012abdf0e5635"
     },
     {
       "rel_path": "backend/access_control_report.json",
@@ -147735,6 +147784,15 @@
       "sha256": "856d3f93c6d35818dece2e22fe70e9fab4020d0e2f895c458cfd8bb594f1f6b1"
     },
     {
+      "rel_path": "backend/tests/test_cyberai_cli.py",
+      "category": "Backend Tests & Test Fixtures",
+      "language": "Python",
+      "size_bytes": 4411,
+      "line_count": 116,
+      "is_binary": false,
+      "sha256": "f49051eb69bf523d1af97e9003f36f7aa246c9dbef794e26abcedff4e34d2209"
+    },
+    {
       "rel_path": "backend/tests/test_db_backup_recovery.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
@@ -150184,12 +150242,12 @@
     },
     {
       "rel_path": "cyberai",
-      "category": "Root Shell Scripts / CLI",
+      "category": "Other / Miscellaneous",
       "language": "Shell / CLI",
-      "size_bytes": 3879,
-      "line_count": 115,
+      "size_bytes": 11483,
+      "line_count": 345,
       "is_binary": false,
-      "sha256": "6a2af3a5ae19ede3532c8d3e86f7c4000f8c85830701e61ba33c723ca223ed38"
+      "sha256": "a870e01a2edd0c452e0280c0071d9ee8a9a5bc9957f5b78ea4d9d5d71c0f257b"
     },
     {
       "rel_path": "cyberai-frontend/.dockerignore",
@@ -151908,7 +151966,7 @@
       "size_bytes": 2580,
       "line_count": 108,
       "is_binary": false,
-      "sha256": "adf5170ba2b008bfeb9de904a0492ee288850ddd7b0d85dd9b81bb8d41771c13"
+      "sha256": "276321016a43b19e2589aa43d00e630e00b565f75e2f1695ea6d2c3bdf8aa40d"
     },
     {
       "rel_path": "docker/browser-sidecar/Dockerfile",
@@ -152967,10 +153025,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45297582,
-      "line_count": 545407,
+      "size_bytes": 45298024,
+      "line_count": 545411,
       "is_binary": false,
-      "sha256": "a503f1b9cc44794128ba279a640ea6e66106c63438ef53ffbe9e5f5a42b241b7"
+      "sha256": "6cfa14c430e454366269a2544f1c6a34b70b4efa304ff3567611b2afc0362a78"
     },
     {
       "rel_path": "sitayeb.txt",

@@ -3,46 +3,254 @@
 AegisCore CLI — Control the platform from the terminal.
 Usage:  cyberai <command> [options]
 
-Commands:
-  scan <target>       Run nmap scan on target
-  nikto <target>      Run nikto web scan
-  sqlmap <target>     Run sqlmap on target URL
-  enum4linux <target> Run enum4linux on target
-  gobuster <target>   Run gobuster directory scan
-  whatweb <target>    Run whatweb fingerprinting
-  chat <message>      Send a message to the AI agent
-  status              Check backend health
-  help                Show this help
+Authentication & Tenant Commands:
+  login [username]             Sign in and cache JWT + active org/workspace
+  tenant [--org ID] [--ws ID]  Show or switch active organization/workspace
+  logout                       Remove saved CLI session credentials
+
+Assessment & Operations Commands:
+  status                       Check backend health
+  tools                        Check installed Kali security tool availability
+  scan <target> [quick|full]   Run nmap scan on target
+  nikto <target>               Run nikto web scan
+  sqlmap <target>              Run sqlmap on target URL
+  gobuster <target>            Run gobuster directory scan
+  whatweb <target>             Run whatweb fingerprinting
+  ffuf <target>                Run ffuf web fuzzing
+  chat <message>               Send a message to the AI agent
+  help                         Show this help
 """
-import sys
+from __future__ import annotations
+
+import getpass
 import json
-import urllib.request
+import os
+import stat
+import sys
+import urllib.error
 import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, Optional
 
-API = "http://localhost:8005/api/v1"
+DEFAULT_API = "http://127.0.0.1:8005/api/v1"
 
-def api_call(method, path, data=None):
-    url = f"{API}{path}"
-    headers = {"Content-Type": "application/json"}
-    body = json.dumps(data).encode() if data else None
+
+def get_api_base() -> str:
+    return (os.environ.get("AEGISCORE_API_URL") or DEFAULT_API).rstrip("/")
+
+
+def get_session_path() -> Path:
+    custom = os.environ.get("AEGISCORE_SESSION_FILE", "").strip()
+    if custom:
+        return Path(custom).expanduser()
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    base = Path(xdg).expanduser() if xdg else Path.home() / ".config"
+    return base / "cyberai" / "session.json"
+
+
+def load_session() -> Dict[str, Any]:
+    path = get_session_path()
+    data: Dict[str, Any] = {}
+    if path.exists():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except Exception:
+            data = {}
+    if os.environ.get("AEGISCORE_TOKEN"):
+        data["access_token"] = os.environ["AEGISCORE_TOKEN"]
+    if os.environ.get("AEGISCORE_ORG_ID"):
+        data["organization_id"] = os.environ["AEGISCORE_ORG_ID"]
+    if os.environ.get("AEGISCORE_WS_ID"):
+        data["workspace_id"] = os.environ["AEGISCORE_WS_ID"]
+    return data
+
+
+def save_session(session: Dict[str, Any]) -> Path:
+    path = get_session_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(session, handle, indent=2)
+            handle.write("\n")
+    finally:
+        try:
+            os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+        except OSError:
+            pass
+    return path
+
+
+def clear_session() -> bool:
+    path = get_session_path()
+    if path.exists():
+        path.unlink()
+        return True
+    return False
+
+
+def build_auth_headers(session: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+    sess = session if session is not None else load_session()
+    headers: Dict[str, str] = {}
+    token = str(sess.get("access_token") or "").strip()
+    org_id = str(sess.get("organization_id") or "").strip()
+    ws_id = str(sess.get("workspace_id") or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if org_id:
+        headers["X-Organization-ID"] = org_id
+    if ws_id:
+        headers["X-Workspace-ID"] = ws_id
+    return headers
+
+
+def api_call(
+    method: str,
+    path: str,
+    data: Optional[Dict[str, Any]] = None,
+    *,
+    form_data: Optional[Dict[str, str]] = None,
+    auth: bool = True,
+    session: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    api_base = get_api_base()
+    url = f"{api_base}{path}"
+    headers: Dict[str, str] = {}
+    if auth:
+        headers.update(build_auth_headers(session))
+
+    body: Optional[bytes] = None
+    if form_data is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        body = urllib.parse.urlencode(form_data).encode("utf-8")
+    elif data is not None:
+        headers["Content-Type"] = "application/json"
+        body = json.dumps(data).encode("utf-8")
+
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode())
+            raw = resp.read().decode("utf-8")
+            return json.loads(raw) if raw.strip() else {}
     except urllib.error.HTTPError as e:
-        err = e.read().decode()
-        print(f"HTTP {e.code}: {err}", file=sys.stderr)
+        err = e.read().decode("utf-8", errors="replace")
+        if e.code == 401:
+            print(
+                f"HTTP 401 Unauthorized: {err}\n"
+                "Run './cyberai login <username>' or set AEGISCORE_TOKEN.",
+                file=sys.stderr,
+            )
+        else:
+            print(f"HTTP {e.code}: {err}", file=sys.stderr)
         sys.exit(1)
     except urllib.error.URLError as e:
         print(f"Connection failed: {e.reason}", file=sys.stderr)
-        print(f"Is the backend running at {API}?", file=sys.stderr)
+        print(f"Is the backend running at {api_base}?", file=sys.stderr)
         sys.exit(1)
+
+
+def _select_default_tenant(ctx: Dict[str, Any]) -> tuple[Optional[str], Optional[str]]:
+    active = ctx.get("active_context") or {}
+    org_id = active.get("organization_id")
+    ws_id = active.get("workspace_id")
+    user = ctx.get("user") or {}
+    if not org_id:
+        orgs = ctx.get("organizations") or []
+        org_id = user.get("default_org_id") or (orgs[0]["id"] if orgs else None)
+    if not ws_id and org_id:
+        workspaces = [w for w in (ctx.get("workspaces") or []) if w.get("organization_id") == org_id]
+        default_ws = user.get("default_ws_id")
+        if default_ws and any(w.get("id") == default_ws for w in workspaces):
+            ws_id = default_ws
+        elif workspaces:
+            ws_id = workspaces[0]["id"]
+    return org_id, ws_id
+
+
+def cmd_login(args):
+    username = args[0] if args else input("Username: ").strip()
+    password = os.environ.get("AEGISCORE_CLI_PASSWORD") or getpass.getpass("Password: ")
+    tok = api_call(
+        "POST",
+        "/auth/login",
+        form_data={"username": username, "password": password},
+        auth=False,
+    )
+    session: Dict[str, Any] = {
+        "api_url": get_api_base(),
+        "username": username,
+        "role": tok.get("role"),
+        "access_token": tok["access_token"],
+    }
+    ctx = api_call("GET", "/auth/context", session=session)
+    org_id, ws_id = _select_default_tenant(ctx)
+    if org_id:
+        session["organization_id"] = org_id
+    if ws_id:
+        session["workspace_id"] = ws_id
+    saved_path = save_session(session)
+    print(f"Authenticated as '{username}' (role={tok.get('role')}).")
+    print(f"Organization: {org_id or 'none'} | Workspace: {ws_id or 'none'}")
+    print(f"Session saved: {saved_path}")
+
+
+def cmd_tenant(args):
+    session = load_session()
+    org_override: Optional[str] = None
+    ws_override: Optional[str] = None
+    i = 0
+    while i < len(args):
+        if args[i] == "--org" and i + 1 < len(args):
+            org_override = args[i + 1]
+            i += 2
+        elif args[i] == "--ws" and i + 1 < len(args):
+            ws_override = args[i + 1]
+            i += 2
+        else:
+            print(f"Unknown tenant argument: {args[i]}", file=sys.stderr)
+            sys.exit(1)
+
+    if org_override is not None:
+        session["organization_id"] = org_override
+    if ws_override is not None:
+        session["workspace_id"] = ws_override
+
+    ctx = api_call("GET", "/auth/context", session=session)
+    if org_override is not None or ws_override is not None:
+        save_session(session)
+        print("Updated active CLI tenant selection.")
+
+    active = ctx.get("active_context") or {}
+    print(f"Active Org: {active.get('organization_id') or session.get('organization_id') or 'unset'}")
+    print(f"Active WS:  {active.get('workspace_id') or session.get('workspace_id') or 'unset'}")
+    for org in ctx.get("organizations") or []:
+        print(f"  Org: {org['id']} ({org['name']}, role={org['role']})")
+    for ws in ctx.get("workspaces") or []:
+        print(f"  WS:  {ws['id']} ({ws['name']}, org={ws['organization_id']}, role={ws['role']})")
+
+
+def cmd_logout(args):
+    if clear_session():
+        print("Cleared saved CLI session.")
+    else:
+        print("No saved CLI session found.")
+
+
+def cmd_tools(args):
+    result = api_call("GET", "/red/tools/status")
+    print(json.dumps(result, indent=2))
+
 
 def cmd_scan(args):
     target = args[0] if args else input("Target: ")
-    scan_type = "quick"
-    if len(args) > 1:
-        scan_type = args[1]
+    scan_type = args[1] if len(args) > 1 else "quick"
     result = api_call("POST", "/red/nmap", {"target": target, "scan_type": scan_type})
     print(f"\n=== Scan Results for {target} ===")
     ports = result.get("ports", [])
@@ -54,27 +262,40 @@ def cmd_scan(args):
         print("  No open ports found.")
     print(json.dumps(result.get("vulnerabilities", []), indent=2))
 
+
 def cmd_nikto(args):
     target = args[0] if args else input("Target URL: ")
-    if not target.startswith("http"):
+    if not target.startswith(("http://", "https://")):
         target = f"http://{target}"
     result = api_call("POST", "/red/nikto", {"target": target})
     print(result.get("output", "")[:2000])
+
 
 def cmd_sqlmap(args):
     target = args[0] if args else input("Target URL: ")
     result = api_call("POST", "/red/sqlmap", {"target": target})
     print(result.get("output", "")[:2000])
 
+
 def cmd_gobuster(args):
     target = args[0] if args else input("Target: ")
     result = api_call("POST", "/red/gobuster", {"target": target})
     print(result.get("output", "")[:2000])
 
+
 def cmd_whatweb(args):
     target = args[0] if args else input("Target: ")
     result = api_call("POST", "/red/whatweb", {"target": target})
     print(result.get("output", "")[:2000])
+
+
+def cmd_ffuf(args):
+    target = args[0] if args else input("Target URL: ")
+    if not target.startswith(("http://", "https://")):
+        target = f"http://{target}"
+    result = api_call("POST", "/red/ffuf", {"target": target})
+    print(result.get("output", "")[:2000])
+
 
 def cmd_chat(args):
     message = " ".join(args) if args else input("Message: ")
@@ -82,21 +303,29 @@ def cmd_chat(args):
     print(f"\n[{result.get('status', 'response')}]")
     print(result.get("response", "No response"))
 
+
 def cmd_status(args):
-    result = api_call("GET", "/health")
+    result = api_call("GET", "/health", auth=False)
     print(f"Status: {result.get('status')}")
     print(f"Version: {result.get('version')}")
     print(f"Engine: {result.get('engine')}")
 
+
 COMMANDS = {
+    "login": cmd_login,
+    "tenant": cmd_tenant,
+    "logout": cmd_logout,
+    "status": cmd_status,
+    "tools": cmd_tools,
     "scan": cmd_scan,
     "nikto": cmd_nikto,
     "sqlmap": cmd_sqlmap,
     "gobuster": cmd_gobuster,
     "whatweb": cmd_whatweb,
+    "ffuf": cmd_ffuf,
     "chat": cmd_chat,
-    "status": cmd_status,
 }
+
 
 def main():
     if len(sys.argv) < 2 or sys.argv[1] in ("help", "--help", "-h"):
@@ -110,6 +339,7 @@ def main():
         sys.exit(1)
 
     COMMANDS[cmd](sys.argv[2:])
+
 
 if __name__ == "__main__":
     main()
