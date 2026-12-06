@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { Zap, Power, Lock } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Zap, Power, Lock, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import AIChat from './AIChat';
 import ApprovalModal from './ApprovalModal';
 import SudoPasswordModal from './SudoPasswordModal';
 import ConfirmDialog from './ConfirmDialog';
+import CommandPalette from './CommandPalette';
 import LeftSidebar from './LeftSidebar';
 import TopHudBar from './TopHudBar';
 import DefaultSocContent from './DefaultSocContent';
@@ -56,6 +57,7 @@ export default function CommandCenter({
   const {
     activeContext,
     effectivePermissions,
+    tenantLoading,
     tenantSelectionRequired,
     tenantEpoch,
     isDemoMode,
@@ -69,6 +71,46 @@ export default function CommandCenter({
   const [discoveredAssets, setDiscoveredAssets] = useState<any[]>([]);
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [riskHistory, setRiskHistory] = useState<any[]>([]);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('cyberai_ai_drawer');
+      return saved !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleDrawer = useCallback(() => {
+    setDrawerOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('cyberai_ai_drawer', String(next));
+      } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
+        e.preventDefault();
+        toggleDrawer();
+      }
+    };
+    const onAsk = () => {
+      setDrawerOpen(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('cyberai:ask', onAsk);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('cyberai:ask', onAsk);
+    };
+  }, [toggleDrawer]);
 
   const canReadAssets = !isDemoMode && hasAnyPermission(effectivePermissions, [Permission.SCAN_READ, Permission.WS_READ]);
   const canReadRisk = !isDemoMode && hasAnyPermission(effectivePermissions, [Permission.ORG_READ, Permission.WS_READ, Permission.INCIDENT_READ]);
@@ -76,6 +118,11 @@ export default function CommandCenter({
   const canAbortNexus = !isDemoMode && hasPermission(effectivePermissions, Permission.NEXUS_MISSION_ABORT);
   const canApproveHitl = !isDemoMode && hasPermission(effectivePermissions, Permission.NEXUS_HITL_APPROVE);
   const canSubmitSudo = !isDemoMode && hasAnyPermission(effectivePermissions, [Permission.EXECGATE_TERMINAL, Permission.EXECGATE_TIER3_RUN]);
+  const canConfigure =
+    !isDemoMode &&
+    (hasAnyPermission(effectivePermissions, [Permission.ORG_UPDATE, Permission.VAULT_METADATA_READ]) ||
+      (!!activeContext?.workspace_id &&
+        hasAnyPermission(effectivePermissions, [Permission.WS_WHITELIST_READ, Permission.WS_WHITELIST_UPDATE])));
 
   // Reset tenant-scoped component state immediately on tenant switch
   useEffect(() => {
@@ -237,6 +284,7 @@ export default function CommandCenter({
         stats={stats}
         onNavigate={setTab}
         onReport={onReport}
+        onOpenPalette={() => setPaletteOpen(true)}
         riskChartData={riskHistory}
       />
 
@@ -251,9 +299,12 @@ export default function CommandCenter({
           onOpenModal={openModal}
           onSwitchModel={handleSwitchModel}
           onLogout={onLogout}
+          onOpenPalette={() => setPaletteOpen(true)}
+          drawerOpen={drawerOpen}
+          onToggleDrawer={toggleDrawer}
         />
 
-        <div className="flex-1 overflow-y-auto p-8 relative z-10 custom-scrollbar animate-fade-slide">
+        <div className="flex-1 overflow-y-auto p-6 lg:p-8 relative z-10 custom-scrollbar animate-fade-slide">
           {activeTab === 'soc' ? (
             <DefaultSocContent
               stats={stats}
@@ -268,48 +319,90 @@ export default function CommandCenter({
         </div>
       </div>
 
-      <div className="w-[30%] glass border-l border-white/5 flex flex-col z-10 overflow-hidden shadow-2xl">
-        <div className="p-4 border-b border-white/5 flex justify-between items-center shrink-0 bg-ink/20">
-          <h3 className="font-bold flex items-center gap-2 text-xs uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400">
-            <Zap className="w-4 h-4 text-cyan-400 animate-neural-pulse" />
-            Neural Brain: AegisCore
-          </h3>
-          <div className="flex items-center gap-2">
-            {missionActive && canAbortNexus && (
+      {drawerOpen ? (
+        <aside className="w-[340px] xl:w-[390px] shrink-0 glass border-l border-white/5 flex flex-col z-10 overflow-hidden shadow-2xl transition-all">
+          <div className="p-4 border-b border-white/5 flex justify-between items-center shrink-0 bg-ink/20 gap-2">
+            <h3 className="font-bold flex items-center gap-2 text-xs uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 truncate">
+              <Zap className="w-4 h-4 text-cyan-400 animate-neural-pulse shrink-0" />
+              Neural Brain: AegisCore
+            </h3>
+            <div className="flex items-center gap-2 shrink-0">
+              {missionActive && canAbortNexus && (
+                <button
+                  onClick={stopMission}
+                  disabled={missionBusy}
+                  className="px-2 py-1 bg-alert-red/20 hover:bg-alert-red/40 text-alert-red border border-alert-red/40 rounded text-[9px] font-black uppercase tracking-widest transition-all shadow-[0_0_10px_rgba(255,34,85,0.2)] disabled:opacity-50 flex items-center gap-1"
+                >
+                  <Power className="w-3 h-3" />
+                  {missionBusy ? 'Stopping...' : 'Stop Mission'}
+                </button>
+              )}
+              <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold animate-heartbeat ${backendOnline && !isDemoMode ? 'bg-cyber-lime/10 text-cyber-lime border border-cyber-lime/30' : 'bg-alert-red/10 text-alert-red border border-alert-red/30'}`}>
+                {isDemoMode ? 'DEMO MODE' : backendOnline ? 'LIVE AGENT' : 'AGENT OFFLINE'}
+              </span>
               <button
-                onClick={stopMission}
-                disabled={missionBusy}
-                className="px-2 py-1 bg-alert-red/20 hover:bg-alert-red/40 text-alert-red border border-alert-red/40 rounded text-[9px] font-black uppercase tracking-widest transition-all shadow-[0_0_10px_rgba(255,34,85,0.2)] disabled:opacity-50 flex items-center gap-1"
+                type="button"
+                onClick={toggleDrawer}
+                aria-label="Collapse AI Drawer"
+                title="Collapse AI Assistant (Ctrl+\)"
+                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors"
               >
-                <Power className="w-3 h-3" />
-                {missionBusy ? 'Stopping...' : 'Stop Mission'}
+                <PanelRightClose className="w-4 h-4" />
               </button>
-            )}
-            <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold animate-heartbeat ${backendOnline && !isDemoMode ? 'bg-cyber-lime/10 text-cyber-lime border border-cyber-lime/30' : 'bg-alert-red/10 text-alert-red border border-alert-red/30'}`}>
-              {isDemoMode ? 'DEMO MODE' : backendOnline ? 'LIVE AGENT' : 'AGENT OFFLINE'}
-            </span>
-          </div>
-        </div>
-        <div className="flex-1 overflow-hidden">
-          {canReadNexus ? (
-            <AIChat call={call} model={config?.model} config={config} backendOnline={backendOnline} wsConnected={wsConnected} />
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center p-6 text-center text-slate-400 space-y-3">
-              <Lock className="w-8 h-8 text-slate-600" />
-              <div className="text-xs font-black uppercase tracking-widest text-slate-300">
-                NEXUS Assistant Unavailable
-              </div>
-              <p className="text-[11px] font-mono text-slate-500 max-w-xs">
-                {isDemoMode
-                  ? 'Isolated demo mode cannot access live NEXUS operations.'
-                  : tenantSelectionRequired
-                  ? 'Select an active Organization and Workspace to initialize NEXUS.'
-                  : 'Requires workspace permission nexus:mission:read.'}
-              </p>
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+          <div className="flex-1 overflow-hidden">
+            {canReadNexus ? (
+              <AIChat call={call} model={config?.model} config={config} backendOnline={backendOnline} wsConnected={wsConnected} />
+            ) : (
+              <div className="h-full flex flex-col items-center justify-center p-6 text-center text-slate-400 space-y-3">
+                <Lock className="w-8 h-8 text-slate-600" />
+                <div className="text-xs font-black uppercase tracking-widest text-slate-300">
+                  NEXUS Assistant Unavailable
+                </div>
+                <p className="text-[11px] font-mono text-slate-400 max-w-xs">
+                  {isDemoMode
+                    ? 'Isolated demo mode cannot access live NEXUS operations.'
+                    : tenantSelectionRequired
+                    ? 'Select an active Organization and Workspace to initialize NEXUS.'
+                    : 'Requires workspace permission nexus:mission:read.'}
+                </p>
+              </div>
+            )}
+          </div>
+        </aside>
+      ) : (
+        <aside className="w-11 shrink-0 bg-deep/90 border-l border-slate-800/70 flex flex-col items-center py-4 gap-3 z-10">
+          <button
+            type="button"
+            onClick={toggleDrawer}
+            aria-label="Expand AI Drawer"
+            title="Expand Neural Brain: AegisCore (Ctrl+\)"
+            className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20 transition-colors"
+          >
+            <PanelRightOpen className="w-4 h-4" />
+          </button>
+          <span
+            className="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-400 select-none"
+            style={{ writingMode: 'vertical-rl' }}
+          >
+            Neural Brain: AegisCore
+          </span>
+        </aside>
+      )}
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        effectivePermissions={effectivePermissions}
+        failClosed={tenantLoading || isDemoMode || !activeContext}
+        canConfigure={canConfigure}
+        onNavigate={setTab}
+        onReport={onReport}
+        onOpenSettings={openModal}
+        onToggleDrawer={toggleDrawer}
+        drawerOpen={drawerOpen}
+      />
 
       {canApproveHitl && (
         <ApprovalModal

@@ -2,18 +2,18 @@
   "requirement_id": "REQ-FE-03",
   "verification_level": "static",
   "verification_command": "cd cyberai-frontend && npm run build",
-  "executed_at": "2026-12-06T23:09:08.200638+00:00",
-  "source_revision": "3a4fa863914eda911b9e3dee304202904d5cadd5",
+  "executed_at": "2026-12-06T23:36:16.369938+00:00",
+  "source_revision": "1d4ea660fb40c21320c3f8bff7c1cfb7b1dcc1c8",
   "source_fingerprints": {
     "cyberai-frontend/vite.config.js": "357570adc245155913491c1c2d23961307bce4badb1b26e5ed21fe2159b9d23a",
-    "cyberai-frontend/src/": "e6314e4676e6a692c3234fac3bd298ce0440cd90b7f5d8467c6a4be25cf22afb"
+    "cyberai-frontend/src/": "c230afeb393f3991eced05bb7cf78b3becc8af00a7f57a19dc20a8365a413d02"
   },
   "duration_sec": 3.956,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 0,
   "assertions_verified": true,
-  "output_summary": "- Using dynamic import() to code-split the application | - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting | - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+  "output_summary": "vite build succeeded in 2.97s cleanly compiling production chunks.",
   "environment": {
     "os": "Linux",
     "python": "3.13"

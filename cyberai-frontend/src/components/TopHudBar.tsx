@@ -1,5 +1,8 @@
 import React from 'react';
-import { Cpu, Zap, Globe, Shield, ShieldAlert, Settings, Lock, AlertTriangle, Building2, FolderKanban, LogOut } from 'lucide-react';
+import {
+  Cpu, Zap, Globe, Shield, ShieldAlert, Settings, Lock, AlertTriangle,
+  Building2, FolderKanban, LogOut, Search, PanelRightClose, PanelRightOpen,
+} from 'lucide-react';
 import { useTenant } from '../context/TenantContext';
 import { Permission, hasAnyPermission } from '../utils/permissions';
 import type { UserInfo } from '../types/tenant';
@@ -14,6 +17,9 @@ interface TopHudBarProps {
   onOpenModal: () => void;
   onSwitchModel: (id: string) => void;
   onLogout?: () => void;
+  onOpenPalette?: () => void;
+  drawerOpen?: boolean;
+  onToggleDrawer?: () => void;
 }
 
 const MODELS = [
@@ -35,6 +41,9 @@ export default function TopHudBar({
   onOpenModal,
   onSwitchModel,
   onLogout,
+  onOpenPalette,
+  drawerOpen = true,
+  onToggleDrawer,
 }: TopHudBarProps) {
   const {
     organizations,
@@ -176,65 +185,102 @@ export default function TopHudBar({
         </div>
       </div>
 
-      {/* Row 2: Dedicated Tenant Context Selectors (Organization & Workspace) */}
-      {!isDemoMode && user && (
-        <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-800/40 min-w-0 w-full">
-          <div className="flex items-center gap-1.5 bg-ink/80 border border-slate-700/60 rounded-lg px-2.5 py-1 min-w-0 flex-1 sm:flex-initial sm:max-w-[230px]">
-            <Building2 className="w-3 h-3 text-nexus-blue shrink-0" />
-            <select
-              aria-label="Organization"
-              value={selectedOrgId}
-              disabled={tenantLoading || organizations.length === 0}
-              onChange={(e) => {
-                if (e.target.value) void selectOrganization(e.target.value);
-              }}
-              className="bg-transparent text-[10px] font-mono text-white outline-none cursor-pointer disabled:opacity-50 min-w-0 w-full truncate"
-            >
-              {organizations.length === 0 ? (
-                <option value="" className="bg-slate-900">No Organization</option>
-              ) : (
-                <>
-                  {!selectedOrgId && <option value="" className="bg-slate-900">Select Org...</option>}
-                  {organizations.map((org) => (
-                    <option key={org.id} value={org.id} className="bg-slate-900">
-                      {org.name} ({org.role})
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
-          </div>
+      {/* Row 2: Tenant Context Selectors & Workspace Comfort Utilities */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/40 min-w-0 w-full">
+        {!isDemoMode && user ? (
+          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 bg-ink/80 border border-slate-700/60 rounded-lg px-2.5 py-1 min-w-0 flex-1 sm:flex-initial sm:max-w-[230px]">
+              <Building2 className="w-3.5 h-3.5 text-nexus-blue shrink-0" />
+              <select
+                aria-label="Organization"
+                value={selectedOrgId}
+                disabled={tenantLoading || organizations.length === 0}
+                onChange={(e) => {
+                  if (e.target.value) void selectOrganization(e.target.value);
+                }}
+                className="bg-transparent text-[11px] font-mono text-white outline-none cursor-pointer disabled:opacity-50 min-w-0 w-full truncate"
+              >
+                {organizations.length === 0 ? (
+                  <option value="" className="bg-slate-900">No Organization</option>
+                ) : (
+                  <>
+                    {!selectedOrgId && <option value="" className="bg-slate-900">Select Org...</option>}
+                    {organizations.map((org) => (
+                      <option key={org.id} value={org.id} className="bg-slate-900">
+                        {org.name} ({org.role})
+                      </option>
+                    ))}
+                  </>
+                )}
+              </select>
+            </div>
 
-          <div className="flex items-center gap-1.5 bg-ink/80 border border-slate-700/60 rounded-lg px-2.5 py-1 min-w-0 flex-1 sm:flex-initial sm:max-w-[240px]">
-            <FolderKanban className="w-3 h-3 text-cyan-400 shrink-0" />
-            <select
-              aria-label="Workspace"
-              value={selectedWsId}
-              disabled={tenantLoading || !selectedOrgId || orgWorkspaces.length === 0}
-              onChange={(e) => {
-                const next = e.target.value || null;
-                void selectWorkspace(next);
-              }}
-              className="bg-transparent text-[10px] font-mono text-white outline-none cursor-pointer disabled:opacity-50 min-w-0 w-full truncate"
-            >
-              {!selectedOrgId ? (
-                <option value="" className="bg-slate-900">Select Org First</option>
-              ) : orgWorkspaces.length === 0 ? (
-                <option value="" className="bg-slate-900">No Workspace Access</option>
-              ) : (
-                <>
-                  <option value="" className="bg-slate-900">Org Scope Only</option>
-                  {orgWorkspaces.map((ws) => (
-                    <option key={ws.id} value={ws.id} className="bg-slate-900">
-                      {ws.name} ({ws.role})
-                    </option>
-                  ))}
-                </>
-              )}
-            </select>
+            <div className="flex items-center gap-1.5 bg-ink/80 border border-slate-700/60 rounded-lg px-2.5 py-1 min-w-0 flex-1 sm:flex-initial sm:max-w-[240px]">
+              <FolderKanban className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <select
+                aria-label="Workspace"
+                value={selectedWsId}
+                disabled={tenantLoading || !selectedOrgId || orgWorkspaces.length === 0}
+                onChange={(e) => {
+                  const next = e.target.value || null;
+                  void selectWorkspace(next);
+                }}
+                className="bg-transparent text-[11px] font-mono text-white outline-none cursor-pointer disabled:opacity-50 min-w-0 w-full truncate"
+              >
+                {!selectedOrgId ? (
+                  <option value="" className="bg-slate-900">Select Org First</option>
+                ) : orgWorkspaces.length === 0 ? (
+                  <option value="" className="bg-slate-900">No Workspace Access</option>
+                ) : (
+                  <>
+                    <option value="" className="bg-slate-900">Org Scope Only</option>
+                    {orgWorkspaces.map((ws) => (
+                      <option key={ws.id} value={ws.id} className="bg-slate-900">
+                        {ws.name} ({ws.role})
+                      </option>
+                    ))}
+                  </>
+                )}
+              </select>
+            </div>
           </div>
-        </div>
-      )}
+        ) : <div />}
+
+        {(onOpenPalette || onToggleDrawer) && (
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
+            {onOpenPalette && (
+              <button
+                type="button"
+                onClick={onOpenPalette}
+                aria-label="Quick Jump"
+                title="Quick Jump across tools & actions (Ctrl+K / Cmd+K)"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ink/80 border border-slate-700/70 hover:border-cyan-400/50 text-[11px] font-mono text-slate-300 hover:text-white transition-colors"
+              >
+                <Search className="w-3 h-3 text-cyan-400" />
+                <span className="hidden sm:inline">Quick Jump</span>
+                <kbd className="text-[10px] px-1 rounded bg-slate-800 text-slate-300 border border-slate-700">⌘K</kbd>
+              </button>
+            )}
+            {onToggleDrawer && (
+              <button
+                type="button"
+                onClick={onToggleDrawer}
+                aria-label="Toggle AI Assistant"
+                aria-pressed={drawerOpen}
+                title="Collapse or expand AegisCore AI Assistant (Ctrl+\)"
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono transition-colors ${
+                  drawerOpen
+                    ? 'bg-cyan-500/10 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/20'
+                    : 'bg-ink/80 border-slate-700/70 text-slate-300 hover:text-white hover:border-slate-500'
+                }`}
+              >
+                {drawerOpen ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{drawerOpen ? 'Hide AI' : 'Show AI'}</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </header>
   );
 }

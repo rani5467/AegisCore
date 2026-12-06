@@ -21,6 +21,7 @@ import {
 } from './services/api';
 import { Shield, Lock, CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 import ErrorBoundary from './components/ErrorBoundary';
+import SkeletonLoader from './components/SkeletonLoader';
 import { TenantProvider } from './context/TenantContext';
 import { Permission, PermissionKey, hasAnyPermission, hasPermission } from './utils/permissions';
 import { isWsEventForCurrentTenant } from './utils/socPermissions';
@@ -68,6 +69,9 @@ const ADSecurity = lazy(() => import('./components/ADSecurity'));
 const ContainerSecurity = lazy(() => import('./components/ContainerSecurity'));
 const WirelessIoT = lazy(() => import('./components/WirelessIoT'));
 const FinalIntegration = lazy(() => import('./components/FinalIntegration'));
+const AutomationEngine = lazy(() => import('./components/AutomationEngine'));
+const VulnerabilityAggregator = lazy(() => import('./components/VulnerabilityAggregator'));
+const ReportGenerator = lazy(() => import('./components/ReportGenerator'));
 
 const TAB_REQUIRED_PERMISSIONS: Record<string, PermissionKey[]> = {
   dashboard: [Permission.ORG_READ, Permission.WS_READ, Permission.NEXUS_MISSION_READ],
@@ -109,6 +113,9 @@ const TAB_REQUIRED_PERMISSIONS: Record<string, PermissionKey[]> = {
   'container-security': [Permission.SCAN_LAUNCH_ACTIVE],
   'wireless-iot': [Permission.SCAN_LAUNCH_ACTIVE],
   'final-integration': [Permission.NEXUS_MISSION_PLAN],
+  automation: [Permission.AUTOMATION_RULE_READ],
+  'vuln-aggregator': [Permission.VULN_TRIAGE, Permission.SCAN_READ],
+  'report-generator': [Permission.VULN_EXPORT],
 };
 
 const EMPTY_STATS = {
@@ -418,7 +425,7 @@ function App() {
     }
 
     const commonProps = { call, backendOnline, onAsk: handleAsk };
-    const fallback = <div className="flex items-center justify-center h-64 text-slate-500 text-xs font-mono">Loading...</div>;
+    const fallback = <SkeletonLoader lines={6} className="my-4 p-4" />;
     switch (activeTab) {
       case 'dashboard': return <Suspense fallback={fallback}><Dashboard stats={stats} alerts={alerts} wsConnected={Boolean(wsConnected)} {...commonProps} /></Suspense>;
       case 'siem': return <Siem {...commonProps} />;
@@ -460,6 +467,9 @@ function App() {
       case 'container-security': return <Suspense fallback={fallback}><ContainerSecurity backendOnline={backendOnline} /></Suspense>;
       case 'wireless-iot': return <Suspense fallback={fallback}><WirelessIoT backendOnline={backendOnline} /></Suspense>;
       case 'final-integration': return <Suspense fallback={fallback}><FinalIntegration backendOnline={backendOnline} /></Suspense>;
+      case 'automation': return <Suspense fallback={fallback}><AutomationEngine backendOnline={backendOnline} /></Suspense>;
+      case 'vuln-aggregator': return <Suspense fallback={fallback}><VulnerabilityAggregator backendOnline={backendOnline} /></Suspense>;
+      case 'report-generator': return <Suspense fallback={fallback}><ReportGenerator backendOnline={backendOnline} /></Suspense>;
       default: return null;
     }
   };

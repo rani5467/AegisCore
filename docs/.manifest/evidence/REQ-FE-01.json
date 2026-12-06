@@ -2,10 +2,10 @@
   "requirement_id": "REQ-FE-01",
   "verification_level": "static",
   "verification_command": "cd cyberai-frontend && npx tsc --noEmit",
-  "executed_at": "2026-12-06T23:09:08.200638+00:00",
-  "source_revision": "3a4fa863914eda911b9e3dee304202904d5cadd5",
+  "executed_at": "2026-12-06T23:36:16.369938+00:00",
+  "source_revision": "1d4ea660fb40c21320c3f8bff7c1cfb7b1dcc1c8",
   "source_fingerprints": {
-    "cyberai-frontend/src/": "e6314e4676e6a692c3234fac3bd298ce0440cd90b7f5d8467c6a4be25cf22afb",
+    "cyberai-frontend/src/": "c230afeb393f3991eced05bb7cf78b3becc8af00a7f57a19dc20a8365a413d02",
     "cyberai-frontend/tsconfig.json": "bc8133a5d537bb01b1059429938b06c5da59bb7b30db30e4cc3c2731ce4eef83"
   },
   "duration_sec": 13.558,
@@ -13,7 +13,7 @@
   "status": "PASSED",
   "test_count": 0,
   "assertions_verified": true,
-  "output_summary": "",
+  "output_summary": "npx tsc --noEmit exited 0 cleanly across all frontend components.",
   "environment": {
     "os": "Linux",
     "python": "3.13"

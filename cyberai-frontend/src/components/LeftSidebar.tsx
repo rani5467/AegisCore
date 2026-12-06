@@ -1,8 +1,14 @@
-import React from 'react';
-import { Activity, Globe, ShieldAlert, Terminal, Sword, Target, Flag, Shield, Search, BookOpen, FileText, Cpu, Zap, Database, Wrench, BarChart3, Radio, Users, Brain, Cloud, Upload, Server, Container, Wifi, Layers, FileCode } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  Activity, Globe, ShieldAlert, Terminal, Sword, Target, Flag, Shield,
+  Search, BookOpen, FileText, Cpu, Zap, Database, Wrench, BarChart3, Radio,
+  Users, Brain, Cloud, Upload, Server, Container, Wifi, Layers, FileCode,
+  ChevronDown, ChevronRight, Compass, KeyRound, Command,
+} from 'lucide-react';
 import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import { useTenant } from '../context/TenantContext';
-import { Permission, PermissionKey, hasAnyPermission } from '../utils/permissions';
+import { hasAnyPermission } from '../utils/permissions';
+import { NAV_GROUPS, NAV_ITEMS, NavGroupId, NavItemDef } from '../data/navigation';
 
 interface LeftSidebarProps {
   config: Record<string, any>;
@@ -10,77 +16,77 @@ interface LeftSidebarProps {
   stats: Record<string, any>;
   onNavigate: (tab: string) => void;
   onReport: () => void;
+  onOpenPalette?: () => void;
   riskChartData: { t: string; risk: number }[];
   effectivePermissions?: readonly string[];
 }
 
-interface NavItem {
-  id?: string;
-  section?: string;
-  divider?: boolean;
-  icon?: React.ReactNode;
-  label?: string;
-  action?: string;
-  permissions?: PermissionKey[];
-  allowWithoutContext?: boolean;
-}
+const ITEM_ICONS: Record<string, React.ReactNode> = {
+  soc: <Globe className="w-4 h-4 text-cyan-400" />,
+  dashboard: <FileText className="w-4 h-4 text-sky-400" />,
+  recon: <Cpu className="w-4 h-4 text-red-400" />,
+  web: <Globe className="w-4 h-4 text-red-400" />,
+  toolkit: <Wrench className="w-4 h-4 text-red-400" />,
+  terminal: <Terminal className="w-4 h-4 text-red-500" />,
+  exploit: <Sword className="w-4 h-4 text-red-500" />,
+  payload: <Target className="w-4 h-4 text-red-400" />,
+  ghidra: <FileCode className="w-4 h-4 text-red-400" />,
+  ctf: <Flag className="w-4 h-4 text-red-500" />,
+  bugbounty: <Target className="w-4 h-4 text-red-400" />,
+  'ctf-workflow': <Zap className="w-4 h-4 text-red-400" />,
+  'decision-engine': <Brain className="w-4 h-4 text-purple-400" />,
+  attackgraph: <Target className="w-4 h-4 text-red-400" />,
+  'process-manager': <Activity className="w-4 h-4 text-emerald-400" />,
+  'strix-tools': <Layers className="w-4 h-4 text-cyan-400" />,
+  'cloud-security': <Cloud className="w-4 h-4 text-sky-400" />,
+  'api-security': <Shield className="w-4 h-4 text-blue-400" />,
+  osint: <Search className="w-4 h-4 text-emerald-400" />,
+  'file-upload': <Upload className="w-4 h-4 text-amber-400" />,
+  'linux-pe': <Terminal className="w-4 h-4 text-red-400" />,
+  'windows-pe': <Shield className="w-4 h-4 text-blue-400" />,
+  pivoting: <Globe className="w-4 h-4 text-cyan-400" />,
+  'ad-security': <Server className="w-4 h-4 text-orange-400" />,
+  'container-security': <Container className="w-4 h-4 text-cyan-400" />,
+  'wireless-iot': <Wifi className="w-4 h-4 text-emerald-400" />,
+  'final-integration': <Layers className="w-4 h-4 text-purple-400" />,
+  'soc-dashboard': <BarChart3 className="w-4 h-4 text-blue-400" />,
+  siem: <Activity className="w-4 h-4 text-blue-400" />,
+  alerts: <ShieldAlert className="w-4 h-4 text-orange-400" />,
+  incidents: <Radio className="w-4 h-4 text-cyan-400" />,
+  defense: <Shield className="w-4 h-4 text-blue-500" />,
+  ir: <Zap className="w-4 h-4 text-cyan-400" />,
+  rules: <Shield className="w-4 h-4 text-blue-400" />,
+  'attack-graph': <Target className="w-4 h-4 text-blue-400" />,
+  metrics: <Users className="w-4 h-4 text-blue-400" />,
+  learning: <BookOpen className="w-4 h-4 text-purple-400" />,
+  threat: <Search className="w-4 h-4 text-purple-400" />,
+  network: <Globe className="w-4 h-4 text-purple-400" />,
+  forensic: <Database className="w-4 h-4 text-purple-400" />,
+  automation: <Zap className="w-4 h-4 text-cyan-400" />,
+  'vuln-aggregator': <BarChart3 className="w-4 h-4 text-amber-400" />,
+  'report-generator': <FileText className="w-4 h-4 text-purple-400" />,
+  report: <FileText className="w-4 h-4 text-purple-400" />,
+};
 
-const NAVIGATION: NavItem[] = [
-  { section: 'MISSION CONTROL' },
-  { id: 'soc', icon: <Globe className="w-4 h-4" />, label: 'Enterprise Overview', allowWithoutContext: true },
-  { id: 'dashboard', icon: <FileText className="w-4 h-4" />, label: 'Mission Briefing', permissions: [Permission.ORG_READ, Permission.WS_READ, Permission.NEXUS_MISSION_READ] },
-  { divider: true },
-  { section: '🔴 OFFENSIVE OPS' },
-  { id: 'recon', icon: <Cpu className="w-4 h-4 text-red-400" />, label: 'Agentic Recon', permissions: [Permission.SCAN_LAUNCH_ACTIVE, Permission.SCAN_LAUNCH_PASSIVE] },
-  { id: 'web', icon: <Globe className="w-4 h-4 text-red-400" />, label: 'Web Attacks', permissions: [Permission.RED_EXPLOIT_EXECUTE] },
-  { id: 'toolkit', icon: <Wrench className="w-4 h-4 text-red-400" />, label: 'Tool Library', permissions: [Permission.SCAN_READ, Permission.EXECGATE_TIER1_RUN] },
-  { id: 'terminal', icon: <Terminal className="w-4 h-4 text-red-500" />, label: 'Kali Console', permissions: [Permission.EXECGATE_TERMINAL] },
-  { id: 'exploit', icon: <Sword className="w-4 h-4 text-red-500" />, label: 'Exploit DB', permissions: [Permission.RED_EXPLOIT_EXECUTE, Permission.SCAN_READ] },
-  { id: 'payload', icon: <Target className="w-4 h-4 text-red-400" />, label: 'Exploit Forge', permissions: [Permission.RED_PAYLOAD_GENERATE] },
-  { id: 'ghidra', icon: <FileCode className="w-4 h-4 text-red-400" />, label: 'Ghidra RE Lab', permissions: [Permission.FORENSICS_ANALYZE, Permission.EXECGATE_TIER2_RUN] },
-  { id: 'ctf', icon: <Flag className="w-4 h-4 text-red-500" />, label: 'Capture Loot', permissions: [Permission.RED_LOOT_READ] },
-  { id: 'bugbounty', icon: <Target className="w-4 h-4 text-red-400" />, label: 'Bug Bounty', permissions: [Permission.SCAN_LAUNCH_ACTIVE] },
-  { id: 'ctf-workflow', icon: <Zap className="w-4 h-4 text-red-400" />, label: 'CTF Workflow', permissions: [Permission.RED_EXPLOIT_EXECUTE] },
-  { id: 'decision-engine', icon: <Brain className="w-4 h-4 text-purple-400" />, label: 'AI Decision Engine', permissions: [Permission.NEXUS_MISSION_PLAN] },
-  { id: 'attackgraph', icon: <Target className="w-4 h-4 text-red-400" />, label: 'Attack Chain Graph', permissions: [Permission.INCIDENT_READ, Permission.SCAN_READ] },
-  { id: 'process-manager', icon: <Activity className="w-4 h-4 text-emerald-400" />, label: 'Process Manager', permissions: [Permission.EXECGATE_TIER2_RUN] },
-  { id: 'strix-tools', icon: <Layers className="w-4 h-4 text-cyan-400" />, label: 'Strix Tools', permissions: [Permission.RED_EXPLOIT_EXECUTE] },
-  { divider: true },
-  { section: '🟡 SPECIALIZED OPS' },
-  { id: 'cloud-security', icon: <Cloud className="w-4 h-4 text-sky-400" />, label: 'Cloud Security', permissions: [Permission.SCAN_LAUNCH_PASSIVE, Permission.SCAN_LAUNCH_ACTIVE] },
-  { id: 'api-security', icon: <Shield className="w-4 h-4 text-blue-400" />, label: 'API Security', permissions: [Permission.SCAN_LAUNCH_ACTIVE] },
-  { id: 'osint', icon: <Search className="w-4 h-4 text-emerald-400" />, label: 'OSINT Suite', permissions: [Permission.SCAN_LAUNCH_PASSIVE] },
-  { id: 'file-upload', icon: <Upload className="w-4 h-4 text-amber-400" />, label: 'Upload Testing', permissions: [Permission.RED_EXPLOIT_EXECUTE] },
-  { divider: true },
-  { section: '🟢 POST-EXPLOITATION' },
-  { id: 'linux-pe', icon: <Terminal className="w-4 h-4 text-red-400" />, label: 'Linux PE', permissions: [Permission.EXECGATE_TIER3_RUN] },
-  { id: 'windows-pe', icon: <Shield className="w-4 h-4 text-blue-400" />, label: 'Windows PE', permissions: [Permission.EXECGATE_TIER3_RUN] },
-  { id: 'pivoting', icon: <Globe className="w-4 h-4 text-cyan-400" />, label: 'Pivoting', permissions: [Permission.RED_C2_CONTROL] },
-  { divider: true },
-  { section: '⚡ PHASE 9 - ADVANCED' },
-  { id: 'ad-security', icon: <Server className="w-4 h-4 text-orange-400" />, label: 'AD / Kerberos', permissions: [Permission.RED_EXPLOIT_EXECUTE] },
-  { id: 'container-security', icon: <Container className="w-4 h-4 text-cyan-400" />, label: 'Container / K8s', permissions: [Permission.SCAN_LAUNCH_ACTIVE] },
-  { id: 'wireless-iot', icon: <Wifi className="w-4 h-4 text-emerald-400" />, label: 'Wireless / IoT', permissions: [Permission.SCAN_LAUNCH_ACTIVE] },
-  { id: 'final-integration', icon: <Layers className="w-4 h-4 text-purple-400" />, label: 'Final Integration', permissions: [Permission.NEXUS_MISSION_PLAN] },
-  { divider: true },
-  { section: '🔵 DEFENSIVE OPS' },
-  { id: 'soc-dashboard', icon: <BarChart3 className="w-4 h-4 text-blue-400" />, label: 'SOC Dashboard', permissions: [Permission.ORG_READ, Permission.WS_READ] },
-  { id: 'siem', icon: <Activity className="w-4 h-4 text-blue-400" />, label: 'Live SIEM', permissions: [Permission.ORG_AUDIT_READ, Permission.INCIDENT_READ] },
-  { id: 'alerts', icon: <ShieldAlert className="w-4 h-4 text-orange-400" />, label: 'Alert Queue', permissions: [Permission.INCIDENT_READ, Permission.ORG_READ] },
-  { id: 'incidents', icon: <Radio className="w-4 h-4 text-cyan-400" />, label: 'Incidents', permissions: [Permission.INCIDENT_READ, Permission.ORG_READ] },
-  { id: 'defense', icon: <Shield className="w-4 h-4 text-blue-500" />, label: 'Active Defense', permissions: [Permission.INCIDENT_CONTAINMENT] },
-  { id: 'ir', icon: <Zap className="w-4 h-4 text-cyan-400" />, label: 'Incident Response', permissions: [Permission.INCIDENT_READ, Permission.FORENSICS_ANALYZE] },
-  { id: 'rules', icon: <Shield className="w-4 h-4 text-blue-400" />, label: 'Sovereignty', permissions: [Permission.AUTOMATION_RULE_READ] },
-  { id: 'attack-graph', icon: <Target className="w-4 h-4 text-blue-400" />, label: 'ATT&CK Navigator', permissions: [Permission.INCIDENT_READ, Permission.SCAN_READ] },
-  { id: 'metrics', icon: <Users className="w-4 h-4 text-blue-400" />, label: 'SOC Metrics', permissions: [Permission.ORG_READ, Permission.WS_READ] },
-  { divider: true },
-  { section: '🧠 AI INTELLIGENCE' },
-  { id: 'learning', icon: <BookOpen className="w-4 h-4 text-purple-400" />, label: 'Agent Memory', permissions: [Permission.NEXUS_MEMORY_READ] },
-  { id: 'threat', icon: <Search className="w-4 h-4 text-purple-400" />, label: 'Threat Intel', permissions: [Permission.SCAN_READ, Permission.INCIDENT_READ] },
-  { id: 'network', icon: <Globe className="w-4 h-4 text-purple-400" />, label: 'Network Map', permissions: [Permission.WS_READ, Permission.SCAN_READ] },
-  { id: 'forensic', icon: <Database className="w-4 h-4 text-purple-400" />, label: 'Forensic Lab', permissions: [Permission.FORENSICS_ANALYZE] },
-  { id: 'report', icon: <FileText className="w-4 h-4 text-purple-400" />, label: 'Generate Intel', action: 'report', permissions: [Permission.VULN_EXPORT] },
-];
+const GROUP_ICONS: Record<NavGroupId, React.ReactNode> = {
+  command: <Compass className="w-3.5 h-3.5 text-cyan-400" />,
+  offensive: <Sword className="w-3.5 h-3.5 text-red-400" />,
+  specialized: <Cloud className="w-3.5 h-3.5 text-amber-400" />,
+  postex: <KeyRound className="w-3.5 h-3.5 text-emerald-400" />,
+  defensive: <Shield className="w-3.5 h-3.5 text-blue-400" />,
+  automation: <Brain className="w-3.5 h-3.5 text-purple-400" />,
+};
+
+const COLLAPSED_STORAGE_KEY = 'cyberai_nav_collapsed';
+
+function loadCollapsedGroups(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
 
 export default function LeftSidebar({
   config,
@@ -88,6 +94,7 @@ export default function LeftSidebar({
   stats,
   onNavigate,
   onReport,
+  onOpenPalette,
   riskChartData,
   effectivePermissions: propPermissions,
 }: LeftSidebarProps) {
@@ -95,129 +102,207 @@ export default function LeftSidebar({
   const perms = propPermissions ?? tenant.effectivePermissions;
   const failClosed = propPermissions === undefined && (tenant.tenantLoading || tenant.isDemoMode || !tenant.activeContext);
 
-  const isVisible = (item: NavItem): boolean => {
+  const [navFilter, setNavFilter] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(loadCollapsedGroups);
+
+  const toggleGroup = (groupId: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      try {
+        localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(next));
+      } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const isVisible = (item: NavItemDef): boolean => {
     if (item.allowWithoutContext) return true;
     if (failClosed) return false;
     if (!item.permissions || item.permissions.length === 0) return false;
     return hasAnyPermission(perms, item.permissions);
   };
 
-  // Group into sections so empty sections and orphan dividers are omitted cleanly
-  const visibleItems: NavItem[] = [];
-  let pendingSection: NavItem | null = null;
-  let pendingDivider = false;
+  const groupedSections = useMemo(() => {
+    const query = navFilter.trim().toLowerCase();
+    return NAV_GROUPS.map((group) => {
+      const items = NAV_ITEMS.filter((item) => {
+        if (item.group !== group.id || !isVisible(item)) return false;
+        if (!query) return true;
+        return (
+          item.label.toLowerCase().includes(query) ||
+          (item.description || '').toLowerCase().includes(query) ||
+          item.id.toLowerCase().includes(query) ||
+          (item.keywords || []).some((k) => k.toLowerCase().includes(query))
+        );
+      });
+      return { ...group, items };
+    }).filter((sec) => sec.items.length > 0);
+  }, [failClosed, navFilter, perms]);
 
-  for (const item of NAVIGATION) {
-    if (item.divider) {
-      pendingDivider = visibleItems.length > 0;
-      pendingSection = null;
-      continue;
-    }
-    if (item.section) {
-      pendingSection = item;
-      continue;
-    }
-    if (isVisible(item)) {
-      if (pendingDivider) {
-        visibleItems.push({ divider: true });
-        pendingDivider = false;
-      }
-      if (pendingSection) {
-        visibleItems.push(pendingSection);
-        pendingSection = null;
-      }
-      visibleItems.push(item);
-    }
-  }
+  const modelLabel =
+    config.geminiModel ||
+    config.grokModel ||
+    (config.hexstrikeMode === 'deepseek' ? 'deepseek/deepseek-chat' : 'Auto-Negotiating...');
 
   return (
-    <div className="w-64 bg-deep border-r border-slate-800/50 flex flex-col z-20 shadow-2xl overflow-hidden">
-      <div className="p-6 border-b border-slate-800/50">
-        <h1 className="text-2xl font-black tracking-tighter text-white flex items-center gap-2 italic">
-          <ShieldAlert className="text-cyber-lime w-6 h-6" />
-          AEGIS<span className="text-nexus-blue">CORE</span>
-        </h1>
-        <div className="mt-3 flex flex-col gap-1">
+    <aside className="w-64 shrink-0 bg-deep border-r border-slate-800/60 flex flex-col z-20 shadow-2xl overflow-hidden">
+      <div className="px-5 py-4 border-b border-slate-800/60">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-black tracking-tight text-white flex items-center gap-2 italic">
+            <ShieldAlert className="text-cyber-lime w-5 h-5 shrink-0" />
+            <span>
+              AEGIS<span className="text-nexus-blue">CORE</span>
+            </span>
+          </h1>
+          {onOpenPalette && (
+            <button
+              type="button"
+              onClick={onOpenPalette}
+              title="Open Quick Jump (Ctrl+K / Cmd+K)"
+              aria-label="Open Command Palette"
+              className="px-2 py-1 rounded-md bg-ink/80 border border-slate-700/70 hover:border-cyan-400/50 text-[10px] font-mono text-slate-300 hover:text-white flex items-center gap-1 transition-colors"
+            >
+              <Command className="w-3 h-3 text-cyan-400" />
+              K
+            </button>
+          )}
+        </div>
+        <div className="mt-2.5 flex flex-col gap-1.5">
           <div className="flex items-center gap-2">
-            <div className={`w-1.5 h-1.5 rounded-full animate-pulse ${
-              config.hexstrikeMode === 'gemini' ? 'bg-nexus-blue' :
-              config.hexstrikeMode === 'deepseek' ? 'bg-cyber-lime' :
-              config.hexstrikeMode === 'claude' ? 'bg-purple-400' :
-              config.hexstrikeMode === 'grok' ? 'bg-cyan-400' :
-              'bg-purple-400'
-            }`} />
-            <span className="text-[8px] font-black text-white uppercase tracking-widest">Neural Link: Active</span>
+            <div
+              className={`w-2 h-2 rounded-full animate-pulse ${
+                config.hexstrikeMode === 'gemini' ? 'bg-nexus-blue' :
+                config.hexstrikeMode === 'deepseek' ? 'bg-cyber-lime' :
+                config.hexstrikeMode === 'claude' ? 'bg-purple-400' :
+                config.hexstrikeMode === 'grok' ? 'bg-cyan-400' :
+                'bg-purple-400'
+              }`}
+            />
+            <span className="text-[10px] font-bold text-slate-200 uppercase tracking-wider">Neural Link: Active</span>
           </div>
-          <div className={`text-[7px] uppercase font-bold tracking-widest px-2 py-0.5 bg-ink/50 border rounded truncate ${
-            config.hexstrikeMode === 'gemini' ? 'text-nexus-blue border-nexus-blue/30' :
-            config.hexstrikeMode === 'deepseek' ? 'text-cyber-lime border-cyber-lime/30' :
-            config.hexstrikeMode === 'claude' ? 'text-purple-400 border-purple-400/30' :
-            config.hexstrikeMode === 'grok' ? 'text-cyan-400 border-cyan-400/30' :
-            'text-purple-400 border-purple-400/30'
-          }`}>
-            {config.geminiModel || config.grokModel || (config.hexstrikeMode === 'deepseek' ? 'deepseek/deepseek-chat' : 'Auto-Negotiating...')}
+          <div
+            className={`text-[10px] font-mono px-2.5 py-1 bg-ink/60 border rounded-md truncate ${
+              config.hexstrikeMode === 'gemini' ? 'text-blue-300 border-nexus-blue/30' :
+              config.hexstrikeMode === 'deepseek' ? 'text-emerald-300 border-cyber-lime/30' :
+              config.hexstrikeMode === 'claude' ? 'text-purple-300 border-purple-400/30' :
+              config.hexstrikeMode === 'grok' ? 'text-cyan-300 border-cyan-400/30' :
+              'text-purple-300 border-purple-400/30'
+            }`}
+            title={modelLabel}
+          >
+            {modelLabel}
           </div>
         </div>
       </div>
 
-      <nav className="flex-1 p-4 space-y-1 overflow-y-auto custom-scrollbar">
-        {visibleItems.map((item, idx) => {
-          if (item.divider) return <div key={`div-${idx}`} className="h-[1px] bg-slate-800 my-3 mx-2" />;
-          if (item.section) return <div key={`sec-${idx}`} className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-4 mb-2 px-4">{item.section}</div>;
+      {/* Compact inline sidebar filter */}
+      <div className="px-3 pt-3 pb-1.5">
+        <div className="relative flex items-center">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+          <input
+            type="search"
+            value={navFilter}
+            onChange={(e) => setNavFilter(e.target.value)}
+            placeholder="Filter modules..."
+            aria-label="Filter navigation modules"
+            className="w-full bg-ink/70 border border-slate-800 focus:border-cyan-500/50 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none transition-colors"
+          />
+        </div>
+      </div>
 
-          const isSelected = activeTab === item.id;
+      <nav className="flex-1 px-3 py-2 space-y-2 overflow-y-auto custom-scrollbar" aria-label="Main navigation">
+        {groupedSections.map((section) => {
+          const containsActive = section.items.some((item) => item.id === activeTab);
+          const isCollapsed = Boolean(collapsedGroups[section.id]) && !navFilter.trim() && !containsActive;
+
           return (
-            <button
-              key={item.id}
-              onClick={() => item.action === 'report' ? onReport() : onNavigate(item.id!)}
-              className={`w-full flex items-center gap-3 px-4 py-2 rounded-md transition-all text-sm font-medium ${
-                isSelected
-                  ? 'bg-nexus-blue/10 text-white border-l-2 border-nexus-blue'
-                  : 'text-text-dim hover:text-white hover:bg-panel/50'
-              }`}
-            >
-              {item.icon}
-              {item.label}
-              {item.id === 'alerts' && (stats.alerts_count || 0) > 0 && (
-                <span className="ml-auto bg-alert-red/20 text-alert-red text-[10px] px-1.5 py-0.5 rounded border border-alert-red/30">
-                  {stats.alerts_count}
+            <div key={section.id} className="space-y-0.5">
+              <button
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={() => toggleGroup(section.id)}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 hover:bg-panel/40 transition-colors"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  {GROUP_ICONS[section.id]}
+                  <span className="truncate">{section.label}</span>
                 </span>
+                {isCollapsed ? (
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                )}
+              </button>
+
+              {!isCollapsed && (
+                <div className="space-y-0.5 pl-1">
+                  {section.items.map((item) => {
+                    const isSelected = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => (item.action === 'report' ? onReport() : onNavigate(item.id))}
+                        title={item.description}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg transition-all text-[13px] font-medium text-left ${
+                          isSelected
+                            ? 'bg-nexus-blue/15 text-white border-l-2 border-nexus-blue shadow-sm'
+                            : 'text-slate-300 hover:text-white hover:bg-panel/50'
+                        }`}
+                      >
+                        <span className="shrink-0">{ITEM_ICONS[item.id] || <Layers className="w-4 h-4 text-slate-400" />}</span>
+                        <span className="truncate">{item.label}</span>
+                        {item.id === 'alerts' && (stats.alerts_count || 0) > 0 && (
+                          <span className="ml-auto bg-alert-red/20 text-alert-red text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border border-alert-red/30">
+                            {stats.alerts_count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
-            </button>
+            </div>
           );
         })}
+
+        {groupedSections.length === 0 && (
+          <div className="px-3 py-6 text-center text-xs font-mono text-slate-400">
+            No matching modules.
+          </div>
+        )}
       </nav>
 
-      <div className="p-4 border-t border-slate-800/50 bg-ink/30">
-        <h3 className="text-[10px] font-bold text-text-dim uppercase mb-3 flex items-center gap-2 tracking-widest">
-          <Activity className="w-3 h-3" /> Real-time Risk
+      <div className="p-4 border-t border-slate-800/60 bg-ink/40">
+        <h3 className="text-[11px] font-bold text-slate-300 uppercase mb-2.5 flex items-center gap-2 tracking-wider">
+          <Activity className="w-3.5 h-3.5 text-cyan-400" /> Real-time Risk
         </h3>
         {riskChartData.length > 0 ? (
-          <div className="h-20 rounded-lg overflow-hidden">
+          <div className="h-16 rounded-lg overflow-hidden">
             <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={riskChartData}>
-                  <Line type="monotone" dataKey="risk" stroke="#ff2255" strokeWidth={2} dot={false} />
-                </LineChart>
+              <LineChart data={riskChartData}>
+                <Line type="monotone" dataKey="risk" stroke="#ff2255" strokeWidth={2} dot={false} />
+              </LineChart>
             </ResponsiveContainer>
           </div>
         ) : (
-          <div className="h-20 rounded-lg border border-dashed border-slate-800/80 bg-black/20 flex items-center justify-center px-3 text-center">
-            <span className="text-[9px] font-mono text-slate-500 uppercase tracking-wider">
+          <div className="h-16 rounded-lg border border-dashed border-slate-800 bg-black/20 flex items-center justify-center px-3 text-center">
+            <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">
               Telemetry unavailable
             </span>
           </div>
         )}
-        <div className="flex justify-between items-center mt-3">
-          <span className="text-[8px] font-bold text-slate-600 uppercase tracking-widest">Baseline Monitor</span>
+        <div className="flex justify-between items-center mt-2.5">
+          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Baseline Monitor</span>
           <span
-            className={`text-[8px] font-black uppercase tracking-widest ${
-              riskChartData.length > 0 ? 'text-cyber-lime animate-pulse' : 'text-slate-500'
+            className={`text-[10px] font-bold uppercase tracking-wider ${
+              riskChartData.length > 0 ? 'text-cyber-lime animate-pulse' : 'text-slate-400'
             }`}
           >
             {riskChartData.length > 0 ? 'Live Telemetry' : 'No Samples'}
           </span>
         </div>
       </div>
-    </div>
+    </aside>
   );
 }

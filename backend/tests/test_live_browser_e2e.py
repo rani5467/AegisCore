@@ -339,9 +339,11 @@ def test_live_chromium_login_ws_navigation_and_rule_persistence():
                     """
                 )
 
-                # 3. Verify authenticated shell + org/workspace hydration
+                # 3. Verify authenticated shell, onboarding workflow & org/workspace hydration
                 await cdp.wait_for(
-                    "document.body.innerText.includes('Enterprise Overview') && !document.querySelector('input[autocomplete=\"username\"]')",
+                    "document.body.innerText.includes('Enterprise Overview') && "
+                    "document.body.innerText.includes('Quick Start Workflow') && "
+                    "!document.querySelector('input[autocomplete=\"username\"]')",
                     timeout=15.0,
                 )
 
@@ -354,6 +356,32 @@ def test_live_chromium_login_ws_navigation_and_rule_persistence():
                 assert any(h.get("status") == 101 for h in cdp.ws_handshakes), (
                     f"Expected WebSocket 101 handshake, created={cdp.ws_created}, handshakes={cdp.ws_handshakes}, console={cdp.console_logs}"
                 )
+
+                # 4b. Verify collapsible AI drawer & Command Palette (Quick Jump)
+                await cdp.eval_js("document.querySelector('button[aria-label=\"Collapse AI Drawer\"]').click()")
+                await cdp.wait_for("Boolean(document.querySelector('button[aria-label=\"Expand AI Drawer\"]'))", timeout=5.0)
+                await cdp.eval_js("document.querySelector('button[aria-label=\"Expand AI Drawer\"]').click()")
+                await cdp.wait_for("Boolean(document.querySelector('button[aria-label=\"Collapse AI Drawer\"]'))", timeout=5.0)
+
+                await cdp.eval_js("document.querySelector('button[aria-label=\"Quick Jump\"]').click()")
+                await cdp.wait_for("Boolean(document.querySelector('input[aria-label=\"Command palette search\"]'))", timeout=5.0)
+                await cdp.eval_js(
+                    """
+                    (() => {
+                      const inp = document.querySelector('input[aria-label="Command palette search"]');
+                      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                      setter.call(inp, 'Automation Engine');
+                      inp.dispatchEvent(new Event('input', { bubbles: true }));
+                      setTimeout(() => {
+                        const hit = Array.from(document.querySelectorAll('[role="dialog"] button')).find(
+                          b => b.innerText && b.innerText.includes('Automation Engine')
+                        );
+                        if (hit) hit.click();
+                      }, 50);
+                    })()
+                    """
+                )
+                await cdp.wait_for("document.body.innerText.toLowerCase().includes('workflow')", timeout=8.0)
 
                 # 5. Navigate across key domain tabs and verify zero horizontal overflow & real render
                 for tab_label, marker_text in [

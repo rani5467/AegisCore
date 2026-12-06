@@ -2,18 +2,18 @@
   "requirement_id": "REQ-FE-04",
   "verification_level": "deployment",
   "verification_command": "cd backend && AEGISCORE_ENV=test PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest tests/test_live_browser_e2e.py -v",
-  "executed_at": "2026-12-06T23:09:08.200638+00:00",
-  "source_revision": "3a4fa863914eda911b9e3dee304202904d5cadd5",
+  "executed_at": "2026-12-06T23:36:16.369938+00:00",
+  "source_revision": "1d4ea660fb40c21320c3f8bff7c1cfb7b1dcc1c8",
   "source_fingerprints": {
-    "backend/tests/test_live_browser_e2e.py": "d305251ec4d4ab6640b651b06793fb8415b6f5b4d847ad659cec7393b1ef17cd",
-    "cyberai-frontend/src/": "e6314e4676e6a692c3234fac3bd298ce0440cd90b7f5d8467c6a4be25cf22afb"
+    "backend/tests/test_live_browser_e2e.py": "f7395b81c2bb3d0290425fc1bf14cf892e069d7ec98d0dd5cad7f8f480871c46",
+    "cyberai-frontend/src/": "c230afeb393f3991eced05bb7cf78b3becc8af00a7f57a19dc20a8365a413d02"
   },
-  "duration_sec": 17.59,
+  "duration_sec": 12.87,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 1,
   "assertions_verified": true,
-  "output_summary": "1 passed in 17.59s: live Chromium 147 login, tenant context hydration, WS 101 handshake, Threat Intel + Ghidra RE Lab + Sovereignty navigation, and SQLite rule persistence verified.",
+  "output_summary": "1 passed in 12.87s: live Chromium 147 login, Quick Start Workflow, Ctrl+K Command Palette, collapsible AI drawer, WS 101 handshake, Threat Intel + Ghidra RE Lab + Sovereignty navigation & SQLite persistence.",
   "environment": {
     "os": "Linux",
     "python": "3.13"

@@ -13,7 +13,9 @@ import {
   ghidraDisassemble, ghidraListClasses, ghidraListDataItems,
   ghidraRenameData, ghidraDecompileByAddress, ghidraFunctionByAddress,
   ghidraListStringsFiltered,
+  uploadFile,
 } from '../services/api';
+import SkeletonLoader from './SkeletonLoader';
 
 type TabId = 'browser' | 'decompile' | 'xrefs' | 'strings' | 'segments' | 'imports' | 'tools' | 'disassembly' | 'classes-data';
 
@@ -39,6 +41,8 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
   const [expandedClass, setExpandedClass] = useState<string | null>(null);
   const [engineStatus, setEngineStatus] = useState<any>(null);
   const [statusLoading, setStatusLoading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [uploadingBinary, setUploadingBinary] = useState(false);
 
   const [toolMode, setToolMode] = useState<'rename-func' | 'set-comment' | 'rename-var' | 'set-var-type' | 'set-proto' | 'decompile-addr' | 'func-by-addr' | 'rename-data'>('rename-func');
   const [toolForm, setToolForm] = useState({
@@ -65,6 +69,29 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
       loadStatus();
     }
   }, [backendOnline, loadStatus]);
+
+  const handleBinaryUpload = useCallback(async (file: File) => {
+    if (!file || !backendOnline) return;
+    setUploadingBinary(true);
+    setOutput(`[~] Uploading ${file.name} (${file.size} bytes) to tenant RE sandbox...`);
+    try {
+      const res = await uploadFile(file, 'binary');
+      if (res?.filepath) {
+        setBinaryPath(res.filepath);
+        setOutput(`[+] Uploaded ${res.filename} (SHA-256: ${String(res.sha256 || '').slice(0, 16)}...) -> ${res.filepath}`);
+        const funcs = await ghidraListFunctions(res.filepath);
+        if (Array.isArray(funcs)) {
+          setFunctions(funcs);
+          setActiveTab('browser');
+        }
+      }
+    } catch (e: any) {
+      setOutput(`[!] Upload failed: ${e?.message || 'Unknown error'}`);
+    } finally {
+      setUploadingBinary(false);
+      setDragActive(false);
+    }
+  }, [backendOnline]);
 
   const loadFunctions = useCallback(async () => {
     if (!binaryPath) return;
@@ -469,8 +496,42 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
               <Upload className="w-3.5 h-3.5 text-nexus-blue" /> Binary Target
             </h4>
             <div className="space-y-3">
+              <label
+                onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragActive(false);
+                  const f = e.dataTransfer?.files?.[0];
+                  if (f) void handleBinaryUpload(f);
+                }}
+                className={`block border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all ${
+                  dragActive
+                    ? 'border-cyan-400 bg-cyan-500/10'
+                    : 'border-slate-700/80 hover:border-nexus-blue/60 bg-ink/40'
+                }`}
+              >
+                <input
+                  type="file"
+                  className="hidden"
+                  disabled={!backendOnline || uploadingBinary}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleBinaryUpload(f);
+                    e.target.value = '';
+                  }}
+                />
+                <Upload className="w-5 h-5 mx-auto mb-1.5 text-cyan-400" />
+                <div className="text-xs font-semibold text-white">
+                  {uploadingBinary ? 'Uploading binary...' : 'Drop ELF / Binary or Click to Upload'}
+                </div>
+                <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+                  Stored cleanly inside isolated tenant workspace partition
+                </div>
+              </label>
+
               <div>
-                <label className="text-[10px] font-bold text-text-dim uppercase tracking-widest block mb-2">Binary Path</label>
+                <label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest block mb-2">Binary Path</label>
                 <input
                   className="w-full bg-ink/50 border border-slate-800 text-white p-3 rounded-xl focus:border-nexus-blue outline-none transition-all font-mono text-xs"
                   value={binaryPath}
@@ -588,10 +649,12 @@ export default function GhidraView({ backendOnline }: { backendOnline: boolean }
                       )}
                     </div>
                   )}
-                  {functions.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center h-64 opacity-30 italic space-y-4">
-                      <List className="w-12 h-12" />
-                      <p className="tracking-[0.2em] uppercase font-black text-xs">Load functions to begin</p>
+                  {busy && functions.length === 0 ? (
+                    <SkeletonLoader lines={5} className="my-2 p-2" />
+                  ) : functions.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-64 text-slate-400 italic space-y-3">
+                      <List className="w-10 h-10 text-slate-500" />
+                      <p className="tracking-widest uppercase font-bold text-xs">Drop an ELF binary or load the sample crackme to begin</p>
                     </div>
                   ) : (
                     functions
