@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T22:51:10.724255+00:00",
-  "elapsed_seconds": 5.77,
+  "timestamp": "2026-12-06T23:09:07.849377+00:00",
+  "elapsed_seconds": 11.31,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "5a8f3989c018a40a6a41ed4b8779cf61bc0bf63b",
+    "head_commit": "3a4fa863914eda911b9e3dee304202904d5cadd5",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 3,
-    "untracked_count": 2,
+    "modified_count": 5,
+    "untracked_count": 1,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -22,19 +22,19 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12777,
-    "total_lines": 2112235,
-    "total_bytes": 1885576542,
-    "python_modules_parsed": 1621,
-    "classes_discovered": 1135,
-    "functions_discovered": 10906,
-    "methods_discovered": 3749,
-    "total_callables": 14655,
+    "total_files": 12778,
+    "total_lines": 2112721,
+    "total_bytes": 1885598019,
+    "python_modules_parsed": 1622,
+    "classes_discovered": 1136,
+    "functions_discovered": 10911,
+    "methods_discovered": 3756,
+    "total_callables": 14667,
     "routes_discovered": 286,
     "database_models": 11,
     "frontend_components": 69,
-    "test_suites": 231,
-    "total_tests": 3070,
+    "test_suites": 232,
+    "total_tests": 3071,
     "scan_errors_count": 0
   },
   "scan_errors": [],
@@ -56,8 +56,8 @@
     },
     "Config": {
       "count": 4,
-      "lines": 141,
-      "bytes": 3519
+      "lines": 143,
+      "bytes": 3581
     },
     "Database (SQLite)": {
       "count": 2,
@@ -76,23 +76,23 @@
     },
     "JSON Data": {
       "count": 181,
-      "lines": 406088,
-      "bytes": 14735516
+      "lines": 406083,
+      "bytes": 14734949
     },
     "JavaScript": {
       "count": 49,
       "lines": 347,
-      "bytes": 1746791
+      "bytes": 1747069
     },
     "Log File": {
       "count": 8,
-      "lines": 547179,
-      "bytes": 45402045
+      "lines": 547207,
+      "bytes": 45404894
     },
     "Markdown": {
       "count": 2576,
-      "lines": 348027,
-      "bytes": 14033517
+      "lines": 348022,
+      "bytes": 14033225
     },
     "No Extension": {
       "count": 773,
@@ -240,9 +240,9 @@
       "bytes": 83465
     },
     "Python": {
-      "count": 1621,
-      "lines": 441566,
-      "bytes": 17986477
+      "count": 1622,
+      "lines": 442015,
+      "bytes": 18005130
     },
     "Shell / CLI": {
       "count": 1,
@@ -256,8 +256,8 @@
     },
     "TypeScript": {
       "count": 16,
-      "lines": 4754,
-      "bytes": 157744
+      "lines": 4771,
+      "bytes": 158238
     },
     "TypeScript (React)": {
       "count": 72,
@@ -307,9 +307,9 @@
       "bytes": 882535
     },
     "Backend Tests & Test Fixtures": {
-      "count": 244,
-      "lines": 88111,
-      "bytes": 3830128
+      "count": 245,
+      "lines": 88560,
+      "bytes": 3848781
     },
     "Benchmark Harness": {
       "count": 45,
@@ -318,13 +318,13 @@
     },
     "Frontend Code (React/TS/JS)": {
       "count": 127,
-      "lines": 43403,
-      "bytes": 1890600
+      "lines": 43420,
+      "bytes": 1891094
     },
     "Frontend Config / Manifests": {
       "count": 59,
       "lines": 4954,
-      "bytes": 2123939
+      "bytes": 2124217
     },
     "Historical Mission Reports (reports/)": {
       "count": 10,
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 477,
-      "lines": 1120179,
-      "bytes": 1256926807
+      "lines": 1120209,
+      "bytes": 1256929718
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -373,8 +373,8 @@
     },
     "System Documentation (docs/)": {
       "count": 54,
-      "lines": 8517,
-      "bytes": 1596921
+      "lines": 8507,
+      "bytes": 1596062
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
       "count": 7118,
@@ -16099,9 +16099,9 @@
     ]
   },
   "test_catalog": {
-    "total_test_files": 231,
-    "total_tests": 3070,
-    "total_test_classes": 226,
+    "total_test_files": 232,
+    "total_tests": 3071,
+    "total_test_classes": 227,
     "total_fixtures": 84,
     "total_async_tests": 251,
     "test_suites": [
@@ -21310,6 +21310,44 @@
           "jwt",
           "pytest",
           "time"
+        ],
+        "control_mentions": []
+      },
+      {
+        "file": "test_live_browser_e2e.py",
+        "rel_path": "backend/tests/test_live_browser_e2e.py",
+        "total_tests": 1,
+        "classes": [
+          {
+            "name": "_CDPSession",
+            "methods": []
+          }
+        ],
+        "standalone_tests": [
+          {
+            "name": "test_live_chromium_login_ws_navigation_and_rule_persistence",
+            "qualified_name": "test_live_chromium_login_ws_navigation_and_rule_persistence",
+            "line": 230,
+            "is_async": false
+          }
+        ],
+        "fixtures": [],
+        "imported_modules": [
+          "__future__",
+          "asyncio",
+          "json",
+          "os",
+          "pathlib",
+          "pytest",
+          "shutil",
+          "socket",
+          "subprocess",
+          "sys",
+          "tempfile",
+          "time",
+          "urllib.error",
+          "urllib.request",
+          "uuid"
         ],
         "control_mentions": []
       },
@@ -147021,12 +147059,12 @@
     },
     {
       "rel_path": "backend/pytest.ini",
-      "category": "Backend Other (Config / Static)",
-      "language": "INI",
-      "size_bytes": 47,
-      "line_count": 3,
+      "category": "Other / Miscellaneous",
+      "language": "Config",
+      "size_bytes": 109,
+      "line_count": 5,
       "is_binary": false,
-      "sha256": "fd73cfe5a6cd5d79cbccc2ebe4fed0936b0fa975d58d2fda5a3aaffcb673a1d0"
+      "sha256": "25c8bb2ef4070e657ff04a5fbde84c771e3907bd5f48c3c15fdb4b61da6be0af"
     },
     {
       "rel_path": "backend/reports/http_127.0.0.1_3000/_26-08-19_15-45-37.txt",
@@ -147981,6 +148019,15 @@
       "line_count": 553,
       "is_binary": false,
       "sha256": "1a7c361e00a9b48cef166f08a6ef1af89c24e4afe22ae552245fcc57b552c393"
+    },
+    {
+      "rel_path": "backend/tests/test_live_browser_e2e.py",
+      "category": "Backend Tests & Test Fixtures",
+      "language": "Python",
+      "size_bytes": 18653,
+      "line_count": 449,
+      "is_binary": false,
+      "sha256": "d305251ec4d4ab6640b651b06793fb8415b6f5b4d847ad659cec7393b1ef17cd"
     },
     {
       "rel_path": "backend/tests/test_living_doc.py",
@@ -150323,40 +150370,40 @@
       "sha256": "092d705eaf2fec7cdcfb8d730f97d9f8bff968d5626ce4eb7a0ce8ed6be637ff"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/ADSecurity-CXvkyW7h.js",
+      "rel_path": "cyberai-frontend/dist/assets/ADSecurity-CVr7FKHj.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 5376,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "0b2c007c4c445b89b8b90cb74fc7bfe5d0fd8b9ad09aab29b17dae5ff4a092dc"
+      "sha256": "4dd3388c7536c9ca2c8a6c0dc0bc020951c64dcfa8f2a9201b6c05b333487db5"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/APISecurity-BTJbYPmi.js",
+      "rel_path": "cyberai-frontend/dist/assets/APISecurity-BIXDzY_g.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 5736,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "971ca2265de1eb77f4d0a0619ae66f6b5dd73a69d39d829e448ce8c622a3c52d"
+      "sha256": "2e02474a8fce99dd4e77a4993acacbb1bb932022abfdd441d87815b174f5b8d5"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/AlertsView-C0T7-8aU.js",
+      "rel_path": "cyberai-frontend/dist/assets/AlertsView-CiA1uuDO.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 20053,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "9b108b0fe32555568a5c356e1ceed8fccfbd16e425efc60205a13b56f4471c4e"
+      "sha256": "a87fe1790b633d0ffedd5510c2dde547e4bfefc743ba846e30516ea22673ad87"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/AreaChart-evDXmb3f.js",
+      "rel_path": "cyberai-frontend/dist/assets/AreaChart-Dcin74H5.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 59576,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "98bcec580bacaf4f1c7df51ff80b30c1032533f54720e8dbb3b1ecdd6edce791"
+      "sha256": "beaf7465ff657ad01a30b39f666bf80c41dc7a7e1b1df4e4002c87f8a0ae589c"
     },
     {
       "rel_path": "cyberai-frontend/dist/assets/AttackGraph-CHpVij2M.css",
@@ -150368,310 +150415,310 @@
       "sha256": "c0bb205e5947a876f05b696f066a672180d980fb88cb81c80a51fe0fab4870d6"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/AttackGraph-CPP5AhM3.js",
+      "rel_path": "cyberai-frontend/dist/assets/AttackGraph-CYre8esV.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 173200,
       "line_count": 7,
       "is_binary": false,
-      "sha256": "6f7608333cbea1509c71b46f745f35060ee16fb08097d9cc2dc38545eb9eb6e6"
+      "sha256": "64cb6de626f139a1ec7765db1c8284e57e19370a0e93073e37c80434f5b01ff0"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/BugBounty-Cb6uHiq7.js",
+      "rel_path": "cyberai-frontend/dist/assets/BugBounty-CJklKRpF.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 15412,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "28aac776866cc491ce61f17ad69da3b1e3304a8ece13cb9e92415720f9934167"
+      "sha256": "550cbae85f637e01ce80be9784cd0ac9226297f0812fec4c2fa5220ac4f15b55"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/CTFWorkflow-SajIcXNE.js",
+      "rel_path": "cyberai-frontend/dist/assets/CTFWorkflow-DvFHKfLD.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 24805,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "0d23b6f6509a642a685fbf65060d113fbe6892929a97cb54bf54c3b8a8cf54b6"
+      "sha256": "8b66833dd8ea29f5d7934f33356cdf56898615d061c7ab1fcdad812cec5df41f"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/CloudSecurity-DefJP7Ww.js",
+      "rel_path": "cyberai-frontend/dist/assets/CloudSecurity-CpAZqs7q.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 5956,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "4a2e1cb86f79cd8048312dc0f2f2d0a95c19912954bc4a3fc2332cd289e778ed"
+      "sha256": "9fa1a5291e26cd6f5d7c18b05b517cabb88b096570350371f1b0d71570cb0882"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/ConfigModal-B5oc8m5R.js",
+      "rel_path": "cyberai-frontend/dist/assets/ConfigModal-C7tpwGRJ.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 31369,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "de081251f71652a3054e48075a4d75772e80243771c6409ddaf95f628c048a1a"
+      "sha256": "05df0227c02a2b3cd0bdaf7dcbdbce27dc0327b2b3c7e162470516dc6c209a91"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/ContainerSecurity-B0dG9knl.js",
+      "rel_path": "cyberai-frontend/dist/assets/ContainerSecurity-kNFGNCVm.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 3757,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "5628328899bff95cb648c5da2e2ab1a15a74b98c540f936a97b99c2ee7e3672b"
+      "sha256": "85db43afa365219364d92a424c0f5c7b3d08b74d9358ac8811c6a02c3591e235"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/Dashboard-DBJpQTsQ.js",
+      "rel_path": "cyberai-frontend/dist/assets/Dashboard-Jr4Icw1N.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 27749,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "a71de26d78af46896b8cf70ba1272d478a1db4d55480b80d535b7121c4cd2046"
+      "sha256": "ad8c8130fbbd3e9789b8eeae0ac1105909badeb631b865b6b160428baa3f3d97"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/DecisionEngine-DHu-rZZB.js",
+      "rel_path": "cyberai-frontend/dist/assets/DecisionEngine-igDX-BNr.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 44229,
       "line_count": 40,
       "is_binary": false,
-      "sha256": "81af39ac2e92c81eee10854e3de1b961f3dcaeacdd2326d90b2603c9d259631e"
+      "sha256": "84f427e89bddef3c87edfc416008480915b6b1bd7ace8f9436d20cce259bd1f4"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/DefenseActive-DU9ic3yP.js",
+      "rel_path": "cyberai-frontend/dist/assets/DefenseActive-CsFBmkjU.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 8378,
       "line_count": 2,
       "is_binary": false,
-      "sha256": "ed8f8a7886a3048485dedcdec913b4158e2137c0b2874c835dfe93b3fb1c7d8e"
+      "sha256": "e2f0ff7fb95d063d2677f740ff389c73a1593a96c2af50742551b6adf5aa70ef"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/FileUploadTest-hXOCypaE.js",
+      "rel_path": "cyberai-frontend/dist/assets/FileUploadTest-C7cJtM65.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 6944,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "2a1444a3c2e829a4fd5126f0c15d0d215f4de1c60fbae7d8e1d2c94b421db7b3"
+      "sha256": "b10b81b941b2051482e44506ff2ffbc8853ffef3a872b090c5234ba219c174b4"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/FinalIntegration-BtxZP8Dq.js",
+      "rel_path": "cyberai-frontend/dist/assets/FinalIntegration-BE3ye6nW.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 5000,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "493b08242d3f4ae56222d4a7907f94c023eba461e5b48ca813b94f867fc8e26d"
+      "sha256": "585a1db275340bf55b258a194ba91749b7a38be9689ec43b67036c417fe4a8ee"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/Forensic-BYqFo-ZF.js",
+      "rel_path": "cyberai-frontend/dist/assets/Forensic-TO4X7-Sn.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 5972,
       "line_count": 2,
       "is_binary": false,
-      "sha256": "bd6ed214f5bb79851ee5a4fa09593157e8cd59c70159a66561b7efffb144e33a"
+      "sha256": "a890063c029dc2b99be068ca89c43537c7eb7ccf4834d1faf0202493ba69b478"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/GhidraView-B1bBZJVD.js",
+      "rel_path": "cyberai-frontend/dist/assets/GhidraView-cFBtyAMg.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 33017,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "ee08b4bf6bc6dc8d8560025d42eb8042df7f78850423f30b1eb861b165ef8238"
+      "sha256": "178b35fb884aa1cae144c764d041d0da6b76c0725c356f1587e7bc5323e59c1d"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/IncidentManager-DstzYHNz.js",
+      "rel_path": "cyberai-frontend/dist/assets/IncidentManager-CgXQ7zIu.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 19638,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "14484e72e96186b26c552036c40d2ae9837f81a58286dcf92f895cc53dba8f1a"
+      "sha256": "4c87755190445b34d2f4cb3adcfb33159a2eb96d2b81eac708da107994ef296b"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/IncidentResponse-SNZuzHeZ.js",
+      "rel_path": "cyberai-frontend/dist/assets/IncidentResponse-BG864HZ_.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 4316,
       "line_count": 2,
       "is_binary": false,
-      "sha256": "c082757ec6617c8eef252a66e67f0b40bdde810c2591e150b746d63839de1947"
+      "sha256": "57b272a214669a83dedaeaf9084b685f4cc8cb904e6a6487b532e06e772add58"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/LinuxPE-B9iElnYr.js",
+      "rel_path": "cyberai-frontend/dist/assets/LinuxPE-DOIaMGYb.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 4501,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "9b69e8754b7ffb73a3ec0ad0fd3779854d1049913486649e20d9b2d7ae54d858"
+      "sha256": "6a13313b871586e3192dfbb1fe733c10b34cb460a15abb71fe95ddf9bbc2f4ae"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/MitreAttackGraph-Bc4Yom3q.js",
+      "rel_path": "cyberai-frontend/dist/assets/MitreAttackGraph-DuGAZ2hc.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 6274,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "1320dac00f74abd3afa00260cd4209ee5635ffd3c517c0906a19dd88af3c7c2d"
+      "sha256": "f200f1a449944007748ffeccb860959f8ac9ae8a78f4d36843bbdc7248716191"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/NetworkMap-CUt6z8-l.js",
+      "rel_path": "cyberai-frontend/dist/assets/NetworkMap-CJfi7aIq.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 33999,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "ccc69e80b857a048622977291333248f469a479616e0089bcb00fcf8e236b3c6"
+      "sha256": "2b2445318ae44694c2677200b5c62bd444e9e60fa815c40f1f278f49da5a2e47"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/OSINTSuite-Dsma4BdA.js",
+      "rel_path": "cyberai-frontend/dist/assets/OSINTSuite-DbAjFZCG.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 6833,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "99aa526f97cd0344a0ec2bd39ea87e7f829604dd69f10f873518e09ebfe8bb59"
+      "sha256": "9e6681d7f0a875134c442497579b627ea3b3d8fb7671a9a96e79c340de679049"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/PayloadGen-DykHCW2V.js",
+      "rel_path": "cyberai-frontend/dist/assets/PayloadGen-BpQo7chu.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 29433,
       "line_count": 85,
       "is_binary": false,
-      "sha256": "7bee866877ab8359f5829c2ed565c77a98a2e9ce59ad1e8ae390bbee0ab9c73a"
+      "sha256": "568abe7dcc2382242f87f7f573d974db43c9e4e6b31198d965c73ab4374858a2"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/Phase9SplitLayout-DNo5CGVq.js",
+      "rel_path": "cyberai-frontend/dist/assets/Phase9SplitLayout-B5XSHY-p.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 1388,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "3b7f1a4fdf023d0365942875d6b8fb2d54937a1a5eb76b151dfdda1c62e81b64"
+      "sha256": "b3ddf527296c48d7fe8f665b91b4ffa9949991b50ff8b9ae845758967f2846fb"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/Pivoting-Bl_V7DIw.js",
+      "rel_path": "cyberai-frontend/dist/assets/Pivoting-BvWY9pT1.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 11615,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "7ab48bc97db8b51bd184778f6dad8936214e6a5f052718dc937127605adcb845"
+      "sha256": "b066bcf761275b5746bcc4865ece3d0e64ee7116b7144bed720d1fe6a3597149"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/ProcessManager-BNYX9nDg.js",
+      "rel_path": "cyberai-frontend/dist/assets/ProcessManager-ChMC1Kc7.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 36981,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "536b58789b79280befe6932151c4e1247c3d9296b6201e1f281f7a9b245ac9f2"
+      "sha256": "67c1a781b9ad307e8a0d07920cd30c55938870ba56fbff2f6503b94822779e4d"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/Recon-HfmrzUcz.js",
+      "rel_path": "cyberai-frontend/dist/assets/Recon-BU6ywDaA.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 20572,
       "line_count": 2,
       "is_binary": false,
-      "sha256": "383ac0f8038db10f53106ebbc9aafb1f3cae4f2a300e22b705bc902ac0f48e97"
+      "sha256": "670a748a20f246d8a5240ea4a83a5ac75641eb389b5bf394a64f4e7019f898da"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/ReportModal-BZr5V_D3.js",
+      "rel_path": "cyberai-frontend/dist/assets/ReportModal-BYLt921z.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 9511,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "4ba2afe0344ebdb1658472a6650742e92ba100d4d2c966487220318a8525e1a2"
+      "sha256": "29a07af0e205b1acb6b8b374e887692c2535ff776f9daf3f398f6a2ad54180ea"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/SocDashboard-C8U6uRtx.js",
+      "rel_path": "cyberai-frontend/dist/assets/SocDashboard-Bw9vIlkl.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 40006,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "1f468bb0bf0aaf39e411efd25bdec09ebf27cff8ed576d6fe0af54ec3d1e0139"
+      "sha256": "28cce135d1aeb6ebba72f0f038d1e48799ffecfa6f5ae0faf9a07774d7cdae89"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/SocMetrics-Usv99lmT.js",
+      "rel_path": "cyberai-frontend/dist/assets/SocMetrics-izcMe7o-.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 8992,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "833c0544dab05ba3106fd722d75a73c3e047588d2d2d9e7d1f508248ec817c6c"
+      "sha256": "3bcddfcc2d6b30029af7795636d9a6045cac4f506de8627a3cc58845a109916c"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/StrixTools-Df-pp2fZ.js",
+      "rel_path": "cyberai-frontend/dist/assets/StrixTools-BIKoCKI6.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 31467,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "91018af731978c1e494454a7a574659df3c9bd0e290de93bfe99982f53382fa3"
+      "sha256": "8c7685756be82f808f62b55b9953256bd1c65aa012b42d563676ccdc9f9d35a9"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/Terminal-BNT5KdoT.js",
+      "rel_path": "cyberai-frontend/dist/assets/Terminal-CvSkx6-g.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 20966,
       "line_count": 8,
       "is_binary": false,
-      "sha256": "ae597f5d118ad2c2eeba7ef914ed1a57ec32cf32c5d428cea1675ee25b1a9b31"
+      "sha256": "f4a068ddedefcb038c4ae587cc6206f5a341eb002894e63a671a62ece9f3568c"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/ToolLibrary-BQw8q--D.js",
+      "rel_path": "cyberai-frontend/dist/assets/ToolLibrary-DFJsTTG7.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 22426,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "2d27a41affaaa2dd53e10ec85d691ca659c7f53d96dd6b23b8c4b87c93c469f9"
+      "sha256": "c83b22d12f22f9c7bbad986ab245e339ab0c661f5c074a8db2194b0a675fbb40"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/WindowsPE-Cnoc-8-g.js",
+      "rel_path": "cyberai-frontend/dist/assets/WindowsPE-dpZDWxI-.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 4793,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "2d015db42ca1e5db898bbe8a69e92181657f5207609b3b1cfd5678c9732fae78"
+      "sha256": "fe31c013d53beaa50b19823805d8b5e833c786d2831f6fc670469407d4348777"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/WirelessIoT-PyUdbvmg.js",
+      "rel_path": "cyberai-frontend/dist/assets/WirelessIoT-CTtmYPg1.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 4186,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "e9576632d82d861cb9df944bf134bdaa3a88c05116a5a1e3a315fe2f5117a358"
+      "sha256": "ecccb16cbfc0895dc6743386f119b0c1b2660437e7e2cf306a20803ba966b43b"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/WorkspaceWhitelistPanel-DgDopT_K.js",
+      "rel_path": "cyberai-frontend/dist/assets/WorkspaceWhitelistPanel-RTxsQ41v.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 15939,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "6654d5b1775aa31a6e41d4a499d9ffe4ec16e2be7a3be86cd1ca8232d3daf21d"
+      "sha256": "65e800b91d225a34c5d96a6a4b67fd3e53e62e2b5b6d1b6d3a5e6216abed7a2e"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/crosshair-D153gvlj.js",
+      "rel_path": "cyberai-frontend/dist/assets/crosshair-liifMTC0.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 343,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "0763a665031c8f6880cf2e0aa7a86bb95c5c74a20beb9dcf9157f13714899670"
+      "sha256": "c48952037ee67daa10339b5e9650d6e36932bc66a2a15dcc925f839f3042c932"
     },
     {
       "rel_path": "cyberai-frontend/dist/assets/index-BcdM8Ii_.css",
@@ -150683,58 +150730,58 @@
       "sha256": "d0a29db00db94906e838b860c29627b696caba1f9622894a4afc73bf6d8de5e8"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/index-IJRWqKHU.js",
+      "rel_path": "cyberai-frontend/dist/assets/index-Psp6RDtK.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
-      "size_bytes": 933029,
+      "size_bytes": 933307,
       "line_count": 81,
       "is_binary": false,
-      "sha256": "9d5d151c434a9d498add588e44b05f22d925d561d6668ff5d33fbae3206fd9a3"
+      "sha256": "0d07da7ee51de1df9aab9e2ee3b49e292497301d0b8e9ea40dde64910c29f122"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/list-BvEFFTYS.js",
+      "rel_path": "cyberai-frontend/dist/assets/list-C-EsTGx5.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 292,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "ac790d7a87c5b07957acf90ea9d11a3af406680de05bff0bc675c86d0dd99cc9"
+      "sha256": "667b6619715e6332aea5e0c65c34d6c615ea222fee5f61fc3862e4da4189e106"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/message-square-CrAeoah7.js",
+      "rel_path": "cyberai-frontend/dist/assets/message-square-D_15EDxl.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 223,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "af965459eeb91371f3732154dfd1ed151dcccb68a0e9d0ed961fdcbe84753858"
+      "sha256": "a6e8da1481d14576abec297d4ace8a47b3350a11c713407c160e3cb17bf32c1f"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/play-CfcGP_Wh.js",
+      "rel_path": "cyberai-frontend/dist/assets/play-CV9ZFx4q.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 180,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "8b83a52b1795972c6548c99b1dc03f5333c792d92532f03a4b264cb433d083bc"
+      "sha256": "0264de940c1c530f6f4929da72899d6da798190c7b03d08c16c69d8e82066de2"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/square-CiFicmmA.js",
+      "rel_path": "cyberai-frontend/dist/assets/square-CxzU60_C.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 137,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "c28f33e53bbcd53306487e35cd31dcea64e992b74af14a1470cbf37a808fe8bc"
+      "sha256": "1f40a060939e323c9ea78c23fd13fdf3866f839944e8b28e76b9972e3b5a2028"
     },
     {
-      "rel_path": "cyberai-frontend/dist/assets/square-check-big-BDzx-_FH.js",
+      "rel_path": "cyberai-frontend/dist/assets/square-check-big-Clapimak.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
       "size_bytes": 219,
       "line_count": 1,
       "is_binary": false,
-      "sha256": "cf61d6bada214a8a835c09203381c98ec5094888bbd9c92604711cbe4d1dcdc4"
+      "sha256": "cf2ab752f6c52ecbd38a509c5f6512e99f2ab829c1947e155c1e861fd0269328"
     },
     {
       "rel_path": "cyberai-frontend/dist/index.html",
@@ -151766,10 +151813,10 @@
       "rel_path": "cyberai-frontend/src/hooks/useApi.ts",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript",
-      "size_bytes": 24382,
-      "line_count": 708,
+      "size_bytes": 24876,
+      "line_count": 725,
       "is_binary": false,
-      "sha256": "252fe1abc858863633c864bd6c111c042140529a5cdab6c68641d4b83535d904"
+      "sha256": "db9e904b0a0061790cbb06c44ad7658c852a56eeb9d876c5948ab17dd422ae2c"
     },
     {
       "rel_path": "cyberai-frontend/src/hooks/useMissionState.ts",
@@ -152081,28 +152128,28 @@
       "rel_path": "docs/RELEASE_ACCEPTANCE_REGISTRY.json",
       "category": "System Documentation (docs/)",
       "language": "JSON Data",
-      "size_bytes": 29219,
-      "line_count": 757,
+      "size_bytes": 28652,
+      "line_count": 752,
       "is_binary": false,
-      "sha256": "a0763b960efa70e6b4c2a4dd6b4ffe8751d2595b905cd12b0daf287bb1d17a5c"
+      "sha256": "7a54bfd812c7685bfbaa3c7900d30d54b3446d359b9968ff26b5a3293a341509"
     },
     {
       "rel_path": "docs/RELEASE_ACCEPTANCE_REPORT.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
-      "size_bytes": 16485,
+      "size_bytes": 16534,
       "line_count": 167,
       "is_binary": false,
-      "sha256": "f76884b3101977e0fe7121f08021e1f91ddef783a93e65c95201a258f738f4d1"
+      "sha256": "3b92acf07cb778c567e23f7cfcab8f213c6946eceaebf1194d9cf9a3546636c7"
     },
     {
       "rel_path": "docs/RELEASE_BLOCKERS.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
-      "size_bytes": 10407,
-      "line_count": 142,
+      "size_bytes": 10066,
+      "line_count": 137,
       "is_binary": false,
-      "sha256": "5b279828e0e9d73a840e768229d06b41c71830b3268137c09eedb487f5239851"
+      "sha256": "13d9d8ee241644b7edcd326f24522775efd76345e09b767b3bdda727fcfff262"
     },
     {
       "rel_path": "docs/SECURITY_BRIEFING.md",
@@ -153071,10 +153118,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45298466,
-      "line_count": 545415,
+      "size_bytes": 45301315,
+      "line_count": 545443,
       "is_binary": false,
-      "sha256": "7cd703d1f9a2f748db6c23836fe22a47ecb768b810ecf160d27c2a07a1ec1d5e"
+      "sha256": "cbd0b7d99750cb0710e8975dd885a71b8340b73a9b87d522c07402d9d616a22f"
     },
     {
       "rel_path": "sitayeb.txt",

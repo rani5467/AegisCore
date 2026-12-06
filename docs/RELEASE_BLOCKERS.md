@@ -70,7 +70,6 @@ flowchart TD
     subgraph ACCEPTED_WAIVERS [Single-Node Accepted Limitations]
         W1["REQ-DB-02: DB Backup Scheduler Daemon\n(Mitigation: Host Crontab / Systemd Timer)"]
         W2["REQ-API-03: 219 Auxiliary Endpoint Per-Route Tests\n(Mitigation: 35 Routers Auth-Gated, 25 High-Risk Tested)"]
-        W3["REQ-FE-04: Headless Playwright Live-DOM Suite\n(Mitigation: 85 Vitest Tests Verify Lifecycle & State)"]
         W4["REQ-SCH-01: Legacy Pre-NEXUS Database Models\n(Mitigation: Models Isolated, Zero Runtime Impact)"]
     end
 ```
@@ -99,17 +98,13 @@ flowchart TD
 - **Approver**: API Engineering Lead
 - **Review Condition**: Implement automated OpenAPI fuzzer in Phase 10 / v1.1.
 
-### 3.3 `REQ-FE-04`: Real Headless Browser (Playwright) Live-DOM E2E Automated Suite
+### 3.3 `REQ-FE-04`: Real Headless Browser Live-DOM E2E Automated Suite (Resolved)
 - **Requirement ID**: `REQ-FE-04`
 - **Category**: User Interface Reliability
 - **Severity**: Medium (P3)
-- **Status**: **`ACCEPTED_LIMITATION`**
+- **Status**: **`VERIFIED`** (Promoted from `ACCEPTED_LIMITATION` in Phase A3)
 - **Evidence Artifact**: [`docs/.manifest/evidence/REQ-FE-04.json`](file:///home/kam/Desktop/files%20(6)/docs/.manifest/evidence/REQ-FE-04.json)
-- **Rationale**: Frontend workflow testing is performed via Vitest in jsdom (85 passing tests). Standalone Playwright runner requires running web server, database, and browser binaries in CI runners.
-- **Impact**: Browser engine layout bugs or browser-specific WebSocket quirks are not tested continuously in headless CI.
-- **Mitigation**: Mock-backed integration tests in `e2eFlows.test.jsx` verify state transitions, WebSocket events, and auth lifecycle; manual smoke verification is performed on staging.
-- **Approver**: Frontend Lead & Release Lead
-- **Review Condition**: Stand up Playwright container in release candidate testing pipeline.
+- **Resolution**: `backend/tests/test_live_browser_e2e.py` runs real headless Chromium against an isolated single-worker `uvicorn` FastAPI + SQLite instance serving `cyberai-frontend/dist`, verifying interactive login, tenant context hydration, WebSocket `101` handshake, multi-tab navigation without horizontal overflow or JS exceptions, and persistent Sovereignty Rule DB creation.
 
 ### 3.4 `REQ-SCH-01`: Deprecation and Migration Plan for 7 Legacy Pre-NEXUS Database Models
 - **Requirement ID**: `REQ-SCH-01`

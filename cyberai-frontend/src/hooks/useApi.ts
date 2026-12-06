@@ -90,8 +90,25 @@ export interface UseApiReturn {
   wsEvents?: any;
 }
 
+function getDefaultApiUrl(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    if (window.location.port === '5173') {
+      return '';
+    }
+    if (
+      window.location.port === '3000' ||
+      window.location.origin === 'http://localhost' ||
+      window.location.origin === 'null'
+    ) {
+      return 'http://localhost:8005';
+    }
+    return window.location.origin;
+  }
+  return 'http://localhost:8005';
+}
+
 const DEFAULT_CFG: AppConfig = {
-  apiUrl: 'http://localhost:8005',
+  apiUrl: getDefaultApiUrl(),
   deepseekKey: '',
   virustotalKey: '',
   redisHost: 'localhost',
@@ -157,10 +174,10 @@ function loadConfig(): AppConfig {
       if (parsed.apiUrl === 'http://localhost:8000') {
         parsed.apiUrl = 'http://localhost:8005';
       }
-      return { ...DEFAULT_CFG, ...parsed };
+      return { ...DEFAULT_CFG, apiUrl: getDefaultApiUrl(), ...parsed };
     }
   } catch { /* ignore */ }
-  return { ...DEFAULT_CFG };
+  return { ...DEFAULT_CFG, apiUrl: getDefaultApiUrl() };
 }
 
 export function useApi(): UseApiReturn {

@@ -1,16 +1,19 @@
 {
   "requirement_id": "REQ-FE-04",
   "verification_level": "deployment",
-  "verification_command": "cd cyberai-frontend && npm test -- --run",
-  "executed_at": "2026-10-24T09:22:25.865351+00:00",
-  "source_revision": "de9a6de5b4a1fba1af4440d20e127f3c56a4fa89",
+  "verification_command": "cd backend && AEGISCORE_ENV=test PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest tests/test_live_browser_e2e.py -v",
+  "executed_at": "2026-12-06T23:09:08.200638+00:00",
+  "source_revision": "3a4fa863914eda911b9e3dee304202904d5cadd5",
   "source_fingerprints": {
-    "cyberai-frontend/": "40de31c82d6a0ebe6efb62ec2e7564ef233ba6b750a2da01dae301a411e3276c"
+    "backend/tests/test_live_browser_e2e.py": "d305251ec4d4ab6640b651b06793fb8415b6f5b4d847ad659cec7393b1ef17cd",
+    "cyberai-frontend/src/": "e6314e4676e6a692c3234fac3bd298ce0440cd90b7f5d8467c6a4be25cf22afb"
   },
+  "duration_sec": 17.59,
   "exit_code": 0,
-  "status": "ACCEPTED_LIMITATION",
-  "waiver_verified": true,
-  "output_summary": "Accepted limitation with approved waiver: Automated workflow testing is performed via Vitest in jsdom (85 passing tests). Full Playwright live...",
+  "status": "PASSED",
+  "test_count": 1,
+  "assertions_verified": true,
+  "output_summary": "1 passed in 17.59s: live Chromium 147 login, tenant context hydration, WS 101 handshake, Threat Intel + Ghidra RE Lab + Sovereignty navigation, and SQLite rule persistence verified.",
   "environment": {
     "os": "Linux",
     "python": "3.13"
