@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T23:43:58.652179+00:00",
-  "elapsed_seconds": 4.83,
+  "timestamp": "2026-12-06T23:45:46.848670+00:00",
+  "elapsed_seconds": 4.5,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "fb402d808a8134dd0f6aa2e913c22c13efafd6e7",
+    "head_commit": "720e1f749fea3be0fddcfc13fa90a77bf15be3c9",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 3,
-    "untracked_count": 0,
+    "modified_count": 2,
+    "untracked_count": 1,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -22,9 +22,9 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12785,
-    "total_lines": 2114613,
-    "total_bytes": 1885898074,
+    "total_files": 12786,
+    "total_lines": 2114703,
+    "total_bytes": 1885904140,
     "python_modules_parsed": 1622,
     "classes_discovered": 1136,
     "functions_discovered": 10911,
@@ -56,8 +56,8 @@
     },
     "Config": {
       "count": 4,
-      "lines": 143,
-      "bytes": 3581
+      "lines": 144,
+      "bytes": 3597
     },
     "Database (SQLite)": {
       "count": 2,
@@ -86,18 +86,18 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 548132,
-      "bytes": 45477064
+      "lines": 548192,
+      "bytes": 45481746
     },
     "Markdown": {
       "count": 2577,
-      "lines": 348028,
-      "bytes": 14033564
+      "lines": 348036,
+      "bytes": 14033842
     },
     "No Extension": {
-      "count": 773,
-      "lines": 151485,
-      "bytes": 8468758
+      "count": 774,
+      "lines": 151506,
+      "bytes": 8469848
     },
     "Other (.backup)": {
       "count": 1,
@@ -337,9 +337,9 @@
       "bytes": 181689
     },
     "Other / Miscellaneous": {
-      "count": 477,
-      "lines": 1121134,
-      "bytes": 1257001892
+      "count": 478,
+      "lines": 1121216,
+      "bytes": 1257007680
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -348,8 +348,8 @@
     },
     "Root Documentation (README, Arch)": {
       "count": 127,
-      "lines": 35506,
-      "bytes": 2378829
+      "lines": 35514,
+      "bytes": 2379107
     },
     "Root Python Scripts": {
       "count": 70,
@@ -40611,6 +40611,15 @@
       "sha256": "04e5f4014286ef26458800a8588a45414d4b2e6f6d363cf6ed9bb4eab4090d12"
     },
     {
+      "rel_path": "LICENSE",
+      "category": "Other / Miscellaneous",
+      "language": "No Extension",
+      "size_bytes": 1090,
+      "line_count": 21,
+      "is_binary": false,
+      "sha256": "778fa3a02c1a6d12855b9806c10ce5f3a71bbed4862c7daa35a253c844a2aef7"
+    },
+    {
       "rel_path": "Makefile",
       "category": "Other / Miscellaneous",
       "language": "No Extension",
@@ -40623,10 +40632,10 @@
       "rel_path": "README.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 11480,
-      "line_count": 203,
+      "size_bytes": 11758,
+      "line_count": 211,
       "is_binary": false,
-      "sha256": "8ac55a978a0eef3bf59d5db9ccce2f52cfba6f70d532228727bdc14aee8fda4b"
+      "sha256": "d844de2fcd5c905e1d3ced7c198d110d49105cb5b4bfac505dd1a962c94ce4fb"
     },
     {
       "rel_path": "SECURITY.md",
@@ -152763,10 +152772,10 @@
       "rel_path": "pyproject.toml",
       "category": "Other / Miscellaneous",
       "language": "Config",
-      "size_bytes": 607,
-      "line_count": 29,
+      "size_bytes": 623,
+      "line_count": 30,
       "is_binary": false,
-      "sha256": "559a7b52e2b0576d4aa6cab5eb1c4e2127cc2e5a7acd48910e38d95a56adc75d"
+      "sha256": "3d3db8e85ee7f8a4ef49b1454c9bad3d33299da7216fd7440776ec1fafc75455"
     },
     {
       "rel_path": "reports/arc_bbp_deep_dive_20261119.md",
@@ -153195,10 +153204,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45373485,
-      "line_count": 546368,
+      "size_bytes": 45378167,
+      "line_count": 546428,
       "is_binary": false,
-      "sha256": "cc64943dd263f297903b6b405449842b325e4f28a39745a1c99308b9029cc709"
+      "sha256": "8d651d384e68e4253cf0c78ca65c88f61785293aea34efe614aaed34551a882f"
     },
     {
       "rel_path": "sitayeb.txt",

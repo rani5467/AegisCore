@@ -3,6 +3,7 @@ name = "aegiscore"
 version = "4.0.0"
 description = "AegisCore — Autonomous Security Assessment, Proof-Grade Validation & SOC Orchestration Platform"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 
 [tool.ruff]

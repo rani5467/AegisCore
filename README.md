@@ -13,6 +13,7 @@ Self-hosted AI-driven Red Team, Blue Team, and Binary Analysis workbench with fa
 [![Gitleaks Secret Scan](https://github.com/rani5467/AegisCore/actions/workflows/secret-scan.yml/badge.svg?branch=main)](https://github.com/rani5467/AegisCore/actions/workflows/secret-scan.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](requirements.txt)
 [![React 19](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-61DAFB?logo=react&logoColor=black)](cyberai-frontend/package.json)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 [Quick Start](#quick-start) · [Install Guide](INSTALL.md) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Capabilities](#capabilities) · [Security](SECURITY.md) · [Docs Portal](docs/README.md)
 
@@ -201,3 +202,10 @@ python3 scripts/living_doc.py release-gate --target single-node --strict
 | [`docs/SECURITY_BRIEFING.md`](docs/SECURITY_BRIEFING.md) | Detailed control inventory and risk model |
 | [`docs/LIVING_DOCUMENTATION_FOUNDATION.md`](docs/LIVING_DOCUMENTATION_FOUNDATION.md) | AST inventory, route verification & release gate specification |
 | [`docs/agent/INDEX.md`](docs/agent/INDEX.md) | Subsystem architecture & verified control index |
+| [`LICENSE`](LICENSE) | MIT License |
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE). Only operate AegisCore against systems and infrastructure you are explicitly authorized to assess.
