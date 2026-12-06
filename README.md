@@ -14,7 +14,7 @@ Self-hosted AI-driven Red Team, Blue Team, and Binary Analysis workbench with fa
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](requirements.txt)
 [![React 19](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-61DAFB?logo=react&logoColor=black)](cyberai-frontend/package.json)
 
-[Quick Start](#quick-start) · [Install Guide](INSTALL.md) · [Architecture](#architecture) · [Capabilities](#capabilities) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Docs](#documentation)
+[Quick Start](#quick-start) · [Install Guide](INSTALL.md) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Capabilities](#capabilities) · [Security](SECURITY.md) · [Docs Portal](docs/README.md)
 
 </div>
 
@@ -65,6 +65,27 @@ cd cyberai-frontend && npm ci && npm run dev
 ```
 
 See [`INSTALL.md`](INSTALL.md) for systemd setup, PostgreSQL migration, and Kali tool prerequisites.
+
+---
+
+## Screenshots
+
+| Enterprise Command Center | AI Decision Engine |
+| :---: | :---: |
+| ![Enterprise Command Center](docs/screenshots/command-center.png) | ![AI Decision Engine](docs/screenshots/decision-engine.png) |
+
+| SOC Command Center | Ghidra Reverse Engineering Lab |
+| :---: | :---: |
+| ![SOC Command Center](docs/screenshots/soc-dashboard.png) | ![Ghidra Reverse Engineering Lab](docs/screenshots/ghidra.png) |
+
+<details>
+<summary>More screenshots (Authentication screen)</summary>
+
+| AegisCore Authentication |
+| :---: |
+| ![Login Screen](docs/screenshots/login.png) |
+
+</details>
 
 ---
 
@@ -170,6 +191,7 @@ python3 scripts/living_doc.py release-gate --target single-node --strict
 
 | Document | Purpose |
 | :--- | :--- |
+| [`docs/README.md`](docs/README.md) | Unified documentation index and navigation hub |
 | [`INSTALL.md`](INSTALL.md) | Docker, local dev, Kali dependencies, PostgreSQL & systemd setup |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability disclosure policy, authorized scope & runtime trust boundaries |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Branch workflow, test/lint expectations & Living Doc checklist |

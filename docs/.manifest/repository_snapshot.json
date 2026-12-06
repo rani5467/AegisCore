@@ -2,14 +2,14 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T22:07:14.276460+00:00",
-  "elapsed_seconds": 3.45,
+  "timestamp": "2026-12-06T22:13:22.737529+00:00",
+  "elapsed_seconds": 3.7,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "6cc092a1931a93556f2dae94bd14e93421286cde",
+    "head_commit": "c4975ebbe7b098ad4acaa6026eb8e24d4ebde291",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 2,
+    "modified_count": 1,
     "untracked_count": 2,
     "deleted_count": 0
   },
@@ -22,9 +22,9 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12768,
-    "total_lines": 2111696,
-    "total_bytes": 1884580066,
+    "total_files": 12774,
+    "total_lines": 2111758,
+    "total_bytes": 1885556221,
     "python_modules_parsed": 1619,
     "classes_discovered": 1135,
     "functions_discovered": 10897,
@@ -86,13 +86,13 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 547167,
-      "bytes": 45400719
+      "lines": 547171,
+      "bytes": 45401161
     },
     "Markdown": {
-      "count": 2574,
-      "lines": 347927,
-      "bytes": 14025624
+      "count": 2575,
+      "lines": 347985,
+      "bytes": 14028481
     },
     "No Extension": {
       "count": 773,
@@ -175,9 +175,9 @@
       "bytes": 1815376
     },
     "Other (.png)": {
-      "count": 118,
+      "count": 123,
       "lines": 0,
-      "bytes": 17484257
+      "bytes": 18457113
     },
     "Other (.ps1)": {
       "count": 2,
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 477,
-      "lines": 1119935,
-      "bytes": 1256917843
+      "lines": 1119939,
+      "bytes": 1256918285
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -348,8 +348,8 @@
     },
     "Root Documentation (README, Arch)": {
       "count": 126,
-      "lines": 35478,
-      "bytes": 2377803
+      "lines": 35500,
+      "bytes": 2378490
     },
     "Root Python Scripts": {
       "count": 70,
@@ -372,9 +372,9 @@
       "bytes": 9023118
     },
     "System Documentation (docs/)": {
-      "count": 47,
-      "lines": 8439,
-      "bytes": 616859
+      "count": 53,
+      "lines": 8475,
+      "bytes": 1591885
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
       "count": 7118,
@@ -40494,10 +40494,10 @@
       "rel_path": "README.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 10777,
-      "line_count": 181,
+      "size_bytes": 11464,
+      "line_count": 203,
       "is_binary": false,
-      "sha256": "9f4815c093e33cc23e46f1992c43d61cdffcd784dc5d71ea5ebec033cbe4219d"
+      "sha256": "32866a6d690ab74e0dc350db599a349db9c109d5e4810d237d17a87e9586d0e7"
     },
     {
       "rel_path": "SECURITY.md",
@@ -151965,6 +151965,15 @@
       "sha256": "41337cb64ce25f12ba63b12a0d86c25bc813a4f1f45f28a7cf2f38bb916e83b7"
     },
     {
+      "rel_path": "docs/README.md",
+      "category": "System Documentation (docs/)",
+      "language": "Markdown",
+      "size_bytes": 2170,
+      "line_count": 36,
+      "is_binary": false,
+      "sha256": "510b9d14ae59e6c5184ba68cf50f9389c9c5098c3edce1ca2ad57028f3910fa2"
+    },
+    {
       "rel_path": "docs/RELEASE_ACCEPTANCE_REGISTRY.json",
       "category": "System Documentation (docs/)",
       "language": "JSON Data",
@@ -152359,6 +152368,51 @@
       "line_count": 80,
       "is_binary": false,
       "sha256": "9394c6a9b9f46020e00abec576b1747575987ae565a556209322b225d9ea70ff"
+    },
+    {
+      "rel_path": "docs/screenshots/command-center.png",
+      "category": "System Documentation (docs/)",
+      "language": "Other (.png)",
+      "size_bytes": 181160,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "e67bc1e175667025d2d83a3f250a38779d0403e8fd13c1c0bbfa669724ee74a8"
+    },
+    {
+      "rel_path": "docs/screenshots/decision-engine.png",
+      "category": "System Documentation (docs/)",
+      "language": "Other (.png)",
+      "size_bytes": 251068,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "bcab44fbccc0fa754a6d8e0dda6ad67fa87c2be655fc90a660b4d709a2996e23"
+    },
+    {
+      "rel_path": "docs/screenshots/ghidra.png",
+      "category": "System Documentation (docs/)",
+      "language": "Other (.png)",
+      "size_bytes": 172832,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "4f1a7240bc92792c12205798b2266da6e4c93fb47c9ba1171ccce8e82bbb268f"
+    },
+    {
+      "rel_path": "docs/screenshots/login.png",
+      "category": "System Documentation (docs/)",
+      "language": "Other (.png)",
+      "size_bytes": 195587,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "e192c92cf45597012a7a6b4c3800e0eeec7f5ac985a5476eebf4f22db367522c"
+    },
+    {
+      "rel_path": "docs/screenshots/soc-dashboard.png",
+      "category": "System Documentation (docs/)",
+      "language": "Other (.png)",
+      "size_bytes": 172209,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "da860d17946b18357e4bf90d991ee67cda9e4319a67f67ce2deb750a415516a7"
     },
     {
       "rel_path": "eudi-bounty/.gitignore",
@@ -152913,10 +152967,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45297140,
-      "line_count": 545403,
+      "size_bytes": 45297582,
+      "line_count": 545407,
       "is_binary": false,
-      "sha256": "b25d2449f4892109ee447bd006872131d5ff71a575c8542451cd4b07b8c589e0"
+      "sha256": "a503f1b9cc44794128ba279a640ea6e66106c63438ef53ffbe9e5f5a42b241b7"
     },
     {
       "rel_path": "sitayeb.txt",
