@@ -2,16 +2,16 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T20:29:08.776617+00:00",
-  "elapsed_seconds": 4.61,
+  "timestamp": "2026-12-06T22:03:00.197712+00:00",
+  "elapsed_seconds": 3.86,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "d7dac583c730148922586668923761770dfe5714",
+    "head_commit": "8ed09faec4965fc17b2f3a04fe1fba0b84e7c8a5",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 1,
-    "untracked_count": 10,
-    "deleted_count": 3
+    "modified_count": 4,
+    "untracked_count": 5,
+    "deleted_count": 0
   },
   "scan_exclusions": [
     ".git",
@@ -22,9 +22,9 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12761,
-    "total_lines": 2111238,
-    "total_bytes": 1884566412,
+    "total_files": 12766,
+    "total_lines": 2111495,
+    "total_bytes": 1884574280,
     "python_modules_parsed": 1619,
     "classes_discovered": 1135,
     "functions_discovered": 10897,
@@ -55,9 +55,9 @@
       "bytes": 2361874
     },
     "Config": {
-      "count": 3,
-      "lines": 112,
-      "bytes": 2912
+      "count": 4,
+      "lines": 141,
+      "bytes": 3519
     },
     "Database (SQLite)": {
       "count": 2,
@@ -86,8 +86,8 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 547161,
-      "bytes": 45400012
+      "lines": 547167,
+      "bytes": 45400719
     },
     "Markdown": {
       "count": 2574,
@@ -95,9 +95,9 @@
       "bytes": 14025624
     },
     "No Extension": {
-      "count": 771,
-      "lines": 151369,
-      "bytes": 8465720
+      "count": 773,
+      "lines": 151483,
+      "bytes": 8468724
     },
     "Other (.backup)": {
       "count": 1,
@@ -201,8 +201,8 @@
     },
     "Other (.service)": {
       "count": 1,
-      "lines": 16,
-      "bytes": 414
+      "lines": 17,
+      "bytes": 435
     },
     "Other (.sha256)": {
       "count": 10,
@@ -250,9 +250,9 @@
       "bytes": 3879
     },
     "Shell Script": {
-      "count": 8,
-      "lines": 389,
-      "bytes": 12813
+      "count": 9,
+      "lines": 461,
+      "bytes": 15258
     },
     "TypeScript": {
       "count": 16,
@@ -270,9 +270,9 @@
       "bytes": 9671
     },
     "YAML Data": {
-      "count": 9,
-      "lines": 503,
-      "bytes": 14309
+      "count": 10,
+      "lines": 538,
+      "bytes": 15393
     }
   },
   "category_breakdown": {
@@ -332,14 +332,14 @@
       "bytes": 41658
     },
     "Maintenance Scripts (scripts/)": {
-      "count": 8,
-      "lines": 4081,
-      "bytes": 179707
+      "count": 9,
+      "lines": 4140,
+      "bytes": 181689
     },
     "Other / Miscellaneous": {
-      "count": 471,
-      "lines": 1119549,
-      "bytes": 1256906634
+      "count": 475,
+      "lines": 1119734,
+      "bytes": 1256912057
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -358,8 +358,8 @@
     },
     "Root Shell Scripts / CLI": {
       "count": 6,
-      "lines": 277,
-      "bytes": 8545
+      "lines": 290,
+      "bytes": 9008
     },
     "Skills Library (Doc / Data / Rules)": {
       "count": 3146,
@@ -40194,6 +40194,15 @@
       "sha256": "3b2ec8fd162d12eac335c245441beaa6967616c818fc3904956cb7fbd44d53e3"
     },
     {
+      "rel_path": ".dockerignore",
+      "category": "Other / Miscellaneous",
+      "language": "No Extension",
+      "size_bytes": 598,
+      "line_count": 46,
+      "is_binary": false,
+      "sha256": "31f122d48ea6f34ea0515d93ab67b6510910a22c94eb3030158e2629a28a8432"
+    },
+    {
       "rel_path": ".editorconfig",
       "category": "Other / Miscellaneous",
       "language": "No Extension",
@@ -40401,6 +40410,15 @@
       "sha256": "f4f1c92a8b585204385236256be6a46694249fac48725746368b607d58f63344"
     },
     {
+      "rel_path": ".pre-commit-config.yaml",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
+      "size_bytes": 1084,
+      "line_count": 35,
+      "is_binary": false,
+      "sha256": "67de654af7cba7f5f4b97039840bec37a1794f43987d7651ef46a394bd9fe77c"
+    },
+    {
       "rel_path": "CHANGELOG.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
@@ -40444,6 +40462,15 @@
       "line_count": 0,
       "is_binary": true,
       "sha256": "04e5f4014286ef26458800a8588a45414d4b2e6f6d363cf6ed9bb4eab4090d12"
+    },
+    {
+      "rel_path": "Makefile",
+      "category": "Other / Miscellaneous",
+      "language": "No Extension",
+      "size_bytes": 2406,
+      "line_count": 68,
+      "is_binary": false,
+      "sha256": "e4ce53f3e150e3705f54a58fd7a121239818fb4f339671c717705c00bb3248c5"
     },
     {
       "rel_path": "README.md",
@@ -151842,19 +151869,19 @@
       "rel_path": "deploy/cyberai.service",
       "category": "Other / Miscellaneous",
       "language": "Other (.service)",
-      "size_bytes": 414,
-      "line_count": 16,
+      "size_bytes": 435,
+      "line_count": 17,
       "is_binary": false,
-      "sha256": "859a9822d4005d6d6f28245ebac34d8b9d72fb6d60fc7dcc4f858dd2286b88ec"
+      "sha256": "b94fcbb8bad8bcf1db42aedae39bd0c0ff51b881bdfbf984995950999d574912"
     },
     {
       "rel_path": "deploy/install-service.sh",
       "category": "Root Shell Scripts / CLI",
-      "language": "Shell",
-      "size_bytes": 896,
-      "line_count": 30,
+      "language": "Shell Script",
+      "size_bytes": 1359,
+      "line_count": 43,
       "is_binary": false,
-      "sha256": "025a8b9d13dfe31f2300723272e05c340379a2514660256be99a0e912e8d1ea7"
+      "sha256": "d91d909e49325fa2dd7b4ad1982c9de6fc347cd2103224d6ee699ce398eec584"
     },
     {
       "rel_path": "docker-compose.yml",
@@ -152433,6 +152460,15 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "rel_path": "pyproject.toml",
+      "category": "Other / Miscellaneous",
+      "language": "Config",
+      "size_bytes": 607,
+      "line_count": 29,
+      "is_binary": false,
+      "sha256": "559a7b52e2b0576d4aa6cab5eb1c4e2127cc2e5a7acd48910e38d95a56adc75d"
+    },
+    {
       "rel_path": "reports/arc_bbp_deep_dive_20261119.md",
       "category": "Historical Mission Reports (reports/)",
       "language": "Markdown",
@@ -152838,6 +152874,15 @@
       "sha256": "9158405f0618cb4b3bf7bbeb88d1908f9ac92e21bdf912b249b31d591aae9568"
     },
     {
+      "rel_path": "scripts/verify.sh",
+      "category": "Maintenance Scripts (scripts/)",
+      "language": "Shell Script",
+      "size_bytes": 1982,
+      "line_count": 59,
+      "is_binary": false,
+      "sha256": "473fad11d5237ce56c8815844e43cad651f0acaefe3c9e35d0eaf23cbb3bba50"
+    },
+    {
       "rel_path": "seed_admin.py",
       "category": "Root Python Scripts",
       "language": "Python",
@@ -152850,10 +152895,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45296433,
-      "line_count": 545397,
+      "size_bytes": 45297140,
+      "line_count": 545403,
       "is_binary": false,
-      "sha256": "a248ad947e65a33beffe104652818ac28febdc74b3474fb10c9fe00a8a2141b5"
+      "sha256": "b25d2449f4892109ee447bd006872131d5ff71a575c8542451cd4b07b8c589e0"
     },
     {
       "rel_path": "sitayeb.txt",

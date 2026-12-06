@@ -4,13 +4,14 @@ After=network.target
 
 [Service]
 Type=simple
-User=kam
-WorkingDirectory=/home/kam/Desktop/files (6)/backend
-ExecStart=/usr/bin/python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8005
+User=__SERVICE_USER__
+WorkingDirectory=__REPO_ROOT__/backend
+EnvironmentFile=-"__REPO_ROOT__/.env"
+ExecStart="__PYTHON_BIN__" -m uvicorn app.main:app --host 127.0.0.1 --port 8005 --workers 1
 Restart=on-failure
 RestartSec=5
-StandardOutput=append:/home/kam/Desktop/files (6)/server.log
-StandardError=append:/home/kam/Desktop/files (6)/server.log
+StandardOutput=append:__REPO_ROOT__/server.log
+StandardError=append:__REPO_ROOT__/server.log
 
 [Install]
 WantedBy=multi-user.target

@@ -1,0 +1,46 @@
+# Version control & local environments
+.git/
+.github/
+.env
+.env.*
+*.env
+*.key
+.dev_secret.key
+.record_signing_key
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Node modules & frontend build artifacts
+cyberai-frontend/node_modules/
+node_modules/
+dist/
+build/
+
+# Runtime databases, vector stores, logs & backups
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.log
+nexus_memory/
+backend/nexus_memory/
+backend/data/uploads/
+backups/
+logs/
+evidence_logs/
+reports/
+scratch/
+audit/
+audit_output_*/
+audit_report/
+artifacts/
+*.tar.gz
+*.zip
+*.kismet
