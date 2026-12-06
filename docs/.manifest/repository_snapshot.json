@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T23:45:46.848670+00:00",
-  "elapsed_seconds": 4.5,
+  "timestamp": "2026-12-06T23:52:44.730334+00:00",
+  "elapsed_seconds": 4.99,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "720e1f749fea3be0fddcfc13fa90a77bf15be3c9",
+    "head_commit": "5ba4d5d1ff3c59c38beadbd6b9c9aa01c1288af1",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 2,
-    "untracked_count": 1,
+    "modified_count": 6,
+    "untracked_count": 0,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -23,8 +23,8 @@
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
     "total_files": 12786,
-    "total_lines": 2114703,
-    "total_bytes": 1885904140,
+    "total_lines": 2114936,
+    "total_bytes": 1885922251,
     "python_modules_parsed": 1622,
     "classes_discovered": 1136,
     "functions_discovered": 10911,
@@ -86,8 +86,8 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 548192,
-      "bytes": 45481746
+      "lines": 548425,
+      "bytes": 45499851
     },
     "Markdown": {
       "count": 2577,
@@ -227,7 +227,7 @@
     "Other (.test.jsx)": {
       "count": 31,
       "lines": 11451,
-      "bytes": 443478
+      "bytes": 443484
     },
     "Other (.zip)": {
       "count": 1,
@@ -319,7 +319,7 @@
     "Frontend Code (React/TS/JS)": {
       "count": 130,
       "lines": 44350,
-      "bytes": 1934121
+      "bytes": 1934127
     },
     "Frontend Config / Manifests": {
       "count": 62,
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 478,
-      "lines": 1121216,
-      "bytes": 1257007680
+      "lines": 1121449,
+      "bytes": 1257025785
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -40464,7 +40464,7 @@
       "size_bytes": 5802,
       "line_count": 175,
       "is_binary": false,
-      "sha256": "fa05ea977f8eb8770985ab7449a13f518d309fa26ae983bb11b7a4482cede07c"
+      "sha256": "5bf30c29cc6b8ebbdc870c33c2608aee9f48b3810e41522c03e81ee6c9ef40bd"
     },
     {
       "rel_path": ".github/workflows/dependency-audit.yml",
@@ -40473,7 +40473,7 @@
       "size_bytes": 1937,
       "line_count": 74,
       "is_binary": false,
-      "sha256": "4db76fc8a75139d04ec329a8d87913950eb3b3fc4e4bc3f2c765069b9fc12ca6"
+      "sha256": "081ae05e360a2e8b1b6598b70d691c8b957fa072178b6a21bddbd3de65ade0d2"
     },
     {
       "rel_path": ".github/workflows/documentation-and-coverage-gates.yml",
@@ -40482,7 +40482,7 @@
       "size_bytes": 2602,
       "line_count": 92,
       "is_binary": false,
-      "sha256": "c4a11f840eba2e2681739b6902fc3bf5223b84da6b6d87734d7e6de9aff1023b"
+      "sha256": "c77be69d34b50402991561e8c663fbc19eb08437f96c391f9ba973c6b6f722ff"
     },
     {
       "rel_path": ".github/workflows/release.yml",
@@ -40491,16 +40491,16 @@
       "size_bytes": 2242,
       "line_count": 75,
       "is_binary": false,
-      "sha256": "d427d1e1667210238e84684ed650b7993b1046137bbeaca082c183746f2a074b"
+      "sha256": "3013bf2e161100d93406764ddfbea881be6a0d02b50d1e1cc12f8fbb819ddd54"
     },
     {
       "rel_path": ".github/workflows/secret-scan.yml",
-      "category": "Root Configuration & Environment",
-      "language": "YAML",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
       "size_bytes": 552,
       "line_count": 26,
       "is_binary": false,
-      "sha256": "325286913be853d93ba856cb436cc157b712fb70455952d90b455fee6f540202"
+      "sha256": "19734546e7a0aad61347084a235133459213e4728ac9e51a4007ba1437289e14"
     },
     {
       "rel_path": ".gitignore",
@@ -151179,10 +151179,10 @@
       "rel_path": "cyberai-frontend/src/__tests__/phase246Batch7BWorkspaceWhitelist.test.jsx",
       "category": "Frontend Code (React/TS/JS)",
       "language": "Other (.test.jsx)",
-      "size_bytes": 31494,
+      "size_bytes": 31500,
       "line_count": 897,
       "is_binary": false,
-      "sha256": "57c4f8727dfc889d31c3f8114961f6428ba103f2ba0d4d9310609b71dea4e18a"
+      "sha256": "0ff95b5e7c5e922410155ce3387baa3457cb6018051d924db41a4e7bf939755f"
     },
     {
       "rel_path": "cyberai-frontend/src/__tests__/rebrand.test.js",
@@ -153204,10 +153204,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45378167,
-      "line_count": 546428,
+      "size_bytes": 45396272,
+      "line_count": 546661,
       "is_binary": false,
-      "sha256": "8d651d384e68e4253cf0c78ca65c88f61785293aea34efe614aaed34551a882f"
+      "sha256": "9e8c0b131c9883becc2c71333625751bfd9d67fdcf0a728c0e0d0e8c9d13caad"
     },
     {
       "rel_path": "sitayeb.txt",

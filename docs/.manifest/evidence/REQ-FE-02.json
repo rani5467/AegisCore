@@ -2,8 +2,8 @@
   "requirement_id": "REQ-FE-02",
   "verification_level": "integration",
   "verification_command": "cd cyberai-frontend && npm test -- --run",
-  "executed_at": "2026-12-06T23:36:16.369938+00:00",
-  "source_revision": "1d4ea660fb40c21320c3f8bff7c1cfb7b1dcc1c8",
+  "executed_at": "2026-12-06T23:52:44.980123+00:00",
+  "source_revision": "5ba4d5d1ff3c59c38beadbd6b9c9aa01c1288af1",
   "source_fingerprints": {
     "cyberai-frontend/src/App.tsx": "de2bd36df6b19d1091695a733fb7fa73b113eac70b0a073dc0b2519e5b485709",
     "cyberai-frontend/src/__tests__/e2eFlows.test.jsx": "18da2bd1d81bd4034cc0175e23fdfd276eda14c0fa6294b1e9643a047abd36b3",

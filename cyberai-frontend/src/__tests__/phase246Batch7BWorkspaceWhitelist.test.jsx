@@ -518,10 +518,10 @@ describe('Phase 2.4.6 Batch 7B — Workspace Target Whitelist Frontend Integrati
 
     await waitFor(() => {
       expect(screen.queryByTestId('whitelist-conflict-banner')).toBeNull();
+      expect(getCalls).toBe(2);
+      expect(screen.getByText('10.99.0.0/24')).toBeTruthy();
+      expect(screen.getByText('2026-12-03T12:03:00Z')).toBeTruthy();
     });
-    expect(getCalls).toBe(2);
-    expect(screen.getByText('10.99.0.0/24')).toBeTruthy();
-    expect(screen.getByText('2026-12-03T12:03:00Z')).toBeTruthy();
   });
 
   it('11. prevents duplicate PUT submissions when clicking Save Whitelist rapidly while request is in flight', async () => {
