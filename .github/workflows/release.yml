@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v4.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Verify, Package & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify single-node release gate
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc libpq-dev
+          pip install -r requirements.txt
+          python3 scripts/living_doc.py check-pr --strict
+          python3 scripts/living_doc.py verify-skills
+          python3 scripts/living_doc.py release-gate --target single-node --strict
+
+      - name: Build frontend distribution
+        working-directory: cyberai-frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package release archive & checksums
+        id: pkg
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          OUT_DIR="/tmp/aegiscore-release"
+          mkdir -p "$OUT_DIR"
+          tar \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='cyberai-frontend/node_modules' \
+            --exclude='__pycache__' \
+            --exclude='*.pyc' \
+            --exclude='.env' \
+            --exclude='*.db' \
+            -czf "${OUT_DIR}/aegiscore-${TAG}.tar.gz" .
+          (cd "$OUT_DIR" && sha256sum "aegiscore-${TAG}.tar.gz" > SHA256SUMS.txt)
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "archive=${OUT_DIR}/aegiscore-${TAG}.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "sums=${OUT_DIR}/SHA256SUMS.txt" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            ${{ steps.pkg.outputs.archive }}
+            ${{ steps.pkg.outputs.sums }}

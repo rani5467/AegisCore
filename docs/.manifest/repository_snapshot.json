@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T22:03:00.197712+00:00",
-  "elapsed_seconds": 3.86,
+  "timestamp": "2026-12-06T22:07:14.276460+00:00",
+  "elapsed_seconds": 3.45,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "8ed09faec4965fc17b2f3a04fe1fba0b84e7c8a5",
+    "head_commit": "6cc092a1931a93556f2dae94bd14e93421286cde",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 4,
-    "untracked_count": 5,
+    "modified_count": 2,
+    "untracked_count": 2,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -22,9 +22,9 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12766,
-    "total_lines": 2111495,
-    "total_bytes": 1884574280,
+    "total_files": 12768,
+    "total_lines": 2111696,
+    "total_bytes": 1884580066,
     "python_modules_parsed": 1619,
     "classes_discovered": 1135,
     "functions_discovered": 10897,
@@ -270,9 +270,9 @@
       "bytes": 9671
     },
     "YAML Data": {
-      "count": 10,
-      "lines": 538,
-      "bytes": 15393
+      "count": 12,
+      "lines": 739,
+      "bytes": 21179
     }
   },
   "category_breakdown": {
@@ -337,9 +337,9 @@
       "bytes": 181689
     },
     "Other / Miscellaneous": {
-      "count": 475,
-      "lines": 1119734,
-      "bytes": 1256912057
+      "count": 477,
+      "lines": 1119935,
+      "bytes": 1256917843
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -40332,19 +40332,37 @@
       "rel_path": ".github/workflows/ci.yml",
       "category": "Other / Miscellaneous",
       "language": "YAML Data",
-      "size_bytes": 4359,
-      "line_count": 130,
+      "size_bytes": 5802,
+      "line_count": 175,
       "is_binary": false,
-      "sha256": "dcd400ef3d6b6b18de31394e7fd71b7a4746d42f122c3d8d5d901a4e6cfe787b"
+      "sha256": "fa05ea977f8eb8770985ab7449a13f518d309fa26ae983bb11b7a4482cede07c"
+    },
+    {
+      "rel_path": ".github/workflows/dependency-audit.yml",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
+      "size_bytes": 1937,
+      "line_count": 74,
+      "is_binary": false,
+      "sha256": "4db76fc8a75139d04ec329a8d87913950eb3b3fc4e4bc3f2c765069b9fc12ca6"
     },
     {
       "rel_path": ".github/workflows/documentation-and-coverage-gates.yml",
       "category": "Other / Miscellaneous",
       "language": "YAML Data",
-      "size_bytes": 2438,
-      "line_count": 85,
+      "size_bytes": 2602,
+      "line_count": 92,
       "is_binary": false,
-      "sha256": "7428d871b7f065931e44b0e1328e9afa3cee702780c9bdef51dfc33286115a90"
+      "sha256": "c4a11f840eba2e2681739b6902fc3bf5223b84da6b6d87734d7e6de9aff1023b"
+    },
+    {
+      "rel_path": ".github/workflows/release.yml",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
+      "size_bytes": 2242,
+      "line_count": 75,
+      "is_binary": false,
+      "sha256": "d427d1e1667210238e84684ed650b7993b1046137bbeaca082c183746f2a074b"
     },
     {
       "rel_path": ".github/workflows/secret-scan.yml",

@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: docs-gates-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
 
 jobs:
   gates:
@@ -82,4 +90,3 @@ jobs:
       - name: Gate 7 - Single-Node Production Release Gate
         run: |
           python3 scripts/living_doc.py release-gate --target single-node --strict
-
