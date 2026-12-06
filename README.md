@@ -8,9 +8,9 @@
 
 Self-hosted AI-driven Red Team, Blue Team, and Binary Analysis workbench with fail-closed execution policy gates, multi-tenant isolation, and automated continuous verification.
 
-[![CI](https://github.com/rani5467/cyberai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rani5467/cyberai/actions/workflows/ci.yml)
-[![Living Doc Gates](https://github.com/rani5467/cyberai/actions/workflows/documentation-and-coverage-gates.yml/badge.svg?branch=main)](https://github.com/rani5467/cyberai/actions/workflows/documentation-and-coverage-gates.yml)
-[![Gitleaks Secret Scan](https://github.com/rani5467/cyberai/actions/workflows/secret-scan.yml/badge.svg?branch=main)](https://github.com/rani5467/cyberai/actions/workflows/secret-scan.yml)
+[![CI](https://github.com/rani5467/AegisCore/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rani5467/AegisCore/actions/workflows/ci.yml)
+[![Living Doc Gates](https://github.com/rani5467/AegisCore/actions/workflows/documentation-and-coverage-gates.yml/badge.svg?branch=main)](https://github.com/rani5467/AegisCore/actions/workflows/documentation-and-coverage-gates.yml)
+[![Gitleaks Secret Scan](https://github.com/rani5467/AegisCore/actions/workflows/secret-scan.yml/badge.svg?branch=main)](https://github.com/rani5467/AegisCore/actions/workflows/secret-scan.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](requirements.txt)
 [![React 19](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-61DAFB?logo=react&logoColor=black)](cyberai-frontend/package.json)
 
@@ -39,8 +39,8 @@ AegisCore combines a FastAPI orchestration control plane, the **NEXUS** autonomo
 ### Docker Compose (Production Stack)
 
 ```bash
-git clone https://github.com/rani5467/cyberai.git
-cd cyberai
+git clone https://github.com/rani5467/AegisCore.git
+cd AegisCore
 cp cyberai.env.example .env      # Set SECRET_KEY, POSTGRES_PASSWORD, and provider API keys
 docker compose --profile production up -d --build
 ```

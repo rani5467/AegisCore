@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T23:36:16.148895+00:00",
-  "elapsed_seconds": 6.64,
+  "timestamp": "2026-12-06T23:43:58.652179+00:00",
+  "elapsed_seconds": 4.83,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "1d4ea660fb40c21320c3f8bff7c1cfb7b1dcc1c8",
+    "head_commit": "fb402d808a8134dd0f6aa2e913c22c13efafd6e7",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 11,
-    "untracked_count": 3,
+    "modified_count": 3,
+    "untracked_count": 0,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -23,8 +23,8 @@
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
     "total_files": 12785,
-    "total_lines": 2114357,
-    "total_bytes": 1885878202,
+    "total_lines": 2114613,
+    "total_bytes": 1885898074,
     "python_modules_parsed": 1622,
     "classes_discovered": 1136,
     "functions_discovered": 10911,
@@ -86,13 +86,13 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 547876,
-      "bytes": 45457220
+      "lines": 548132,
+      "bytes": 45477064
     },
     "Markdown": {
       "count": 2577,
       "lines": 348028,
-      "bytes": 14033540
+      "bytes": 14033564
     },
     "No Extension": {
       "count": 773,
@@ -272,7 +272,7 @@
     "YAML Data": {
       "count": 12,
       "lines": 739,
-      "bytes": 21179
+      "bytes": 21183
     }
   },
   "category_breakdown": {
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 477,
-      "lines": 1120878,
-      "bytes": 1256982044
+      "lines": 1121134,
+      "bytes": 1257001892
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -349,7 +349,7 @@
     "Root Documentation (README, Arch)": {
       "count": 127,
       "lines": 35506,
-      "bytes": 2378805
+      "bytes": 2378829
     },
     "Root Python Scripts": {
       "count": 70,
@@ -40416,10 +40416,10 @@
       "rel_path": ".github/ISSUE_TEMPLATE/config.yml",
       "category": "Other / Miscellaneous",
       "language": "YAML Data",
-      "size_bytes": 420,
+      "size_bytes": 424,
       "line_count": 8,
       "is_binary": false,
-      "sha256": "45468b0bd2a7e469b95ab4cf1cee8d91d5710da0532a9c8d4eae358fed0f2dc6"
+      "sha256": "0219390843f544a98cae9deebe58023d9da9c1a6b59bd80b6a5d3e04320ef3a5"
     },
     {
       "rel_path": ".github/ISSUE_TEMPLATE/feature_request.yml",
@@ -40587,10 +40587,10 @@
       "rel_path": "INSTALL.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 2921,
+      "size_bytes": 2929,
       "line_count": 108,
       "is_binary": false,
-      "sha256": "ee412f8f71c227ffea000d25be292f6ec84d50b47e53367fde27bafdcf2e8abd"
+      "sha256": "11e9248d744867d23e7015af6c6ddc34d1294fff2cefcfa29fa8c5dd25da7072"
     },
     {
       "rel_path": "Kismet-20260813-17-10-05-1.kismet",
@@ -40623,10 +40623,10 @@
       "rel_path": "README.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 11464,
+      "size_bytes": 11480,
       "line_count": 203,
       "is_binary": false,
-      "sha256": "32866a6d690ab74e0dc350db599a349db9c109d5e4810d237d17a87e9586d0e7"
+      "sha256": "8ac55a978a0eef3bf59d5db9ccce2f52cfba6f70d532228727bdc14aee8fda4b"
     },
     {
       "rel_path": "SECURITY.md",
@@ -153195,10 +153195,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45353641,
-      "line_count": 546112,
+      "size_bytes": 45373485,
+      "line_count": 546368,
       "is_binary": false,
-      "sha256": "5c60e16a3111120f8ad10badd452e81ac995bbc5f7334bc09f2331e5b763c2cd"
+      "sha256": "cc64943dd263f297903b6b405449842b325e4f28a39745a1c99308b9029cc709"
     },
     {
       "rel_path": "sitayeb.txt",

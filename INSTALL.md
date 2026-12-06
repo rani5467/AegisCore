@@ -17,8 +17,8 @@ This guide covers containerized deployment with Docker Compose as well as local 
 ## 2. Option A — Docker Compose (Recommended for Self-Hosting)
 
 ```bash
-git clone https://github.com/rani5467/cyberai.git
-cd cyberai
+git clone https://github.com/rani5467/AegisCore.git
+cd AegisCore
 
 # 1. Create environment configuration from template
 cp cyberai.env.example .env
@@ -46,8 +46,8 @@ Use the bundled installer or set up components manually.
 ### Using `install.sh`
 
 ```bash
-git clone https://github.com/rani5467/cyberai.git
-cd cyberai
+git clone https://github.com/rani5467/AegisCore.git
+cd AegisCore
 bash install.sh
 ```
 

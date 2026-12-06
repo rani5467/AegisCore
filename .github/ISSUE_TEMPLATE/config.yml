@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Vulnerability Disclosure
-    url: https://github.com/rani5467/cyberai/security/advisories/new
+    url: https://github.com/rani5467/AegisCore/security/advisories/new
     about: Please report security vulnerabilities privately — never in public issues.
   - name: Installation Guide
-    url: https://github.com/rani5467/cyberai/blob/main/INSTALL.md
+    url: https://github.com/rani5467/AegisCore/blob/main/INSTALL.md
     about: Check Docker Compose, PostgreSQL, and local setup instructions first.
