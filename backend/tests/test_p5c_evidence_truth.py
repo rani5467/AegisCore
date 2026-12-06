@@ -373,6 +373,7 @@ def test_network_tools_and_validation_stay_in_scope(monkeypatch):
     """The scope policy only filters host-filesystem reads — network tools and
     validation keep executing normally (validation steps are inserted
     mid-mission, after preflight, exactly like the live Target-B flow)."""
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     from app.nexus.planner import _mission_scope_allowed, run_mission
     # unit: local_http_fetch validation and scanners are always in scope
     st0 = _mission(goal="Analyze the local web application at 127.0.0.1:3000 and report what you find",

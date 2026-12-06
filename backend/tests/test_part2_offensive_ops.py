@@ -1,5 +1,6 @@
-import pytest
 import json
+import shutil
+import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.core.exec_gate import validate_exec_request, ExecRequest, RiskClass
@@ -78,8 +79,25 @@ def test_nmap_stealth_and_evasion_specific_flags():
     assert "-mtu" in v_evasion.argv
     assert "--badsum" in v_evasion.argv
 
-def test_searchsploit_exec_gate_and_endpoint(auth_client):
+def test_searchsploit_exec_gate_and_endpoint(auth_client, monkeypatch):
     """Ensure searchsploit passes gate validation and endpoint handles queries."""
+    if shutil.which("searchsploit") is None:
+        monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
+
+        async def _fake_searchsploit(argv, **kwargs):
+            return {
+                "status": "success",
+                "output": json.dumps({
+                    "SEARCH": "vsftpd 2.3.4",
+                    "RESULTS_EXPLOIT": [
+                        {"Title": "vsftpd 2.3.4 - Backdoor Command Execution", "EDB-ID": "17491"}
+                    ],
+                }),
+                "returncode": 0,
+            }
+
+        monkeypatch.setattr("app.api.red_team.gated_kali", _fake_searchsploit)
+
     req = ExecRequest(
         argv=["searchsploit", "--json", "vsftpd 2.3.4"],
         user="test_admin", source="exploitdb"

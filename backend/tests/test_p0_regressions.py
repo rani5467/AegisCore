@@ -53,7 +53,10 @@ def test_ci_uses_secrets():
 
 def test_env_permissions():
     import os
-    mode = os.stat(_ROOT_DIR / ".env").st_mode & 0o777
+    env_path = _ROOT_DIR / ".env"
+    if not env_path.exists():
+        pytest.skip(".env file not present in CI checkout")
+    mode = os.stat(env_path).st_mode & 0o777
     assert mode == 0o600, f".env must be 600, got {oct(mode)}"
 
 

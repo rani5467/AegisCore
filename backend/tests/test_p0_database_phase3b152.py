@@ -49,32 +49,31 @@ def test_authoritative_legacy_identifiers_and_models():
     assert models.LEGACY_ORG_ID == expected_org_id
     assert models.LEGACY_WS_ID == expected_ws_id
 
-    # Verify against live cyberai.db
-    live_db = BACKEND_DIR / "cyberai.db"
-    assert live_db.exists()
+    # Verify against an isolated upgraded SQLite database
+    with tempfile.NamedTemporaryFile(suffix=".db") as tmp:
+        command.upgrade(get_alembic_config(f"sqlite:///{tmp.name}"), "head")
+        conn = sqlite3.connect(tmp.name)
+        try:
+            org = conn.execute("SELECT id, slug FROM organizations WHERE id = ?", (expected_org_id,)).fetchone()
+            assert org is not None
+            assert org[0] == expected_org_id
+            assert org[1] == "default"
 
-    conn = sqlite3.connect(str(live_db))
-    try:
-        org = conn.execute("SELECT id, slug FROM organizations WHERE id = ?", (expected_org_id,)).fetchone()
-        assert org is not None
-        assert org[0] == expected_org_id
-        assert org[1] == "default"
+            ws = conn.execute("SELECT id, organization_id, slug FROM workspaces WHERE id = ?", (expected_ws_id,)).fetchone()
+            assert ws is not None
+            assert ws[0] == expected_ws_id
+            assert ws[1] == expected_org_id
+            assert ws[2] == "default"
 
-        ws = conn.execute("SELECT id, organization_id, slug FROM workspaces WHERE id = ?", (expected_ws_id,)).fetchone()
-        assert ws is not None
-        assert ws[0] == expected_ws_id
-        assert ws[1] == expected_org_id
-        assert ws[2] == "default"
+            # Verify Alembic version at head c5d6e7f8a9b0
+            ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+            assert ver == "c5d6e7f8a9b0"
 
-        # Verify Alembic version at head c5d6e7f8a9b0
-        ver = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-        assert ver == "c5d6e7f8a9b0"
-
-        # Verify immutability trigger exists
-        trg = conn.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name='trg_workspace_immutable_org'").fetchone()
-        assert trg is not None
-    finally:
-        conn.close()
+            # Verify immutability trigger exists
+            trg = conn.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name='trg_workspace_immutable_org'").fetchone()
+            assert trg is not None
+        finally:
+            conn.close()
 
 
 def test_policy_rejects_stamp_cli_fail_closed_when_env_unset():
@@ -98,6 +97,7 @@ def test_policy_rejects_stamp_purge_cli_when_production():
     with tempfile.NamedTemporaryFile(suffix=".db") as tmp:
         env = os.environ.copy()
         env["AEGISCORE_ENV"] = "production"
+        env.setdefault("SECRET_KEY", "test-production-signing-key-minimum-32-chars-verified")
 
         cmd = [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), "-x", f"db_url=sqlite:///{tmp.name}", "stamp", "--purge", "head"]
         res = subprocess.run(cmd, cwd=str(BACKEND_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -113,6 +113,7 @@ def test_policy_rejects_downgrade_cli_when_production():
     with tempfile.NamedTemporaryFile(suffix=".db") as tmp:
         env = os.environ.copy()
         env["AEGISCORE_ENV"] = "production"
+        env.setdefault("SECRET_KEY", "test-production-signing-key-minimum-32-chars-verified")
 
         cmd = [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), "-x", f"db_url=sqlite:///{tmp.name}", "downgrade", "-1"]
         res = subprocess.run(cmd, cwd=str(BACKEND_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -155,6 +156,7 @@ def test_policy_permits_upgrade_in_production():
     with tempfile.NamedTemporaryFile(suffix=".db") as tmp:
         env = os.environ.copy()
         env["AEGISCORE_ENV"] = "production"
+        env.setdefault("SECRET_KEY", "test-production-signing-key-minimum-32-chars-verified")
 
         cmd = [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), "-x", f"db_url=sqlite:///{tmp.name}", "upgrade", "head"]
         res = subprocess.run(cmd, cwd=str(BACKEND_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -240,15 +242,15 @@ def test_production_migrate_cli_runner():
         assert res_status.returncode == 0
         assert "c5d6e7f8a9b0" in res_status.stdout
 
-        # 4. Current succeeds with exit code 0 when inspecting live database
-        res_curr = subprocess.run([sys.executable, str(prod_script), "--db-url", f"sqlite:///{BACKEND_DIR}/cyberai.db", "current"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        assert res_curr.returncode == 0
-        assert "c5d6e7f8a9b0" in res_curr.stdout
-
-        # 5. Upgrade forward succeeds
+        # 4. Upgrade forward succeeds
         res_up = subprocess.run([sys.executable, str(prod_script), "--db-url", f"sqlite:///{tmp.name}", "upgrade", "head"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         assert res_up.returncode == 0
         assert "Migration applied successfully" in res_up.stdout
+
+        # 5. Current succeeds with exit code 0 when inspecting upgraded isolated database
+        res_curr = subprocess.run([sys.executable, str(prod_script), "--db-url", f"sqlite:///{tmp.name}", "current"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        assert res_curr.returncode == 0
+        assert "c5d6e7f8a9b0" in res_curr.stdout
 
 
 def test_atomic_sqlite_disaster_recovery():
@@ -322,6 +324,7 @@ def test_postgresql_18_production_migration_policy():
         # 1. Forward migration in production mode
         env = os.environ.copy()
         env["AEGISCORE_ENV"] = "production"
+        env.setdefault("SECRET_KEY", "test-production-signing-key-minimum-32-chars-verified")
         cmd_up = [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), "-x", f"db_url={pg_url}", "upgrade", "head"]
         res_up = subprocess.run(cmd_up, cwd=str(BACKEND_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         assert res_up.returncode == 0, f"PostgreSQL forward migration failed: {res_up.stderr}\n{res_up.stdout}"

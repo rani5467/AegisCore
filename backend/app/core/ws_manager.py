@@ -266,6 +266,7 @@ class TenantConnectionManager:
 
     async def disconnect(self, websocket: WebSocket) -> Optional[WebSocketConnection]:
         """Safely unregister, cancel watchdog, and remove connection from all partitions."""
+        current_task = asyncio.current_task()
         async with self._lock:
             conn = self._by_socket.pop(websocket, None)
             if conn:
@@ -278,7 +279,13 @@ class TenantConnectionManager:
                     self._by_ws[conn.workspace_id].discard(conn)
                     if not self._by_ws[conn.workspace_id]:
                         self._by_ws.pop(conn.workspace_id, None)
-                if conn.revalidation_task and not conn.revalidation_task.done():
+                # Avoid cancelling ourselves when disconnect() is invoked by _connection_watchdog;
+                # self-cancellation aborts websocket.close() in terminate_connection().
+                if (
+                    conn.revalidation_task
+                    and not conn.revalidation_task.done()
+                    and conn.revalidation_task is not current_task
+                ):
                     conn.revalidation_task.cancel()
             return conn
 
@@ -289,7 +296,9 @@ class TenantConnectionManager:
         reason: str = "",
     ) -> None:
         """Safely disconnect and close an invalid, expired, or revoked connection."""
-        await self.disconnect(conn.websocket)
+        removed = await self.disconnect(conn.websocket)
+        if removed is None:
+            return
         try:
             await conn.websocket.close(code=code, reason=reason)
         except Exception:
@@ -570,6 +579,10 @@ class TenantConnectionManager:
         """
         conn = self.get_connection(websocket)
         if not conn:
+            try:
+                await websocket.close(code=4001, reason="CONNECTION_CLOSED")
+            except Exception:
+                pass
             return False
 
         now_iso = datetime.now(timezone.utc).isoformat()

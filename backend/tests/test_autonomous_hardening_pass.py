@@ -273,7 +273,8 @@ class TestAutonomousHardeningPass:
     # ─────────────────────────────────────────────────────────────
     # Test F: Malformed command is rejected before execution
     # ─────────────────────────────────────────────────────────────
-    def test_f_malformed_command_rejected_before_execution(self):
+    def test_f_malformed_command_rejected_before_execution(self, monkeypatch):
+        monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
         # 1. Non-existent wordlist
         res1 = validate_command_before_execution(
             ["ffuf", "-w", "/nonexistent/path/to/wordlist.txt", "-u", "http://127.0.0.1:3000/FUZZ"]
@@ -296,6 +297,7 @@ class TestAutonomousHardeningPass:
     # Test G: Headless GUI tool is rejected in headless environment
     # ─────────────────────────────────────────────────────────────
     def test_g_headless_gui_tool_rejected_in_headless_environment(self, monkeypatch):
+        monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
         monkeypatch.delenv("DISPLAY", raising=False)
         res = validate_command_before_execution(["dirbuster", "-u", "http://127.0.0.1:3000/"])
         assert res.is_valid is False

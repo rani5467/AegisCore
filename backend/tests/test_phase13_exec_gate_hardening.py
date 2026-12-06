@@ -86,17 +86,23 @@ def _reload_config_isolated(monkeypatch, env_overrides: dict[str, str]):
         if not k.startswith(("AEGISCORE_", "HEXSTRIKE_", "HITL_", "ENVIRONMENT", "NODE_ENV", "APP_ENV", "DEPLOYMENT_MODE"))
     }
     clean.update(env_overrides)
-    with monkeypatch.context() as mp:
-        mp.setattr(dotenv, "load_dotenv", lambda *a, **k: False)
-        mp.setattr(os, "environ", clean)
-        reloaded = importlib.reload(cfg)
-        result = SimpleNamespace(
-            PRODUCTION_MODE=reloaded.PRODUCTION_MODE,
-            UNRESTRICTED_MODE_STARTUP=reloaded.UNRESTRICTED_MODE_STARTUP,
-            HEXSTRIKE_UNRESTRICTED_MODE=reloaded.HEXSTRIKE_UNRESTRICTED_MODE,
-            HITL_APPROVAL_REQUIRED=reloaded.HITL_APPROVAL_REQUIRED,
-        )
-    importlib.reload(cfg)
+    if clean.get("AEGISCORE_ENV", "").strip().lower() in ("production", "prod", "staging"):
+        # CI runners without a .env lack SECRET_KEY; provide a strong test secret so
+        # production flag validation does not raise and leave cfg.PRODUCTION_MODE leaked.
+        clean.setdefault("SECRET_KEY", "test-production-signing-key-minimum-32-chars-verified")
+    try:
+        with monkeypatch.context() as mp:
+            mp.setattr(dotenv, "load_dotenv", lambda *a, **k: False)
+            mp.setattr(os, "environ", clean)
+            reloaded = importlib.reload(cfg)
+            result = SimpleNamespace(
+                PRODUCTION_MODE=reloaded.PRODUCTION_MODE,
+                UNRESTRICTED_MODE_STARTUP=reloaded.UNRESTRICTED_MODE_STARTUP,
+                HEXSTRIKE_UNRESTRICTED_MODE=reloaded.HEXSTRIKE_UNRESTRICTED_MODE,
+                HITL_APPROVAL_REQUIRED=reloaded.HITL_APPROVAL_REQUIRED,
+            )
+    finally:
+        importlib.reload(cfg)
     return result
 
 
@@ -315,7 +321,8 @@ def test_05_unknown_and_unregistered_tools_rejected(monkeypatch):
             validate_exec_request(ExecRequest(argv=argv, source="test", user="alice"))
 
 
-def test_06_safe_read_cannot_authorize_arbitrary_or_downgraded_commands():
+def test_06_safe_read_cannot_authorize_arbitrary_or_downgraded_commands(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     # Privileged/destructive/unknown tools cannot downgrade via --version / --help
     for argv in (
         ["python3", "--version"],
@@ -358,6 +365,7 @@ def test_06_safe_read_cannot_authorize_arbitrary_or_downgraded_commands():
 
 
 def test_07_host_impacting_operations_classified_and_process_pool_denied(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     # Host-impacting network/wireless/firewall mutators require HITL
     for mut_argv, expected_risk in (
         (["iptables", "-A", "INPUT", "-s", "198.51.100.9", "-j", "DROP"], RiskClass.DESTRUCTIVE),
@@ -611,6 +619,7 @@ async def test_10_single_use_and_production_separation_of_duties(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_11_legitimate_safe_read_operations_work(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     safe_cmds = [
         ["ls", "-la", "/tmp"],
         ["ip", "addr", "show"],

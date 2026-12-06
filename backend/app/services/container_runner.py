@@ -112,6 +112,18 @@ async def run_in_sandbox(
     CRITICAL INVARIANT: Never falls back to host execution.
     If container initialization or execution fails, returns a structured error.
     """
+    # Resolve and validate script path before attempting Docker environment initialization
+    real_script = Path(script_path).expanduser().resolve()
+    if not real_script.is_file():
+        return {
+            "stdout": "",
+            "stderr": f"[SANDBOX ERROR] Script file does not exist: {script_path}",
+            "output": f"[SANDBOX ERROR] Script file does not exist: {script_path}",
+            "return_code": -1,
+            "returncode": -1,
+            "status": "error",
+        }
+
     try:
         await ensure_sandbox_environment()
     except Exception as e:
@@ -120,18 +132,6 @@ async def run_in_sandbox(
             "stdout": "",
             "stderr": f"[SANDBOX ERROR] Failed to initialize sandbox environment: {e}",
             "output": f"[SANDBOX ERROR] Failed to initialize sandbox environment: {e}",
-            "return_code": -1,
-            "returncode": -1,
-            "status": "error",
-        }
-
-    # Resolve and validate script path
-    real_script = Path(script_path).expanduser().resolve()
-    if not real_script.is_file():
-        return {
-            "stdout": "",
-            "stderr": f"[SANDBOX ERROR] Script file does not exist: {script_path}",
-            "output": f"[SANDBOX ERROR] Script file does not exist: {script_path}",
             "return_code": -1,
             "returncode": -1,
             "status": "error",

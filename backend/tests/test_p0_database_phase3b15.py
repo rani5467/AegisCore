@@ -311,10 +311,10 @@ def test_rollback_barrier_postgresql_18_disposable_cluster():
     subprocess.run([pg_ctl_bin, "-D", cluster_dir, "-o", f"-p {port} -k {pg_dir}", "-l", f"{pg_dir}/pg.log", "start"], check=True)
     time.sleep(1)
 
-    pg_url = f"postgresql://kam@/{os.environ.get('USER', 'kam')}?host={pg_dir}&port={port}"
-    subprocess.run(["createdb", "-h", pg_dir, "-p", str(port), os.environ.get("USER", "kam")], check=True)
-
     try:
+        db_user = os.environ.get("USER") or "kam"
+        pg_url = f"postgresql://{db_user}@/{db_user}?host={pg_dir}&port={port}"
+        subprocess.run(["createdb", "-h", pg_dir, "-p", str(port), db_user], check=True)
         cfg = get_alembic_config(pg_url)
         command.upgrade(cfg, "head")
 
@@ -375,6 +375,10 @@ def test_rollback_barrier_postgresql_18_disposable_cluster():
 # Test 4: Read-Only Live Database Catalog & Accounting Inspection
 # ─────────────────────────────────────────────────────────────────────────────
 
+@pytest.mark.skipif(
+    os.environ.get("AEGISCORE_ALLOW_LIVE_DB_TEST") != "1",
+    reason="Live cyberai.db verification disabled unless AEGISCORE_ALLOW_LIVE_DB_TEST=1",
+)
 def test_live_database_schema_and_triggers_phase3b15():
     """Verify live cyberai.db has valid schema, zero FK errors, trg_workspace_immutable_org, and 6,493 rows."""
     live_db_path = os.path.join(backend_dir, "cyberai.db")

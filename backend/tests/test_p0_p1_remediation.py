@@ -500,7 +500,8 @@ def test_repeated_encoded_response_fingerprinting():
 
 # ── Requirement 23: Preflight rejects Gobuster --wildcard ─────────────────────
 
-def test_preflight_rejects_gobuster_wildcard():
+def test_preflight_rejects_gobuster_wildcard(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     from app.nexus.command_validator import validate_command_before_execution
     res = validate_command_before_execution("gobuster dir -u http://10.130.177.61 -w /tmp/w.txt --wildcard")
     assert not res.is_valid
@@ -513,7 +514,8 @@ def test_preflight_rejects_gobuster_wildcard():
 
 # ── Requirement 24: Preflight rejects SQLMap without testable inputs ───────────
 
-def test_preflight_rejects_sqlmap_without_testable_input():
+def test_preflight_rejects_sqlmap_without_testable_input(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     from app.nexus.command_validator import validate_command_before_execution
     # Bare path without params or forms rejected
     res = validate_command_before_execution("sqlmap -u http://10.130.177.61/login")
@@ -536,7 +538,8 @@ def test_preflight_rejects_sqlmap_without_testable_input():
 
 # ── Requirement 25: Preflight protects documentation paths from heavy tools ────
 
-def test_preflight_protects_doc_paths_from_heavy_scanners():
+def test_preflight_protects_doc_paths_from_heavy_scanners(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     from app.nexus.command_validator import validate_command_before_execution
     res_sqlmap = validate_command_before_execution("sqlmap -u http://10.130.177.61/manual?id=1")
     assert not res_sqlmap.is_valid

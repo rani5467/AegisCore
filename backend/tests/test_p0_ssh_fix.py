@@ -70,7 +70,12 @@ async def test_execute_step_no_crash_on_sshpass():
 
     with patch.dict(os.environ, {"HEXSTRIKE_FALLBACK_SSH_PASS": "testpass"}), \
          patch("app.nexus.enterprise.gate.approval_store.request_approval",
-               new=AsyncMock(return_value=True)):
+               new=AsyncMock(return_value=True)), \
+         patch("app.nexus.observer.store_evidence", MagicMock()), \
+         patch("app.nexus.observer.generate_validated",
+               new=AsyncMock(side_effect=RuntimeError("mocked_offline"))), \
+         patch("app.nexus.observer.generate_ai_response",
+               new=AsyncMock(return_value="[]")):
         await planner.execute_step(step, state)
         assert step.status in ("done", "failed")
 

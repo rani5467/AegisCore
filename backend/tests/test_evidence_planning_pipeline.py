@@ -283,7 +283,8 @@ def test_process_scanner_artifacts_zero_results():
 
 # ── 5. Capability Prerequisites and Dispatch Gates ──────────────────────────
 
-def test_sqlmap_prerequisite_rejection():
+def test_sqlmap_prerequisite_rejection(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     st = MissionState(goal="SQL test", target="10.130.177.61")
     st.surfaces = {
         "/manual": {"status": 200, "path": "/manual"},
@@ -327,7 +328,8 @@ def test_sqlmap_prerequisite_rejection():
     assert res4.status == STATUS_VALID
 
 
-def test_fuzzer_prerequisite_http_service():
+def test_fuzzer_prerequisite_http_service(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     st = MissionState(goal="Port test", target="10.130.177.61")
     record_service(st, "10.130.177.61", 873, "tcp", "rsync")
 

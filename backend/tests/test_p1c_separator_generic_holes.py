@@ -89,7 +89,8 @@ def test_unknown_tool_rejected():
     with pytest.raises(GateDenied):
         _v("frobnicate --mode fast")
 
-def test_registered_unknown_arg_benign_value_passes():
+def test_registered_unknown_arg_benign_value_passes(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name, *a, **kw: f"/usr/bin/{name}")
     v = _v("ncrack --mode fast")
     assert v.risk == RiskClass.NETWORK
 
