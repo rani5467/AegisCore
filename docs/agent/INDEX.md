@@ -59,7 +59,7 @@ Before taking any actions, agents must inspect the current project state:
    - Release Acceptance Report: [`docs/RELEASE_ACCEPTANCE_REPORT.md`](file:///home/kam/Desktop/files%20(6)/docs/RELEASE_ACCEPTANCE_REPORT.md)
    - Release Blockers Register: [`docs/RELEASE_BLOCKERS.md`](file:///home/kam/Desktop/files%20(6)/docs/RELEASE_BLOCKERS.md)
    - Operations Runbook: [`docs/OPERATIONS_RUNBOOK.md`](file:///home/kam/Desktop/files%20(6)/docs/OPERATIONS_RUNBOOK.md)
-   - System Integration Status: [`docs/V51_SYSTEM_INTEGRATION_STATUS.md`](file:///home/kam/Desktop/files%20(6)/docs/V51_SYSTEM_INTEGRATION_STATUS.md)
+   - Operational Readiness Audit: [`docs/agent/OPERATIONAL_READINESS_AUDIT.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/OPERATIONAL_READINESS_AUDIT.md)
 
 ---
 
@@ -104,7 +104,7 @@ AegisCore is partitioned into five distinct architectural layers:
 
 | Subsystem | Directory Path | Primary Purpose | Authoritative Documentation |
 | :--- | :--- | :--- | :--- |
-| **Control Plane & API** | [`backend/app/api/`](file:///home/kam/Desktop/files%20(6)/backend/app/api/) | FastAPI routing, auth middleware, chat endpoints, WebSocket event streams | [`docs/V51_API_ROUTER_AUDIT.md`](file:///home/kam/Desktop/files%20(6)/docs/V51_API_ROUTER_AUDIT.md) |
+| **Control Plane & API** | [`backend/app/api/`](file:///home/kam/Desktop/files%20(6)/backend/app/api/) | FastAPI routing, auth middleware, chat endpoints, WebSocket event streams | [`docs/agent/PHASE_8_AUXILIARY_ROUTER_TEST_STATUS.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_8_AUXILIARY_ROUTER_TEST_STATUS.md) |
 | **NEXUS Mission Engine** | [`backend/app/nexus/`](file:///home/kam/Desktop/files%20(6)/backend/app/nexus/) | Autonomous ReAct loops, planning, objective evaluation, proof-grade validation | [`docs/agent/NEXUS_EXECUTION_FLOW.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/NEXUS_EXECUTION_FLOW.md) |
 | **Isolation & Trust Boundaries** | [`backend/app/core/`](file:///home/kam/Desktop/files%20(6)/backend/app/core/) | Request validation, risk classification, argument parsing, path sandbox | [`docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md) |
 | **Execution Isolation Risks (USQ)**| [`docs/agent/USQ_EMPIRICAL_VERIFICATION.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/USQ_EMPIRICAL_VERIFICATION.md) | Empirical tests, reproduction traces, and remediation designs for USQ-1..4 | [`docs/agent/USQ_EMPIRICAL_VERIFICATION.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/USQ_EMPIRICAL_VERIFICATION.md) |
@@ -130,7 +130,7 @@ AegisCore is partitioned into five distinct architectural layers:
 | **Release Readiness Assessment** | [`docs/agent/PHASE_9_RELEASE_READINESS.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_9_RELEASE_READINESS.md) | Operating-mode verdicts across 6 deployment environments | [`docs/agent/PHASE_9_RELEASE_READINESS.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_9_RELEASE_READINESS.md) |
 | **Phase 9 Verification Results** | [`docs/agent/PHASE_9_VERIFICATION_RESULTS.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_9_VERIFICATION_RESULTS.md) | Command logs, durations, and empirical test battery results | [`docs/agent/PHASE_9_VERIFICATION_RESULTS.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_9_VERIFICATION_RESULTS.md) |
 | **Database & Models** | [`backend/app/db/`](file:///home/kam/Desktop/files%20(6)/backend/app/db/) | SQLAlchemy models (11 core tables), SQLite session management | [`docs/agent/MEMORY_DATA_MODEL.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/MEMORY_DATA_MODEL.md) |
-| **Frontend UI** | [`cyberai-frontend/`](file:///home/kam/Desktop/files%20(6)/cyberai-frontend/) | React SPA, Vite build, live WebSocket terminal, tactical HUD | [`docs/V51_FRONTEND_INTEGRATION_AUDIT.md`](file:///home/kam/Desktop/files%20(6)/docs/V51_FRONTEND_INTEGRATION_AUDIT.md) |
+| **Frontend UI** | [`cyberai-frontend/`](file:///home/kam/Desktop/files%20(6)/cyberai-frontend/) | React SPA, Vite build, live WebSocket terminal, tactical HUD | [`docs/agent/PHASE_8_FRONTEND_VERIFICATION_STATUS.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_8_FRONTEND_VERIFICATION_STATUS.md) |
 | **Living Doc Tooling**| [`scripts/living_doc.py`](file:///home/kam/Desktop/files%20(6)/scripts/living_doc.py) | Snapshot generation, AST extraction, documentation verification | [`docs/LIVING_DOCUMENTATION_FOUNDATION.md`](file:///home/kam/Desktop/files%20(6)/docs/LIVING_DOCUMENTATION_FOUNDATION.md) |
 
 ---
@@ -198,12 +198,12 @@ When reconciling conflicting documentation or investigating specific subsystems,
 | Topic | Authoritative Document | Supporting Context |
 | :--- | :--- | :--- |
 | **Living Doc System & Manifest** | [`docs/LIVING_DOCUMENTATION_FOUNDATION.md`](file:///home/kam/Desktop/files%20(6)/docs/LIVING_DOCUMENTATION_FOUNDATION.md) | `docs/.manifest/repository_snapshot.json` |
-| **NEXUS Mission Lifecycle** | [`docs/agent/NEXUS_EXECUTION_FLOW.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/NEXUS_EXECUTION_FLOW.md) | [`docs/P4D2_AGENT_ARCHITECTURE.md`](file:///home/kam/Desktop/files%20(6)/docs/P4D2_AGENT_ARCHITECTURE.md) |
+| **NEXUS Mission Lifecycle** | [`docs/agent/NEXUS_EXECUTION_FLOW.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/NEXUS_EXECUTION_FLOW.md) | [`backend/app/nexus/planner.py`](file:///home/kam/Desktop/files%20(6)/backend/app/nexus/planner.py) |
 | **Execution Adapters & Sandbox** | [`docs/agent/EXECUTION_ADAPTERS.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/EXECUTION_ADAPTERS.md) | [`backend/app/core/exec_gate.py`](file:///home/kam/Desktop/files%20(6)/backend/app/core/exec_gate.py#L2150-L2202) |
-| **Isolation & Trust Boundaries** | [`docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md) | [`docs/FINAL_SECURITY_RELEASE_GATE.md`](file:///home/kam/Desktop/files%20(6)/docs/FINAL_SECURITY_RELEASE_GATE.md) |
+| **Isolation & Trust Boundaries** | [`docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md) | [`docs/SECURITY_BRIEFING.md`](file:///home/kam/Desktop/files%20(6)/docs/SECURITY_BRIEFING.md) |
 | **Empirical Isolation Verification** | [`docs/agent/USQ_EMPIRICAL_VERIFICATION.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/USQ_EMPIRICAL_VERIFICATION.md) | Empirical tests in `backend/tests/test_usq*.py` |
 | **Core Symbols & Call Graphs** | [`docs/agent/CORE_SYMBOLS_AND_DEPENDENCIES.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/CORE_SYMBOLS_AND_DEPENDENCIES.md) | Source AST in `backend/app/` |
-| **Security Gates & Risk Models** | [`docs/FINAL_SECURITY_RELEASE_GATE.md`](file:///home/kam/Desktop/files%20(6)/docs/FINAL_SECURITY_RELEASE_GATE.md) | [`docs/SECURITY_BRIEFING.md`](file:///home/kam/Desktop/files%20(6)/docs/SECURITY_BRIEFING.md) |
+| **Security Gates & Risk Models** | [`docs/SECURITY_BRIEFING.md`](file:///home/kam/Desktop/files%20(6)/docs/SECURITY_BRIEFING.md) | [`docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md) |
 | **Target Resolution & Scope** | [`backend/tests/test_p18_target_resolution_architecture.py`](file:///home/kam/Desktop/files%20(6)/backend/tests/test_p18_target_resolution_architecture.py) | [`backend/app/nexus/target_resolver.py`](file:///home/kam/Desktop/files%20(6)/backend/app/nexus/target_resolver.py) |
 | **Memory Architecture** | [`docs/agent/MEMORY_ARCHITECTURE.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/MEMORY_ARCHITECTURE.md) | Multi-tier topology (SQL, ChromaDB, in-memory) |
 | **Memory Data Model & Schemas** | [`docs/agent/MEMORY_DATA_MODEL.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/MEMORY_DATA_MODEL.md) | SQLAlchemy schemas, Alembic migrations, Chroma collections |
@@ -221,7 +221,7 @@ When reconciling conflicting documentation or investigating specific subsystems,
 | **Uncovered Areas Register** | [`docs/agent/PHASE_7_UNCOVERED_AREAS_REGISTER.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_7_UNCOVERED_AREAS_REGISTER.md) | Structured registry of uncovered and legacy areas |
 | **Master Findings Register** | [`docs/agent/PHASE_7_MASTER_FINDINGS_REGISTER.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_7_MASTER_FINDINGS_REGISTER.md) | Consolidated 13-item master findings register |
 | **Phase 8 Automation Plan** | [`docs/agent/PHASE_8_DOCUMENTATION_AUTOMATION_PLAN.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/PHASE_8_DOCUMENTATION_AUTOMATION_PLAN.md) | Continuous living doc automation blueprint |
-| **Proof Validation & Signing** | [`docs/P6E_GENERIC_VALIDATION_INTENT.md`](file:///home/kam/Desktop/files%20(6)/docs/P6E_GENERIC_VALIDATION_INTENT.md) | [`backend/app/nexus/validation.py`](file:///home/kam/Desktop/files%20(6)/backend/app/nexus/validation.py) |
+| **Proof Validation & Signing** | [`backend/app/nexus/validation.py`](file:///home/kam/Desktop/files%20(6)/backend/app/nexus/validation.py) | [`docs/agent/SYNTHESIS_AND_FINDING_TRUST.md`](file:///home/kam/Desktop/files%20(6)/docs/agent/SYNTHESIS_AND_FINDING_TRUST.md) |
 | **Operations & Deployment** | [`docs/OPERATIONS_RUNBOOK.md`](file:///home/kam/Desktop/files%20(6)/docs/OPERATIONS_RUNBOOK.md) | `docker-compose.yml`, `scripts/` |
 
 ---

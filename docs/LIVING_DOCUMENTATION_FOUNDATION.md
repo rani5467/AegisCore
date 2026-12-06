@@ -81,14 +81,14 @@ flowchart TD
 ```
 
 1. **Phantom OpenCode Agent**:
-   - *Documentation Claim*: [`docs/PROJECT_DOCUMENTATION.md`](file:///home/kam/Desktop/files%20%286%29/docs/PROJECT_DOCUMENTATION.md) and [`README.md`](file:///home/kam/Desktop/files%20%286%29/README.md) claim `backend/app/services/opencode_agent.py` runs a free proxy on port 4096.
+   - *Documentation Claim*: Legacy project documentation (`PROJECT_DOCUMENTATION.md`) and [`README.md`](file:///home/kam/Desktop/files%20%286%29/README.md) claimed `backend/app/services/opencode_agent.py` ran a free proxy on port 4096.
    - *Source Reality*: `opencode_agent.py` does not exist on disk. The active model router is [`backend/app/services/provider_router.py`](file:///home/kam/Desktop/files%20%286%29/backend/app/services/provider_router.py), managing a LiteLLM fallback queue with category-based exponential backoff cooldowns.
    - *Resolution*: Flagged in `scripts/living_doc.py verify`; reconciled in [`docs/LIVING_DOCUMENTATION_FOUNDATION.md`](file:///home/kam/Desktop/files%20%286%29/docs/LIVING_DOCUMENTATION_FOUNDATION.md).
 2. **Frontend Component Drift**:
-   - *Documentation Claim*: `docs/PROJECT_DOCUMENTATION.md` claims 27 components; `README.md` claims 63 components.
-   - *Source Reality*: There are exactly 64 TSX component files in [`cyberai-frontend/src/components/`](file:///home/kam/Desktop/files%20%286%29/cyberai-frontend/src/components/) (including recent `ErrorBoundary.tsx`).
+   - *Documentation Claim*: Legacy project documentation claimed 27 components; early `README.md` claimed 63 components.
+   - *Source Reality*: Active TSX component files are tracked in [`cyberai-frontend/src/components/`](file:///home/kam/Desktop/files%20%286%29/cyberai-frontend/src/components/).
 3. **Database Model Expansion**:
-   - *Documentation Claim*: `docs/ACTIVE_PROJECT_FULL_REPORT.md` (2026-09-10) claims 8 models.
+   - *Documentation Claim*: Earlier report `ACTIVE_PROJECT_FULL_REPORT.md` (2026-09-10) claimed 8 models.
    - *Source Reality*: Migration `c8e3f1095b22` added persistent security memory (`target_profiles`, `test_ledgers`, `finding_memories`), bringing the active total to 11 models.
 4. **API Router Coverage**:
    - *Documentation Claim*: Legacy audit files cited 24 or 40 routers.
@@ -103,21 +103,21 @@ flowchart TD
 
 | Topic | Candidate Existing Source | Source Verified? | Gaps & Contradictions | Designated Authoritative Document & Action |
 | :--- | :--- | :--- | :--- | :--- |
-| **System Overview** | `docs/ACTIVE_PROJECT_FULL_REPORT.md` | **Partial** | Pre-dates persistent memory and test expansion. | [`docs/ACTIVE_PROJECT_FULL_REPORT.md`](file:///home/kam/Desktop/files%20%286%29/docs/ACTIVE_PROJECT_FULL_REPORT.md) (Designated Authoritative). Reconcile numbers. |
-| **Architecture** | `audit_output_20261013_2108/02_ARCHITECTURE.md` | **Verified** | Text dumps in `project_architecture.txt` are obsolete. | `audit_output_20261013_2108/02_ARCHITECTURE.md` (Designated Authoritative). Re-export diagrams to Mermaid. |
+| **System Overview** | [`docs/NEW_AGENT_ONBOARDING.md`](file:///home/kam/Desktop/files%20%286%29/docs/NEW_AGENT_ONBOARDING.md) | **Verified** | Historical overview logs archived. | [`docs/NEW_AGENT_ONBOARDING.md`](file:///home/kam/Desktop/files%20%286%29/docs/NEW_AGENT_ONBOARDING.md) & [`docs/agent/INDEX.md`](file:///home/kam/Desktop/files%20%286%29/docs/agent/INDEX.md). |
+| **Architecture** | `audit_output_20261013_2108/02_ARCHITECTURE.md` | **Verified** | Text dumps in `project_architecture.txt` are obsolete. | [`docs/agent/NEXUS_EXECUTION_FLOW.md`](file:///home/kam/Desktop/files%20%286%29/docs/agent/NEXUS_EXECUTION_FLOW.md) & [`docs/agent/CORE_SYMBOLS_AND_DEPENDENCIES.md`](file:///home/kam/Desktop/files%20%286%29/docs/agent/CORE_SYMBOLS_AND_DEPENDENCIES.md). |
 | **Frontend UI** | `cyberai-frontend/src/` | **Verified** | Legacy docs report 27 components; current code has 64 components, 40 active SPA tabs. | [`docs/LIVING_DOCUMENTATION_FOUNDATION.md`](file:///home/kam/Desktop/files%20%286%29/docs/LIVING_DOCUMENTATION_FOUNDATION.md) § 4.3 (Authoritative Component Catalog). |
 | **API Endpoints** | `backend/app/api/` | **Verified** | Previous documentation incomplete. | [`docs/LIVING_DOCUMENTATION_FOUNDATION.md`](file:///home/kam/Desktop/files%20%286%29/docs/LIVING_DOCUMENTATION_FOUNDATION.md) § 4.4 (Authoritative 268 Route Catalog). |
-| **NEXUS Mission Loop** | `backend/app/nexus/planner.py`, `INVESTIGATION_REASONING_STUDY.md` | **Verified** | Reserve time parameter confusion (30s vs 45s). | [`docs/INVESTIGATION_REASONING_ARCHITECTURE_STUDY.md`](file:///home/kam/Desktop/files%20%286%29/docs/INVESTIGATION_REASONING_ARCHITECTURE_STUDY.md) (Authoritative). Linked to `planner.py`. |
+| **NEXUS Mission Loop** | `backend/app/nexus/planner.py` | **Verified** | Reserve time parameter confusion (30s vs 45s). | [`docs/agent/NEXUS_EXECUTION_FLOW.md`](file:///home/kam/Desktop/files%20%286%29/docs/agent/NEXUS_EXECUTION_FLOW.md) (Authoritative). Linked to `planner.py`. |
 | **Execution Gate** | `backend/app/core/exec_gate.py` | **Verified** | None. Typed schemas and risk classifications strictly verified. | [`docs/SECURITY_BRIEFING.md`](file:///home/kam/Desktop/files%20%286%29/docs/SECURITY_BRIEFING.md) (Authoritative). Linked to `exec_gate.py`. |
-| **Security Findings** | `audit_output_20261013_2108/07_SECURITY_FINDINGS.md` | **Verified** | SEC-01 and SEC-02 remain open. | `audit_output_20261013_2108/07_SECURITY_FINDINGS.md` (Authoritative Security Register). |
-| **Database Schema** | `backend/app/db/models.py` | **Verified** | Missed recent memory tables in early reports. | `audit_output_20261013_2108/06_DATABASE_AND_MEMORY_AUDIT.md` (Authoritative Schema Doc). |
-| **Persistent Memory** | `backend/app/services/security_memory.py` | **Verified** | Failed morning acceptance vs verified evening run. | `audit_output_20261013_2108/ACCEPTANCE_EVIDENCE_PROVENANCE_REPORT.md` (Authoritative Provenance). |
-| **Provider Router** | `backend/app/services/provider_router.py` | **Verified** | Removed phantom OpenCode agent references. | [`docs/P4D1_PROVIDER_ROUTER.md`](file:///home/kam/Desktop/files%20%286%29/docs/P4D1_PROVIDER_ROUTER.md) (Authoritative Provider Guide). |
-| **Tool & Skill Library** | `P41_FINAL_CAPABILITY_ADMISSION_REPORT.md` | **Partial** | 1,024 playbooks unreviewed semantically. | [`P41_FINAL_CAPABILITY_ADMISSION_REPORT.md`](file:///home/kam/Desktop/files%20%286%29/P41_FINAL_CAPABILITY_ADMISSION_REPORT.md) (Authoritative Admission Doc). |
+| **Security Findings** | `audit_output_20261013_2108/07_SECURITY_FINDINGS.md` | **Verified** | SEC-01 and SEC-02 remain open. | [`docs/SECURITY_BRIEFING.md`](file:///home/kam/Desktop/files%20%286%29/docs/SECURITY_BRIEFING.md) & [`docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md`](file:///home/kam/Desktop/files%20%286%29/docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md). |
+| **Database Schema** | `backend/app/db/models.py` | **Verified** | Missed recent memory tables in early reports. | [`docs/agent/MEMORY_DATA_MODEL.md`](file:///home/kam/Desktop/files%20%286%29/docs/agent/MEMORY_DATA_MODEL.md) (Authoritative Schema Doc). |
+| **Persistent Memory** | `backend/app/services/security_memory.py` | **Verified** | Failed morning acceptance vs verified evening run. | [`docs/agent/MEMORY_SECURITY_AND_ISOLATION.md`](file:///home/kam/Desktop/files%20%286%29/docs/agent/MEMORY_SECURITY_AND_ISOLATION.md) (Authoritative Provenance). |
+| **Provider Router** | [`backend/app/services/provider_router.py`](file:///home/kam/Desktop/files%20%286%29/backend/app/services/provider_router.py) | **Verified** | Removed phantom OpenCode agent references. | [`backend/app/services/provider_router.py`](file:///home/kam/Desktop/files%20%286%29/backend/app/services/provider_router.py) (Authoritative Provider Router). |
+| **Tool & Skill Library** | `backend/app/skills/` | **Verified** | Historical admission report archived. | [`docs/.manifest/skill_verification_status.json`](file:///home/kam/Desktop/files%20%286%29/docs/.manifest/skill_verification_status.json) (Authoritative Validation Manifest). |
 | **Test Strategy** | `backend/tests/` | **Verified** | 82-test regression gate verified passing. 146 suites active (2,054 tests). | [`docs/LIVING_DOCUMENTATION_FOUNDATION.md`](file:///home/kam/Desktop/files%20%286%29/docs/LIVING_DOCUMENTATION_FOUNDATION.md) § 4.7 (Authoritative Test Strategy). |
-| **Ground Truth Tests** | `docs/FULL_ATTACK_OUTCOME_VALIDATION.md` | **Verified** | Validated against OWASP Juice Shop container. | [`docs/FULL_ATTACK_OUTCOME_VALIDATION.md`](file:///home/kam/Desktop/files%20%286%29/docs/FULL_ATTACK_OUTCOME_VALIDATION.md) (Authoritative Benchmark Doc). |
+| **Ground Truth Tests** | `benchmark/` | **Verified** | Validated against OWASP Juice Shop container. | [`docs/agent/PHASE_6_END_TO_END_MISSION_VERIFICATION.md`](file:///home/kam/Desktop/files%20%286%29/docs/agent/PHASE_6_END_TO_END_MISSION_VERIFICATION.md) (Authoritative Verification Doc). |
 | **Operations Runbook** | `docs/OPERATIONS_RUNBOOK.md` | **Verified** | Port 3000 host conflict documented. | [`docs/OPERATIONS_RUNBOOK.md`](file:///home/kam/Desktop/files%20%286%29/docs/OPERATIONS_RUNBOOK.md) (Authoritative Deployment Doc). |
-| **Roadmap** | `audit_output_20261013_2108/CORRECTED_DEVELOPMENT_ROADMAP.md` | **Verified** | Conditional pass disposition; P0-P3 backlog mapped. | `audit_output_20261013_2108/CORRECTED_DEVELOPMENT_ROADMAP.md` (Authoritative Roadmap). |
+| **Roadmap** | `docs/RELEASE_BLOCKERS.md` | **Verified** | Single-node GO; clustered blockers tracked. | [`docs/RELEASE_BLOCKERS.md`](file:///home/kam/Desktop/files%20%286%29/docs/RELEASE_BLOCKERS.md) & [`docs/RELEASE_ACCEPTANCE_REPORT.md`](file:///home/kam/Desktop/files%20%286%29/docs/RELEASE_ACCEPTANCE_REPORT.md). |
 
 ---
 

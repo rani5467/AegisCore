@@ -2,16 +2,16 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T17:17:00.932432+00:00",
-  "elapsed_seconds": 5.82,
+  "timestamp": "2026-12-06T20:21:13.365078+00:00",
+  "elapsed_seconds": 5.41,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "3d4913e6a90bfbd8b059f5762e74795f4e063ee4",
-    "branch": "fix/track-a-remediation",
+    "head_commit": "8e66f7f6b78807e3b308004b8d737c485b1a6cc2",
+    "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 6,
-    "untracked_count": 4,
-    "deleted_count": 0
+    "modified_count": 4,
+    "untracked_count": 0,
+    "deleted_count": 159
   },
   "scan_exclusions": [
     ".git",
@@ -22,14 +22,14 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12913,
-    "total_lines": 2153853,
-    "total_bytes": 1887499522,
+    "total_files": 12751,
+    "total_lines": 2122158,
+    "total_bytes": 1885302060,
     "python_modules_parsed": 1621,
     "classes_discovered": 1135,
-    "functions_discovered": 10897,
+    "functions_discovered": 10898,
     "methods_discovered": 3749,
-    "total_callables": 14646,
+    "total_callables": 14647,
     "routes_discovered": 286,
     "database_models": 11,
     "frontend_components": 69,
@@ -75,9 +75,9 @@
       "bytes": 1960
     },
     "JSON Data": {
-      "count": 183,
-      "lines": 407275,
-      "bytes": 14771613
+      "count": 181,
+      "lines": 406088,
+      "bytes": 14735516
     },
     "JavaScript": {
       "count": 49,
@@ -90,9 +90,9 @@
       "bytes": 45400012
     },
     "Markdown": {
-      "count": 2730,
-      "lines": 378349,
-      "bytes": 16227838
+      "count": 2569,
+      "lines": 347653,
+      "bytes": 14011456
     },
     "No Extension": {
       "count": 769,
@@ -141,8 +141,13 @@
     },
     "Other (.jsonl)": {
       "count": 50,
-      "lines": 131395,
-      "bytes": 108033639
+      "lines": 131505,
+      "bytes": 108083339
+    },
+    "Other (.key)": {
+      "count": 1,
+      "lines": 1,
+      "bytes": 64
     },
     "Other (.kismet)": {
       "count": 3,
@@ -226,13 +231,13 @@
     },
     "Plain Text": {
       "count": 58,
-      "lines": 12546,
-      "bytes": 836158
+      "lines": 12545,
+      "bytes": 836126
     },
     "Python": {
       "count": 1621,
-      "lines": 441395,
-      "bytes": 17978054
+      "lines": 441466,
+      "bytes": 17982839
     },
     "Shell / CLI": {
       "count": 1,
@@ -261,8 +266,8 @@
     },
     "YAML Data": {
       "count": 4,
-      "lines": 342,
-      "bytes": 9429
+      "lines": 349,
+      "bytes": 9929
     }
   },
   "category_breakdown": {
@@ -298,8 +303,8 @@
     },
     "Backend Tests & Test Fixtures": {
       "count": 242,
-      "lines": 87859,
-      "bytes": 3818914
+      "lines": 87930,
+      "bytes": 3823699
     },
     "Benchmark Harness": {
       "count": 45,
@@ -327,9 +332,9 @@
       "bytes": 179707
     },
     "Other / Miscellaneous": {
-      "count": 464,
-      "lines": 1130551,
-      "bytes": 1257604281
+      "count": 465,
+      "lines": 1130668,
+      "bytes": 1257654513
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -337,9 +342,9 @@
       "bytes": 3159
     },
     "Root Documentation (README, Arch)": {
-      "count": 190,
-      "lines": 50191,
-      "bytes": 3563578
+      "count": 121,
+      "lines": 35204,
+      "bytes": 2363635
     },
     "Root Python Scripts": {
       "count": 72,
@@ -362,9 +367,9 @@
       "bytes": 9023118
     },
     "System Documentation (docs/)": {
-      "count": 140,
-      "lines": 25315,
-      "bytes": 1668207
+      "count": 46,
+      "lines": 8419,
+      "bytes": 615671
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
       "count": 7118,
@@ -40175,6 +40180,15 @@
       "sha256": "55a28c9ec02838cea4281263cb9ce891582a44c7ba0cd05c99ebef0ae5b6dc78"
     },
     {
+      "rel_path": ".dev_secret.key",
+      "category": "Other / Miscellaneous",
+      "language": "Other (.key)",
+      "size_bytes": 64,
+      "line_count": 1,
+      "is_binary": false,
+      "sha256": "3b2ec8fd162d12eac335c245441beaa6967616c818fc3904956cb7fbd44d53e3"
+    },
+    {
       "rel_path": ".env",
       "category": "Other / Miscellaneous",
       "language": "No Extension",
@@ -40232,10 +40246,10 @@
       "rel_path": ".github/workflows/ci.yml",
       "category": "Other / Miscellaneous",
       "language": "YAML Data",
-      "size_bytes": 3859,
-      "line_count": 123,
+      "size_bytes": 4359,
+      "line_count": 130,
       "is_binary": false,
-      "sha256": "6be187731cf5c0d377786b432f3677776ef9fcf08768abf2e4ed72cced8af686"
+      "sha256": "dcd400ef3d6b6b18de31394e7fd71b7a4746d42f122c3d8d5d901a4e6cfe787b"
     },
     {
       "rel_path": ".github/workflows/documentation-and-coverage-gates.yml",
@@ -40310,33 +40324,6 @@
       "sha256": "f4f1c92a8b585204385236256be6a46694249fac48725746368b607d58f63344"
     },
     {
-      "rel_path": "AEGISCORE_PR1_CI_FINAL_VERIFICATION.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 35316,
-      "line_count": 358,
-      "is_binary": false,
-      "sha256": "f21d3e6543fa1bb73153faae12e16a7cae457ebd23c5249f6fd46f428bbab6a5"
-    },
-    {
-      "rel_path": "AEGISCORE_PR1_CI_FORENSIC_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 19129,
-      "line_count": 134,
-      "is_binary": false,
-      "sha256": "863e8545829270d3aea44cd47e6a6e0a5d8fb5797f82e70fd5d1a8260af78f69"
-    },
-    {
-      "rel_path": "AEGISCORE_PR1_CI_REMEDIATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 16131,
-      "line_count": 167,
-      "is_binary": false,
-      "sha256": "a7a5699fe0248b0339b4cbedc58fd89d6640860d1c0b0d0be5ad906024c9d904"
-    },
-    {
       "rel_path": "Kismet-20260813-17-10-05-1.kismet",
       "category": "Binary Blobs / Databases / Captures",
       "language": "Binary (Kismet Capture)",
@@ -40355,607 +40342,13 @@
       "sha256": "04e5f4014286ef26458800a8588a45414d4b2e6f6d363cf6ed9bb4eab4090d12"
     },
     {
-      "rel_path": "P41_FINAL_CAPABILITY_ADMISSION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 21073,
-      "line_count": 449,
-      "is_binary": false,
-      "sha256": "4510cd0b8b989b9d2ebdfdeb27bc4053b0fc407155cbaef247740e3beb8efb47"
-    },
-    {
-      "rel_path": "P41_FINAL_INTEGRATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 9904,
-      "line_count": 223,
-      "is_binary": false,
-      "sha256": "2d3ee65ad50f5a2ea36a5954c157c2af080a60f7c1239174e61288d85951e941"
-    },
-    {
-      "rel_path": "P42_FORENSIC_ARCHITECTURAL_INVESTIGATION.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "P43_POST_HARDENING_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 19259,
-      "line_count": 321,
-      "is_binary": false,
-      "sha256": "87d63b2837d17b1b0913e919c44d1ac0d9553654c0c768e9da892bcb1df2fa8e"
-    },
-    {
-      "rel_path": "P47_APPLICATION_DISCOVERY_FORENSIC.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 6719,
-      "line_count": 114,
-      "is_binary": false,
-      "sha256": "dd6b78f8f71113b5d44e253441b138d21cba8bd57f5ee63c07e2be0b1cdc5d7d"
-    },
-    {
-      "rel_path": "P47_IMPLEMENTATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 3255,
-      "line_count": 39,
-      "is_binary": false,
-      "sha256": "78f0b8e029191424a831b8f0cf8467d166d1328bde7576b48c9f82e6774f12b3"
-    },
-    {
-      "rel_path": "P47_LIVE_VALIDATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 2818,
-      "line_count": 54,
-      "is_binary": false,
-      "sha256": "5a48b4cfd12f2eda26d6a350c41c436bd8a906b9f8b9e7f0ddf87468f991b198"
-    },
-    {
-      "rel_path": "P47_PLANNER_STRATEGY_FORENSIC.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 18386,
-      "line_count": 247,
-      "is_binary": false,
-      "sha256": "68a13749f14b8cebf29ba35c67974f68ca9da821e30311c122366b0c7c920312"
-    },
-    {
-      "rel_path": "P48_IMPLEMENTATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 2123,
-      "line_count": 25,
-      "is_binary": false,
-      "sha256": "0d0a9bd78f87e979371e5664dc48ad12acd80f6347516d72c49192d5faa765de"
-    },
-    {
-      "rel_path": "P48_LIVE_VALIDATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 1985,
-      "line_count": 38,
-      "is_binary": false,
-      "sha256": "10c957d21cb2fc109f49657771269f4f74a79a4a089147e6e7e80470ea100b5f"
-    },
-    {
-      "rel_path": "P48_TARGETED_REASONING_FORENSIC.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 6436,
-      "line_count": 77,
-      "is_binary": false,
-      "sha256": "99c8ccee1f0e169d61245d09b40178f827af5ed91e2a05fc3e71761a7db263f5"
-    },
-    {
-      "rel_path": "PHASE_3B21_IMPLEMENTATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 15135,
-      "line_count": 243,
-      "is_binary": false,
-      "sha256": "03772c6f0b5228e3bd89e10d1b0fff10a874b9f052823c6001ee76fdc3d00500"
-    },
-    {
-      "rel_path": "PHASE_3B22_FINAL_SECURITY_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 33275,
-      "line_count": 518,
-      "is_binary": false,
-      "sha256": "b7d00fdc6fac6429b45281e908d19835b2b2de0a0b4c0d724a69269c27d4f2b8"
-    },
-    {
-      "rel_path": "PHASE_3B22_RBAC_ARCHITECTURE_PLAN.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 112486,
-      "line_count": 1766,
-      "is_binary": false,
-      "sha256": "8f832b877a75fcb96b7f213415c664a0559fdd1d32182096149f2a89c35779f4"
-    },
-    {
-      "rel_path": "PHASE_3B23_API_RBAC_MIGRATION_INVENTORY.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 66144,
-      "line_count": 507,
-      "is_binary": false,
-      "sha256": "fb57e656ba01fdbed23b1091412eb0dad9990ce149cf25dcff2414722e871741"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH1_FINAL_VERIFICATION.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 20112,
-      "line_count": 360,
-      "is_binary": false,
-      "sha256": "245c04dd4176f65f5217874724071f88849a52d6c18ba56d506fbfe319c3059f"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH1_IMPLEMENTATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 13787,
-      "line_count": 253,
-      "is_binary": false,
-      "sha256": "135311a374742f4244e819bbf1de2cad08d044f049428f48c76a10a279a63ac2"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH21_HARDENING_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 12835,
-      "line_count": 199,
-      "is_binary": false,
-      "sha256": "39a963fe8ee8f00555ce80fc70bef4116e80edf71bca0a320cd47412988cbf8f"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH22_WEBSOCKET_FINAL_SECURITY_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 17776,
-      "line_count": 263,
-      "is_binary": false,
-      "sha256": "99c67dc904c5a0c4396afb1e7409596cd4ab119a0b943cd16fd9221709305861"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH23_PERMISSION_AUDIENCE_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 13459,
-      "line_count": 187,
-      "is_binary": false,
-      "sha256": "890e1e17ceca400e34d0caa3fabc6e665ef561020bff1f1f7e5c18b9ddbd0aa1"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH24_FINAL_WEBSOCKET_AUTHORIZATION_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 22024,
-      "line_count": 280,
-      "is_binary": false,
-      "sha256": "77ca0118b9a189cae969f9e6b5cb433bfb6a156541de5d376010eec2695693f3"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH25_WEBSOCKET_SECURITY_CLOSEOUT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 19522,
-      "line_count": 318,
-      "is_binary": false,
-      "sha256": "3935a5f94a60266e29df07ebe6ccb703b86c0873393970ac2bfc9678e9dbd7fd"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH26_FINAL_INTEGRATION_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 17085,
-      "line_count": 267,
-      "is_binary": false,
-      "sha256": "48852f6f6d047c7558b33a6827aa043108e883b4b665a6265f7c5ebd6566fd2b"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH26_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 5363,
-      "line_count": 67,
-      "is_binary": false,
-      "sha256": "e0f2e864c5bdf88e9bfa1406a5dfb3cfa8a6661b148301360907aa35c48424c6"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH27_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 5508,
-      "line_count": 92,
-      "is_binary": false,
-      "sha256": "cfc5233d9a6ddb56a36d5553b89df37d5ec828a64307ffd5e3d80295bebf631e"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH27_HITL_BYPASS_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 14702,
-      "line_count": 229,
-      "is_binary": false,
-      "sha256": "d342859e09e3b74c28470e6ed29b35e95f196024734dae601914861c7ed92332"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH28_CONFIGURATION_TRUST_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 13800,
-      "line_count": 201,
-      "is_binary": false,
-      "sha256": "1597f3a28381335125c6da37a45118e8c2a96eb2d5955bfaffdddee90fcd3d43"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH28_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 5970,
-      "line_count": 91,
-      "is_binary": false,
-      "sha256": "a3640b07b5dabfd23518dc06a94971e0f8c2d047a95e3a99d17f1af0638dcd26"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH2_IMPLEMENTATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 10864,
-      "line_count": 189,
-      "is_binary": false,
-      "sha256": "43b7b61e8aeb2405e2eaded77a2032048ab7c6a55005f2ad15225adf5e094fc1"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R1_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 8553,
-      "line_count": 100,
-      "is_binary": false,
-      "sha256": "741493abda65da762e81535c8cf021ca26482a4d7b1659b99df8e8eed344f81c"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R1_VAULT_HELPER_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 9297,
-      "line_count": 143,
-      "is_binary": false,
-      "sha256": "581cf6b9f256cbd1e007c6d22c0970ff1149c4e7b2db3ac899abe67d439008a2"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R21_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 4360,
-      "line_count": 57,
-      "is_binary": false,
-      "sha256": "5ff7f8029c0951c70ee07befd6bfb542bbe3919e72ac8b1a1a4f4c78743962aa"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R21_VAULT_FINAL_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 15155,
-      "line_count": 229,
-      "is_binary": false,
-      "sha256": "957e8673e53a59cb06f49238270597a98d9019f00b9f8a3c6d19eae225227c45"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R22_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 5609,
-      "line_count": 101,
-      "is_binary": false,
-      "sha256": "baf97ebef8d4fe3feafd8437ae0f0f449454a55d120abbf45cc781eea65873bc"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R22_PUBLIC_VAULT_HELPER_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 18362,
-      "line_count": 276,
-      "is_binary": false,
-      "sha256": "ebfc4743c2143dbf525b0604369a62cd3e4f38d838da0b5408536d66ccfe73cb"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R23_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 7720,
-      "line_count": 126,
-      "is_binary": false,
-      "sha256": "2e092eb6d6ded1adb99e9f402751e5df91783c7249577967c7c13fb1c7f2b974"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R23_VAULT_BOUNDARY_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 9199,
-      "line_count": 138,
-      "is_binary": false,
-      "sha256": "2b4f5b9aba4a0196c6afdb0c8ee1798c2cd38482d2e8905a48bfb14375f2c3d4"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R2_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 7713,
-      "line_count": 109,
-      "is_binary": false,
-      "sha256": "6720ef1ee79dad605959b4f7598e363d22f5fa1097e05f067d15857d6796b134"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R2_VAULT_WRITE_SECURITY_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 20419,
-      "line_count": 306,
-      "is_binary": false,
-      "sha256": "b0f520b20cfb2e9e9a359e456076d350e39a3f9489892813a54c16bd84b1b484"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R_FINAL_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 5495,
-      "line_count": 119,
-      "is_binary": false,
-      "sha256": "e65ebcb8afec9d2e5a7ad238e3d4dfa7fa23fb806faa84b9306f7d7ff78a1ea3"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R_REST_INVENTORY_UPDATE.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 5260,
-      "line_count": 74,
-      "is_binary": false,
-      "sha256": "d6408abb773894943b12fd0ac0c654bc9fd88496466c8346ab46447ba169048b"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31R_VAULT_STATUS_MIGRATION.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 8696,
-      "line_count": 175,
-      "is_binary": false,
-      "sha256": "c40c416ca709314f5707264c5d799712b019511b946fc36afd8edf71da205250"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH31_INVENTORY_AND_BLOCKER_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 12890,
-      "line_count": 196,
-      "is_binary": false,
-      "sha256": "2b8573e17e2721c1d27b71a63f07ac0980c3e4d10f9c7a6469b6bac57c4ec2f2"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH321_CRITICAL_EXPOSURE_AUDIT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 16313,
-      "line_count": 203,
-      "is_binary": false,
-      "sha256": "e9c13df642e1bd1f724a1a7a3c752e2ebb12d6e2eedc81df1af227fcd724ab1b"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH321_REMEDIATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 12403,
-      "line_count": 175,
-      "is_binary": false,
-      "sha256": "36a5059e79435ab51d1a80c318b5cf2479980da64a0f3220c0a3b5d8e7f6366e"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH321_UPDATED_ENDPOINT_MATRIX.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 12416,
-      "line_count": 165,
-      "is_binary": false,
-      "sha256": "e0acc7704fbc68e5324aac751f8e70bccc675574d281b59ae8c73980d44f07f9"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3221_AUTH_VERIFICATION_AND_CLASSIFICATION.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 9062,
-      "line_count": 127,
-      "is_binary": false,
-      "sha256": "cee1d7e049c26a0589245d8863f185c4dbd18ff1c84fbc5102e5079638ed3042"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3221_CLOSEOUT_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 8616,
-      "line_count": 116,
-      "is_binary": false,
-      "sha256": "060f1bc2763bdb89fcdc4762f6038c8e3cd7add30474cee5dfabd25e7b0bc78c"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3221_FINAL_ENDPOINT_MATRIX.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 9909,
-      "line_count": 162,
-      "is_binary": false,
-      "sha256": "37080bd3677b4aa01406f1881c7138183eada442649379242de813ea367e7b4b"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3222_AUTH_FAILURE_RECONCILIATION.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 9641,
-      "line_count": 153,
-      "is_binary": false,
-      "sha256": "9c3a58d4ac59e1af3a920cfc3cc10099dc3544dda34e029d2121d9c5c9fe7781"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3222_ENDPOINT_EVIDENCE_MATRIX.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 85792,
-      "line_count": 331,
-      "is_binary": false,
-      "sha256": "b9746ee09602fe347c2c08374bdb3dc6e9cc3db967956f4a10e9fea9788f4326"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3222_FINAL_CLOSEOUT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 9686,
-      "line_count": 109,
-      "is_binary": false,
-      "sha256": "87112657c3489af6789f8d4b435eeee86c03dccdf894f846b863d4bb1979dd76"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3223_CROSS_TENANT_TEST_RESULTS.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 19724,
-      "line_count": 247,
-      "is_binary": false,
-      "sha256": "69b17a0f2aa35740578a0d4a12aaf1c6da96de3523d733b76b82992c54ef2319"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3223_LEGACY_ANALYST_ACCESS_MATRIX.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 90731,
-      "line_count": 367,
-      "is_binary": false,
-      "sha256": "f7e544db278938a0a660dbb4d08a1cca09ab099e0cf9142aa1011cac2b1ebded"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH3223_SECURITY_FINDINGS_AND_CLOSEOUT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 12980,
-      "line_count": 203,
-      "is_binary": false,
-      "sha256": "b975e4cdd8306f770c92a39b977050eee48e4fdee976c98510c6b594d12475fc"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH322_CORRECTED_ENDPOINT_COUNTS.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 10415,
-      "line_count": 184,
-      "is_binary": false,
-      "sha256": "5111935c60377dd84943a7c1efbf6b50be02d6cf1f0c0e232e3974403054fdfa"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH322_DATABASE_INTEGRITY_FINDINGS.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 7582,
-      "line_count": 136,
-      "is_binary": false,
-      "sha256": "bfa46ef9cb9eb360f26a7f094d7a9bbc30f61c00d5c1b77a5d4786ce38fa68b6"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH322_EVIDENCE_RECONCILIATION.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 15156,
-      "line_count": 244,
-      "is_binary": false,
-      "sha256": "dc6041a999d3f5ecae2ddc4dd14ffe58ede870d265e7a31f3aab1644905b5c20"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH32_ENDPOINT_SECURITY_MATRIX.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 61840,
-      "line_count": 307,
-      "is_binary": false,
-      "sha256": "b5dda2ac1f054e7a5005334bb98c928e527a4670e8a84339defcf0a06abb1cd8"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH32_MIGRATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 16611,
-      "line_count": 247,
-      "is_binary": false,
-      "sha256": "f5e139451e311125e7670ba6a283f597328930c769c2d0ee47adc77823edfc9d"
-    },
-    {
-      "rel_path": "PHASE_3B23_BATCH32_REST_API_INVENTORY.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 29503,
-      "line_count": 543,
-      "is_binary": false,
-      "sha256": "14d8ece2a0d195b93fafee3aacc0f8c48347928671b786387f6e6859607e09be"
-    },
-    {
-      "rel_path": "PHASE_3B3_WAVE11_CLOSEOUT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 7126,
-      "line_count": 98,
-      "is_binary": false,
-      "sha256": "9051f42c012949057a91f2c94e56ebe79569ba5ff8c92d5c90f4fe79ded4100a"
-    },
-    {
-      "rel_path": "PHASE_3B3_WAVE11_IMPLEMENTATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 8249,
-      "line_count": 119,
-      "is_binary": false,
-      "sha256": "6b151e29250e4712d0a96761a1fe08325641ad49ae9182cc6f8911e375ff5a99"
-    },
-    {
-      "rel_path": "PHASE_3B3_WAVE11_RESIDUAL_SOC_ENDPOINT_MATRIX.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 10301,
-      "line_count": 133,
-      "is_binary": false,
-      "sha256": "83d2197c71784c7aae47b9402c545b8c912bfe1f2937282e68971c75f91b26dd"
-    },
-    {
-      "rel_path": "PHASE_3B3_WAVE11_SECURITY_TEST_RESULTS.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 4453,
-      "line_count": 58,
-      "is_binary": false,
-      "sha256": "6b5827bdabb35280b6d2f7eed7fd8db932f89114981dfae8c471fd4fea24199e"
-    },
-    {
-      "rel_path": "PHASE_3B3_WAVE1_REMEDIATION_REPORT.md",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Markdown",
-      "size_bytes": 11797,
-      "line_count": 140,
-      "is_binary": false,
-      "sha256": "7d8898f53ababf0003e19b15fee5247dbe66fddd47856f7991e5c009783f306f"
-    },
-    {
       "rel_path": "README.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 8587,
-      "line_count": 176,
+      "size_bytes": 8526,
+      "line_count": 175,
       "is_binary": false,
-      "sha256": "be78a006115b88d719b9c30817671009ec45fd7f16ba74ca2fc82ef79dc09ec1"
+      "sha256": "2a13bba48c1e7b98281e2ea8adb1e2e38746980c068ef19959bc8afea510e628"
     },
     {
       "rel_path": "artifacts/browser-audit/001-login-page.png",
@@ -83297,10 +82690,10 @@
       "rel_path": "backend/logs/ai_traces.jsonl",
       "category": "Other / Miscellaneous",
       "language": "Other (.jsonl)",
-      "size_bytes": 5509868,
-      "line_count": 10570,
+      "size_bytes": 5559568,
+      "line_count": 10680,
       "is_binary": false,
-      "sha256": "c0354b5f654f22c3fd06d50f7fdeb29eb79de51174ce427fa02e019a768779b4"
+      "sha256": "a43edba65ab816c2f08b63584ee7c15415d019ab3dca5eb8cd91a81495db8524"
     },
     {
       "rel_path": "backend/logs/server.log",
@@ -148070,10 +147463,10 @@
       "rel_path": "backend/tests/test_autonomous_hardening_pass.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 28452,
-      "line_count": 536,
+      "size_bytes": 28639,
+      "line_count": 538,
       "is_binary": false,
-      "sha256": "a0831bc710067e1a719af4ce5d63b98f07389b32576eee526f2376a2065c8702"
+      "sha256": "959271be8f9467d1105ce8bd12706393e6b174e2b8778c2c89e8ce7fd5c5ba3e"
     },
     {
       "rel_path": "backend/tests/test_auxiliary_routers.py",
@@ -148169,10 +147562,10 @@
       "rel_path": "backend/tests/test_coverage_aware_tool_selection.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 9359,
-      "line_count": 247,
+      "size_bytes": 9453,
+      "line_count": 248,
       "is_binary": false,
-      "sha256": "0e2c2b442a681598bdcb7230f51a60521fac769d9ee2fb25babbbbccb1c82ce3"
+      "sha256": "3700c38ee9326eecffceecb75a82fb634cbe0fe419d68310747ff925fcf7ab5b"
     },
     {
       "rel_path": "backend/tests/test_ctf_privesc_regression.py",
@@ -148205,10 +147598,10 @@
       "rel_path": "backend/tests/test_evidence_planning_pipeline.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 15149,
-      "line_count": 384,
+      "size_bytes": 15337,
+      "line_count": 386,
       "is_binary": false,
-      "sha256": "81467d2b0804690fd526de730969833f8b7a288999597c9180aa5e83b0dc986e"
+      "sha256": "58f0cdf57047665c6575e15ec6931c92906407e5ef496603bad5b75832e64a12"
     },
     {
       "rel_path": "backend/tests/test_evidence_structured_identity.py",
@@ -148286,10 +147679,10 @@
       "rel_path": "backend/tests/test_four_phase_remediation.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 8591,
-      "line_count": 200,
+      "size_bytes": 8685,
+      "line_count": 201,
       "is_binary": false,
-      "sha256": "6c416b87d5fc5ee2bdfceba3ca839f438fd5c20ca2a2bffb02fc737f9e8c2603"
+      "sha256": "646753f27e827693860fee966f7f90ec97d8c9ee3f81515af9cd84d8c074023d"
     },
     {
       "rel_path": "backend/tests/test_integration.py",
@@ -148439,19 +147832,19 @@
       "rel_path": "backend/tests/test_p0_database_phase3b15.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 22034,
+      "size_bytes": 22053,
       "line_count": 416,
       "is_binary": false,
-      "sha256": "eac3df5bc6fe3714b64cb0b86d3085cc4c5315a062b6e8a3476ccff23d8a572f"
+      "sha256": "caff1a09f3fffa65749e4798f258764d4d32aae4834d3711d2c66c9793462927"
     },
     {
       "rel_path": "backend/tests/test_p0_database_phase3b152.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 16581,
-      "line_count": 348,
+      "size_bytes": 16957,
+      "line_count": 352,
       "is_binary": false,
-      "sha256": "c9ca0f076992faff736f41f433e90fb1799e5caa8214fe30f82ab56da98ec973"
+      "sha256": "2043df94b648172db6a4e280a6aa7e3363f4200a9c3780797a7b6238298315a4"
     },
     {
       "rel_path": "backend/tests/test_p0_migration_phase3b1.py",
@@ -148466,19 +147859,19 @@
       "rel_path": "backend/tests/test_p0_p1_remediation.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 30858,
-      "line_count": 745,
+      "size_bytes": 31140,
+      "line_count": 748,
       "is_binary": false,
-      "sha256": "a31df44d74e7acdd85c844659dab4e29dd0964286f18b3b6f7f3a876fbc89e97"
+      "sha256": "0d4b8f57da3d86056f22db6b630d36eb15cbb0dc0a9859662488771ae2a0f7dd"
     },
     {
       "rel_path": "backend/tests/test_p0_regressions.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 7065,
-      "line_count": 167,
+      "size_bytes": 7179,
+      "line_count": 170,
       "is_binary": false,
-      "sha256": "c7a460baff00d36d1e1ecb072cd5583361d3d8e31050e972dfde66d05dcb00a8"
+      "sha256": "4c6810d05d51bc30ef416162cd1aa9dc90cf88c84ca4a2c5b57d55275a2cf920"
     },
     {
       "rel_path": "backend/tests/test_p0_secret_redaction.py",
@@ -148565,10 +147958,10 @@
       "rel_path": "backend/tests/test_p0_ssh_fix.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 13153,
-      "line_count": 297,
+      "size_bytes": 13464,
+      "line_count": 302,
       "is_binary": false,
-      "sha256": "fe2c88d457df6e30d924f0e56789103af5a398ac051d1965949e06e4990b9157"
+      "sha256": "0a3c2ba2405e2ce4a04eaa8e239f203fe6403a741ec096cb6bcdbffe39cab5f5"
     },
     {
       "rel_path": "backend/tests/test_p0_trust_boundary_and_runtime_acceptance.py",
@@ -148655,10 +148048,10 @@
       "rel_path": "backend/tests/test_p15_validation_semantics.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 19814,
-      "line_count": 422,
+      "size_bytes": 19908,
+      "line_count": 423,
       "is_binary": false,
-      "sha256": "4cabfba872859f39a560fdc9a88a7c16452ee669648acb92e29e1c9c0e3a4636"
+      "sha256": "c54fafe4ceaa4e52a6b7cbeda3484c0803e41355d32521dc82373192eb44d262"
     },
     {
       "rel_path": "backend/tests/test_p16_investigation_fix.py",
@@ -148718,19 +148111,19 @@
       "rel_path": "backend/tests/test_p1c_separator_generic_holes.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 3979,
-      "line_count": 110,
+      "size_bytes": 4073,
+      "line_count": 111,
       "is_binary": false,
-      "sha256": "cc691e1ac5de7c5a5db90bedef688741555b41ee6132cac0adb49013ddfdd71c"
+      "sha256": "5dd014622148be77e2202bf8b1e628919cc4ae5cc211fcfa3301cbdc9d507b30"
     },
     {
       "rel_path": "backend/tests/test_p1d_url_scope_unification.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 6823,
-      "line_count": 169,
+      "size_bytes": 6917,
+      "line_count": 170,
       "is_binary": false,
-      "sha256": "e6b9d89517cebafe10d1c4e930d75aeafa12e11a493b48f509a3a9194a0fc831"
+      "sha256": "aac1d4bd6a7f4454741c9c1984a5d909d2d95cc19c0665530e79ef754f1652e5"
     },
     {
       "rel_path": "backend/tests/test_p1e_unrestricted_hardening.py",
@@ -148781,19 +148174,19 @@
       "rel_path": "backend/tests/test_p3_regressions.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 4909,
-      "line_count": 166,
+      "size_bytes": 5054,
+      "line_count": 171,
       "is_binary": false,
-      "sha256": "918fcdac9b183977405e1952c5bb46244d67a12ae677b97c3e5bf10e3cf887b8"
+      "sha256": "d8a57f329caea47b9d2061235646e5d9a002d43170c16a880000d1050c23a52d"
     },
     {
       "rel_path": "backend/tests/test_p3b_reflection.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 24411,
-      "line_count": 528,
+      "size_bytes": 24671,
+      "line_count": 531,
       "is_binary": false,
-      "sha256": "3f3e537b99b116fff316463a7067dc187880cc33e92c2a7fc6fa4e0e468dbfa2"
+      "sha256": "b03536f8606d0d1fa98d0bf9d08255088252cab85c2d4af93ffdae901957f772"
     },
     {
       "rel_path": "backend/tests/test_p3c_ui_nexus.py",
@@ -148871,10 +148264,10 @@
       "rel_path": "backend/tests/test_p41_pl_layer_separation.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 25385,
-      "line_count": 575,
+      "size_bytes": 25573,
+      "line_count": 577,
       "is_binary": false,
-      "sha256": "e8ee62eeb138c9d2dd36d2bf563b1108e28f0b580268a5c52aed827996fa3c61"
+      "sha256": "2e90f7cb23c04740059ef444f82c3ebd6d1bf5ee108b4d1b6f660b0a52af1f32"
     },
     {
       "rel_path": "backend/tests/test_p41_skill_execution.py",
@@ -148979,28 +148372,28 @@
       "rel_path": "backend/tests/test_p4a_network_state_policy.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 4129,
-      "line_count": 126,
+      "size_bytes": 4404,
+      "line_count": 129,
       "is_binary": false,
-      "sha256": "a58866ff402c67ea567d43f89d979788618cf5d4cf39457b12f0f82c3892c491"
+      "sha256": "433f221a5ad12103eb97a00ed2592fe87cea4de9b8e1fa4fa63b13362ce38454"
     },
     {
       "rel_path": "backend/tests/test_p4b_competence.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 28290,
-      "line_count": 598,
+      "size_bytes": 28655,
+      "line_count": 602,
       "is_binary": false,
-      "sha256": "4aa97a6a8df46a54762a7ee07ce35141e0fa2f29d27f18cf5096b879ad3ad9ae"
+      "sha256": "245488bf1e6badcecf081810f92a25dad11c946bff5a1e679cd39e5dc5e27e45"
     },
     {
       "rel_path": "backend/tests/test_p4c_validation_priority.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 73304,
-      "line_count": 1512,
+      "size_bytes": 73470,
+      "line_count": 1514,
       "is_binary": false,
-      "sha256": "833758e2692a3098d818b186487d35b3a33f276d98db5263ddac7309894b2413"
+      "sha256": "45096155717c8cc1231fab17f6c774a2dbbfe5cb370d34b51502f5a7e60c9812"
     },
     {
       "rel_path": "backend/tests/test_p4d1_provider_router.py",
@@ -149123,10 +148516,10 @@
       "rel_path": "backend/tests/test_p5c_evidence_truth.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 27857,
-      "line_count": 525,
+      "size_bytes": 27940,
+      "line_count": 526,
       "is_binary": false,
-      "sha256": "cd6417e924495049e57697c8fa1dd3e3d180d08462e7522634bb8955027a2851"
+      "sha256": "e34a82f0ebcb3524b84a1a27835d1ad300b8fb918333b241f38828f63a81693e"
     },
     {
       "rel_path": "backend/tests/test_p60_remediation_engine.py",
@@ -149285,10 +148678,10 @@
       "rel_path": "backend/tests/test_part2_offensive_ops.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 54210,
-      "line_count": 1330,
+      "size_bytes": 54877,
+      "line_count": 1348,
       "is_binary": false,
-      "sha256": "3924596bc2bda59a12af75d5bf0a155861afa6b0ec1093704ae33ce7f7e40409"
+      "sha256": "e4dcb13036002b93c5b14e688d9ab499dca81ef88a666058a7f3ff50e1b65826"
     },
     {
       "rel_path": "backend/tests/test_part3_mission_control.py",
@@ -149357,10 +148750,10 @@
       "rel_path": "backend/tests/test_phase13_exec_gate_hardening.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 29941,
-      "line_count": 760,
+      "size_bytes": 30630,
+      "line_count": 769,
       "is_binary": false,
-      "sha256": "ba55850b1aefbce59aceb26d2596fd95b8f7653b3d32d2e4d46e7dbc32ae5d76"
+      "sha256": "c517a261e176e87bd499f6cca1adbf2c7e248954cd948f8ecbd17642ed4be893"
     },
     {
       "rel_path": "backend/tests/test_phase21_auth_context.py",
@@ -150032,10 +149425,10 @@
       "rel_path": "backend/torvalds.txt",
       "category": "Other / Miscellaneous",
       "language": "Plain Text",
-      "size_bytes": 72,
-      "line_count": 2,
+      "size_bytes": 40,
+      "line_count": 1,
       "is_binary": false,
-      "sha256": "d8ae4ae00be8ebc0a0cd6381d914784c4b63d106f214cd160d65e2ca3f14d9f3"
+      "sha256": "c5c63e942b16634f679748ce413fda4f748acb00cf2f666b1b48193035a840d4"
     },
     {
       "rel_path": "backups/aegiscore_backup_sqlite_20261120_111715_manual.db",
@@ -152387,121 +151780,13 @@
       "sha256": "1dd8f0bd4f2faa268e9399a4b57e23452e54186c65133fca249b3d58cb45c499"
     },
     {
-      "rel_path": "docs/ACTIVE_PRODUCTION_DIAGNOSTIC.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10097,
-      "line_count": 119,
-      "is_binary": false,
-      "sha256": "636d441c86f9f2a259d4b0886df08f987c39337a09e8d11a30449b41b4662f1f"
-    },
-    {
-      "rel_path": "docs/ACTIVE_PROJECT_FULL_REPORT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 20732,
-      "line_count": 354,
-      "is_binary": false,
-      "sha256": "c8dad6965ce59d58574c4bb5e263e6714b4a6c519fff9eba4853788436cbe761"
-    },
-    {
-      "rel_path": "docs/AEGISCORE_TWO_MISSION_ACCEPTANCE_2026-10-13.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 5981,
-      "line_count": 65,
-      "is_binary": false,
-      "sha256": "78470e81f33832a0c65d0df48a798e6e50c3d60e1d4b232e77cab8111bfb0443"
-    },
-    {
-      "rel_path": "docs/ATTACK_CHAIN_ENGINE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 7491,
-      "line_count": 161,
-      "is_binary": false,
-      "sha256": "cb22cc6486f336abb8cf481c9fcd4ffe5f3022c07cdded14edaabd84e29f5efe"
-    },
-    {
-      "rel_path": "docs/BROWSER_INTELLIGENCE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 5769,
-      "line_count": 118,
-      "is_binary": false,
-      "sha256": "28bdf1ab09299f1fa9bd2f928024f3c85e36a3a8129d41c783d41eba128b7e9e"
-    },
-    {
-      "rel_path": "docs/CTF_OBJECTIVE_ENGINE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 6649,
-      "line_count": 143,
-      "is_binary": false,
-      "sha256": "8c2d2599f16aa72dcfce76529f586872e6876b73e4bbb54d0eb16a41607f6014"
-    },
-    {
-      "rel_path": "docs/FINAL_SECURITY_RELEASE_GATE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 12630,
-      "line_count": 209,
-      "is_binary": false,
-      "sha256": "95453e02dd1b7996941cf48e845a52c16ab6ba3d209ce1d162b0d85fa1742f5e"
-    },
-    {
-      "rel_path": "docs/FULL_ATTACK_OUTCOME_VALIDATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 22449,
-      "line_count": 226,
-      "is_binary": false,
-      "sha256": "2e8c8a2d7cd8338635e935ab686d78cc8a385e127b1c128827d8e0e3f6c2ef71"
-    },
-    {
-      "rel_path": "docs/FULL_ATTACK_VALIDATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10182,
-      "line_count": 138,
-      "is_binary": false,
-      "sha256": "f14edf3079743af48438a26eaa092203241732605cb2df3710b0e25f6c30e59a"
-    },
-    {
-      "rel_path": "docs/GEMINI_STEP_BUDGET_EXPERIMENT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 17685,
-      "line_count": 274,
-      "is_binary": false,
-      "sha256": "de291a3a32ad5ac9c781fe695883101c1d4ed7a130907bf662aed517a6dd2b12"
-    },
-    {
-      "rel_path": "docs/GEMINI_THROUGHPUT_AB_TEST.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 8097,
-      "line_count": 143,
-      "is_binary": false,
-      "sha256": "d6e778b5d1a77a702218c481023497cda181d5fd6b3b7e721f912d2ceac87907"
-    },
-    {
-      "rel_path": "docs/INVESTIGATION_REASONING_ARCHITECTURE_STUDY.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 67951,
-      "line_count": 687,
-      "is_binary": false,
-      "sha256": "e681e9156b45c91b7441224c6b3e26a1ef71d813dd33c027c69a730d4bbb5bb1"
-    },
-    {
       "rel_path": "docs/LIVING_DOCUMENTATION_FOUNDATION.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
-      "size_bytes": 21415,
+      "size_bytes": 21956,
       "line_count": 241,
       "is_binary": false,
-      "sha256": "dafd87181b4199dce13ea52f4a022f963c786954818564f78670fa5ffe8ddf23"
+      "sha256": "fd6b22e66bcf2ea90d14035e899295bc5764b126e08f592276dd4c186ae1b311"
     },
     {
       "rel_path": "docs/NEW_AGENT_ONBOARDING.md",
@@ -152520,393 +151805,6 @@
       "line_count": 34,
       "is_binary": false,
       "sha256": "41337cb64ce25f12ba63b12a0d86c25bc813a4f1f45f28a7cf2f38bb916e83b7"
-    },
-    {
-      "rel_path": "docs/P0_7_OPERATOR_ROTATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 6248,
-      "line_count": 135,
-      "is_binary": false,
-      "sha256": "5de3681c651b1aa67df1ab604b51aa0e1058ece80a4d704a62318d893f7f9a0d"
-    },
-    {
-      "rel_path": "docs/P1_REMEDIATION_REPORT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 15193,
-      "line_count": 197,
-      "is_binary": false,
-      "sha256": "8972f94f245586e6f7b2bcb96fbae0154e95f6e70ab43d7a2f659145d28f3fb1"
-    },
-    {
-      "rel_path": "docs/P2_OPT_CYBERAI_DECOMMISSION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 3122,
-      "line_count": 80,
-      "is_binary": false,
-      "sha256": "e374531d2d89d83749a85ecc90d8abf22b0b9ed6c21f0f1fe7db8d088a51480c"
-    },
-    {
-      "rel_path": "docs/P2_REMEDIATION_REPORT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 9697,
-      "line_count": 136,
-      "is_binary": false,
-      "sha256": "7775032e86350256c3b08ff2d5628011606e44560a439320d092db126918c71e"
-    },
-    {
-      "rel_path": "docs/P3B_POLICY_AWARE_REFLECTION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 5151,
-      "line_count": 59,
-      "is_binary": false,
-      "sha256": "49af4216d02ef564c90b1f51586d6c986ddff4e89ffd367a0fb43569f97b211e"
-    },
-    {
-      "rel_path": "docs/P3C_UI_NEXUS_INTEGRATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 7563,
-      "line_count": 102,
-      "is_binary": false,
-      "sha256": "4de42d6a0e85fca608cba9303fad44c1b903f556afc84d70ab848af3d153c813"
-    },
-    {
-      "rel_path": "docs/P3_CAPABILITY_VALIDATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 13084,
-      "line_count": 187,
-      "is_binary": false,
-      "sha256": "fd7546c385a9bbceea24d7d530fd45eaed3b88cd366acb9c2c140cbf1d534831"
-    },
-    {
-      "rel_path": "docs/P4B_AGENT_COMPETENCE_REMEDIATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 13782,
-      "line_count": 240,
-      "is_binary": false,
-      "sha256": "6e3f4dfc0d03373d81002ba708a74d84beb326851512f42101afeaa008e28688"
-    },
-    {
-      "rel_path": "docs/P4C_FINAL_VALIDATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 23715,
-      "line_count": 440,
-      "is_binary": false,
-      "sha256": "176206cabbb321e343279017698e35ce4f2c6db279852018323ad543de305f43"
-    },
-    {
-      "rel_path": "docs/P4C_VALIDATION_OPTIMIZATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 11665,
-      "line_count": 218,
-      "is_binary": false,
-      "sha256": "c6f297487b176416a15aab7ea1f6e24c539b9f28aa63fcf63b1960528adb4a3d"
-    },
-    {
-      "rel_path": "docs/P4C_VALIDATION_RESULTS.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10863,
-      "line_count": 211,
-      "is_binary": false,
-      "sha256": "ab35ad96717277a887743b9f00db5b694af0796b6367b2e25cde9d8ac30213ca"
-    },
-    {
-      "rel_path": "docs/P4D1_PROVIDER_ROUTER.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10133,
-      "line_count": 188,
-      "is_binary": false,
-      "sha256": "8918444ab842d801417816a782c82a30ce24cf37db731d2fdcd6c6e960b1dd3f"
-    },
-    {
-      "rel_path": "docs/P4D2_AGENT_ARCHITECTURE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 17024,
-      "line_count": 287,
-      "is_binary": false,
-      "sha256": "4ce1f23f9551a0070321837804a1b70120099918bff239864a3ad0fa3b67642c"
-    },
-    {
-      "rel_path": "docs/P4D2_ARCHITECTURE_FIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 7215,
-      "line_count": 41,
-      "is_binary": false,
-      "sha256": "99f66f94ee946b574facb6a3e30d4cfc3db2ad4cc24afa6ab62fa59f2c22a207"
-    },
-    {
-      "rel_path": "docs/P4D2_ONBOARDING.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10570,
-      "line_count": 174,
-      "is_binary": false,
-      "sha256": "3ad54e93d5d5beaccefedfd3f011a69ddd04edf03856ee3b9461de1a1624313b"
-    },
-    {
-      "rel_path": "docs/P4D_ARCHITECTURE_FIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 19247,
-      "line_count": 257,
-      "is_binary": false,
-      "sha256": "4e7b919876d2c28510cece69b5e923bd8816362dfe751ec7dc769b4879385397"
-    },
-    {
-      "rel_path": "docs/P4_AGENT_EFFECTIVENESS_BENCHMARK.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 20703,
-      "line_count": 352,
-      "is_binary": false,
-      "sha256": "f74f17d8987128e307a113aaf73ba8825de4716a784e7f414118a39c23f7ae3e"
-    },
-    {
-      "rel_path": "docs/P5A_EXECUTION_BOUNDARY_CONSOLIDATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 19398,
-      "line_count": 280,
-      "is_binary": false,
-      "sha256": "38f95eda9f87cfca1f65f3bd3e91b54149af96e0b83aa5a7d9fb35041ca66ce2"
-    },
-    {
-      "rel_path": "docs/P5B_LEGACY_EXECUTOR_MIGRATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 20124,
-      "line_count": 304,
-      "is_binary": false,
-      "sha256": "f53fa9223eb9b29c383d0e4aaf064091507d76e7298e260e077a31677d3b25f5"
-    },
-    {
-      "rel_path": "docs/P5C_EVIDENCE_TRUTH_OBJECTIVE_COMPLETION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10840,
-      "line_count": 149,
-      "is_binary": false,
-      "sha256": "f7a268332483328799435246b6608d50931db3fb737311a1dfded5f422527e79"
-    },
-    {
-      "rel_path": "docs/P6A_APPLICATION_REASONING_REVIEW.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 17429,
-      "line_count": 349,
-      "is_binary": false,
-      "sha256": "b0d32ee6ea070bd81e55443957c443ac9bbb719ec725909313e16eefaf5e5368"
-    },
-    {
-      "rel_path": "docs/P6B_APPLICATION_FACTS_IMPLEMENTATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 12056,
-      "line_count": 252,
-      "is_binary": false,
-      "sha256": "8ccd2827759cd3eca4653102d070378e2d2442b9528769ab790abecc49689a2c"
-    },
-    {
-      "rel_path": "docs/P6E_GENERIC_VALIDATION_INTENT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 13214,
-      "line_count": 259,
-      "is_binary": false,
-      "sha256": "9e5784280755cf55295b22ea0173abd3cf520afac3ea79db2422d5d4257344b5"
-    },
-    {
-      "rel_path": "docs/P6F_CAPABILITY_RANKING.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 11038,
-      "line_count": 229,
-      "is_binary": false,
-      "sha256": "8a12140e1c1f1f55095add75d7de83b448b945238afdc28e1e1260449f776c5b"
-    },
-    {
-      "rel_path": "docs/P6F_LFI_BENCHMARK_HYGIENE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 5986,
-      "line_count": 117,
-      "is_binary": false,
-      "sha256": "af7d599e1427a104b00d785851dc642669e1f53185c32790d5d7973f402027cc"
-    },
-    {
-      "rel_path": "docs/P6F_LFI_FAILURE_ANALYSIS.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 7246,
-      "line_count": 143,
-      "is_binary": false,
-      "sha256": "1ee76a9235108687636a958bd58584a0f9eb0c973dfa926a560282f8c49b2c8f"
-    },
-    {
-      "rel_path": "docs/P6F_LFI_FIX_REPORT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 8202,
-      "line_count": 156,
-      "is_binary": false,
-      "sha256": "9e0d5b2f72d5dd9e3d45d08acd3cedc32f2bcb7e02a15c63052670c6b5ebc09f"
-    },
-    {
-      "rel_path": "docs/P6F_RANKING_REVIEW.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 5728,
-      "line_count": 123,
-      "is_binary": false,
-      "sha256": "60187b41c327a3f5a486e4d37a47193a590b6791ad4d09696c80f93926d81d13"
-    },
-    {
-      "rel_path": "docs/P6F_ROOT_CAUSE_ANALYSIS.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 12452,
-      "line_count": 227,
-      "is_binary": false,
-      "sha256": "bca64968f8854a22545b3834975c47dc04409d97db9890a8535b897ae53e2f20"
-    },
-    {
-      "rel_path": "docs/P6G_EXTERNAL_HTTP_VALIDATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 12975,
-      "line_count": 223,
-      "is_binary": false,
-      "sha256": "718b4b1bc1d0c505a01f388b79d740c25869ab3716b0e9fb2c5b85e1eae2344a"
-    },
-    {
-      "rel_path": "docs/P6G_EXTERNAL_HTTP_VALIDATION_REVIEW.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 15034,
-      "line_count": 255,
-      "is_binary": false,
-      "sha256": "50bbbb79b8804be2d490da7b5208410f87f8be9fec5b48d2fc95c178d2ce5e8a"
-    },
-    {
-      "rel_path": "docs/P6_BASELINE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 9610,
-      "line_count": 198,
-      "is_binary": false,
-      "sha256": "346d35a395d83ad222d0addafe8ef3b8eade9b8ece229bd97964c592e9d5433f"
-    },
-    {
-      "rel_path": "docs/PHASE3_SECURITY_ARCHITECTURE_REVIEW.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 38232,
-      "line_count": 413,
-      "is_binary": false,
-      "sha256": "18e15242d73de6607b06c97497a2f7213fcbe7d3296eabcd09d0d1468b5a9803"
-    },
-    {
-      "rel_path": "docs/POST_P5B_CTF_BENCHMARK.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 15195,
-      "line_count": 268,
-      "is_binary": false,
-      "sha256": "18d55c15f6b2a7943df72c302d465f1a718b92ef48d5509fca6ddda4eedde37a"
-    },
-    {
-      "rel_path": "docs/POST_P5C_IDOR_CTF_BENCHMARK.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10502,
-      "line_count": 231,
-      "is_binary": false,
-      "sha256": "9fa089bbdb6fa3c576b37f252ae7312d7869bfcb7910a7b0c5cbd362d64b33a7"
-    },
-    {
-      "rel_path": "docs/POST_P6D_AUTH_CTF_BENCHMARK.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10748,
-      "line_count": 224,
-      "is_binary": false,
-      "sha256": "ec897b9f5d5e01446c5316291a594f2de1a55684b177c6358cf9fb853244a884"
-    },
-    {
-      "rel_path": "docs/POST_P6_ROOTME_JS_AUTH_BENCHMARK.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 8962,
-      "line_count": 184,
-      "is_binary": false,
-      "sha256": "ffe8cadc67d14658168b14c560278209728c8996f8279ff374038e0667bd2179"
-    },
-    {
-      "rel_path": "docs/POST_REMEDIATION_SECURITY_VALIDATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 16959,
-      "line_count": 245,
-      "is_binary": false,
-      "sha256": "13f95ca66fc57f9aab03ec03a9ae174a1e46383da0b9729ae7d9ae9fc28a4d17"
-    },
-    {
-      "rel_path": "docs/POST_V51_SHOP_CTF_BENCHMARK.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 27728,
-      "line_count": 458,
-      "is_binary": false,
-      "sha256": "3f8ff7483f05b99c5510fd578f5a6edf974f6a9ba83c29596062726f7d1419ea"
-    },
-    {
-      "rel_path": "docs/PROJECT_DOCUMENTATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 22546,
-      "line_count": 447,
-      "is_binary": false,
-      "sha256": "e1841eb9b2eaf1fd840f6c6e6acbcacb8b8d106923c5c10dc885b9d024c65a8b"
-    },
-    {
-      "rel_path": "docs/PROJECT_STATUS.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 15809,
-      "line_count": 271,
-      "is_binary": false,
-      "sha256": "3f2814cf9cbe4bcdfec01e997ad68857bdbb696d1bdac5073dd58a0e03e8593b"
-    },
-    {
-      "rel_path": "docs/REALTIME_KALI_SAFE_CAPABILITY_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 19904,
-      "line_count": 304,
-      "is_binary": false,
-      "sha256": "d5a048717cc238fa9906ae5d3f68d966d87645d49a7d844420bc9646092b05d1"
-    },
-    {
-      "rel_path": "docs/REASONING_ARCHITECTURE_IMPLEMENTATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 17000,
-      "line_count": 208,
-      "is_binary": false,
-      "sha256": "aaf21e26d18ae33bb240ccbdd3452e6be141a5257633d3a1abdf73e0314873b6"
     },
     {
       "rel_path": "docs/RELEASE_ACCEPTANCE_REGISTRY.json",
@@ -152936,33 +151834,6 @@
       "sha256": "5b279828e0e9d73a840e768229d06b41c71830b3268137c09eedb487f5239851"
     },
     {
-      "rel_path": "docs/RELEASE_GATE_HARDENING_REPORT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 19837,
-      "line_count": 296,
-      "is_binary": false,
-      "sha256": "e0d9a923a149b5300f33e6063cea43036c5875379ff3206fd76bcbbb4012f9bc"
-    },
-    {
-      "rel_path": "docs/REMEDIATION_BASELINE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 4226,
-      "line_count": 90,
-      "is_binary": false,
-      "sha256": "893b8a5259d899b02506ee069a9adc99fb0cc6b1417a712167fe9815d34f347c"
-    },
-    {
-      "rel_path": "docs/SECOND_PASS_SECURITY_VALIDATION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 25954,
-      "line_count": 261,
-      "is_binary": false,
-      "sha256": "8e05acdcc554a67fc80d0a3a33520698719065dd9979b63225095683c1a9e99a"
-    },
-    {
       "rel_path": "docs/SECURITY_BRIEFING.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
@@ -152970,231 +151841,6 @@
       "line_count": 281,
       "is_binary": false,
       "sha256": "02835b48b99c55b9121f7504b9bb50d637e8d95e6752c57ebf5f34bddaa29416"
-    },
-    {
-      "rel_path": "docs/SHOP_CTF_DEEP_SCAN_PLAN.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 6085,
-      "line_count": 110,
-      "is_binary": false,
-      "sha256": "964fb8c60db12eb141bca14eb19e96752c821edfb2260510825b5b2db5f73ca3"
-    },
-    {
-      "rel_path": "docs/SHOP_CTF_FIX_CANDIDATES.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10063,
-      "line_count": 149,
-      "is_binary": false,
-      "sha256": "19ab8a6bbfde81a89594a1c478aaf35b86deab029e373dc62503054a10450341"
-    },
-    {
-      "rel_path": "docs/SKILLS_INVENTORY.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 1266,
-      "line_count": 31,
-      "is_binary": false,
-      "sha256": "324bfb835485785916d88459055d17a41f3b23f4a7b5b0124f1b11409b9d1452"
-    },
-    {
-      "rel_path": "docs/STRATEGY_ENGINE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 6753,
-      "line_count": 148,
-      "is_binary": false,
-      "sha256": "6ca5f87a5ef5bcc2f0dada2786eafd1387356929568482761dffc8281f9ec623"
-    },
-    {
-      "rel_path": "docs/UI_TO_NEXUS_TRACE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 14341,
-      "line_count": 231,
-      "is_binary": false,
-      "sha256": "36bfbed7e950362325998f3f23247336e789e28ed709a7b5f639e06ecd27cfe8"
-    },
-    {
-      "rel_path": "docs/V51_AI_ROUTING_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_API_ROUTER_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 2945,
-      "line_count": 47,
-      "is_binary": false,
-      "sha256": "4c42b6d4748865b7a144f8eb71e104f4d1490523e9b2af3d81d504e1e84a8458"
-    },
-    {
-      "rel_path": "docs/V51_CHANGE_INVENTORY.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 5027,
-      "line_count": 56,
-      "is_binary": false,
-      "sha256": "6201fad852974c435d2b12437ca212d67ae1d4504b8c8071a08e37b022423385"
-    },
-    {
-      "rel_path": "docs/V51_CTF_OBJECTIVE_COMPLETION.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 8465,
-      "line_count": 167,
-      "is_binary": false,
-      "sha256": "27afe6dd52dcacc96ff283a4a2c7a4566ac746b0f374b6b1a6fcba3c68ec3e6f"
-    },
-    {
-      "rel_path": "docs/V51_DOCUMENTATION_TRUTH_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_EXECUTION_BOUNDARY_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_FIX_PLAN.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 1194,
-      "line_count": 22,
-      "is_binary": false,
-      "sha256": "69d3ac49d43e2c16542f625f32ba149a20e0174c132485cb84ad3de573bf253d"
-    },
-    {
-      "rel_path": "docs/V51_FRONTEND_INTEGRATION_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_FULL_INTEGRATION_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 4452,
-      "line_count": 87,
-      "is_binary": false,
-      "sha256": "4b9b21dcd747695b42aadee422fe29a61ebb38efefa6226e345c543dd7b79191"
-    },
-    {
-      "rel_path": "docs/V51_MCP_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_MEMORY_INTEGRATION_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_ORPHAN_AND_DEAD_CODE_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_P0_NEXUS_SSH_FIX.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 4045,
-      "line_count": 71,
-      "is_binary": false,
-      "sha256": "07f50dfd2ea37005cb9983aac28511b2817f094d515bba6121377b43ae904b86"
-    },
-    {
-      "rel_path": "docs/V51_POST_P0_HARDENING.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 6541,
-      "line_count": 89,
-      "is_binary": false,
-      "sha256": "a360f53218dd1b64dd51b0f4593a859158998e41514288863edceeb08b01b46b"
-    },
-    {
-      "rel_path": "docs/V51_POST_P0_HARDENING_STATUS.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 4737,
-      "line_count": 70,
-      "is_binary": false,
-      "sha256": "fc6154a3f8aa09df4e8627ba95388fcd9ef2edce79e46d050fd011fbf6622c69"
-    },
-    {
-      "rel_path": "docs/V51_POST_P0_REGRESSION_TRIAGE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 5094,
-      "line_count": 65,
-      "is_binary": false,
-      "sha256": "3b45dc6b1d105b06e0f10ecade65a062f3cfcc6e2293aef6d60e614b151c1894"
-    },
-    {
-      "rel_path": "docs/V51_SKILL_INTEGRATION_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_SYSTEM_INTEGRATION_STATUS.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 1197,
-      "line_count": 22,
-      "is_binary": false,
-      "sha256": "5f7932ca22f5fb27a51db2e5c50c4a729e299a28dea5b488de737113cee4fd94"
-    },
-    {
-      "rel_path": "docs/V51_TEST_HEALTH_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "rel_path": "docs/V51_TOOL_CAPABILITY_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 0,
-      "line_count": 0,
-      "is_binary": false,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
       "rel_path": "docs/agent/CORE_SYMBOLS_AND_DEPENDENCIES.md",
@@ -153218,10 +151864,10 @@
       "rel_path": "docs/agent/INDEX.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
-      "size_bytes": 37802,
+      "size_bytes": 37880,
       "line_count": 309,
       "is_binary": false,
-      "sha256": "647cf8f574486a8bce7c4867a1ff6a859848df255275ead10ec5d524e5f63ef0"
+      "sha256": "2b725664564c11392da1a86df0ec1fa58d28756fb57f78228b29f20d6ff0629c"
     },
     {
       "rel_path": "docs/agent/ISOLATION_AND_TRUST_BOUNDARIES.md",
@@ -153548,105 +152194,6 @@
       "sha256": "9394c6a9b9f46020e00abec576b1747575987ae565a556209322b225d9ea70ff"
     },
     {
-      "rel_path": "docs/project_audit/AUDIT_RECONCILIATION_REPORT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 22708,
-      "line_count": 289,
-      "is_binary": false,
-      "sha256": "e253b54c9fba47bd78fa3098642d1f560d176618eaaeeef4e28ac2b57a294a92"
-    },
-    {
-      "rel_path": "docs/project_audit/CAPABILITIES_AND_MATURITY.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 11190,
-      "line_count": 58,
-      "is_binary": false,
-      "sha256": "d7578a3a83cf46d4a8e9d44a3f9aafa1312be2c540004d013aafd5d64af1c6dc"
-    },
-    {
-      "rel_path": "docs/project_audit/CURRENT_ARCHITECTURE.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 12003,
-      "line_count": 195,
-      "is_binary": false,
-      "sha256": "05a528d30ba368a7d0218b95abca3434a538755c002ab923e305dc73f62f5113"
-    },
-    {
-      "rel_path": "docs/project_audit/MASTER_PROJECT_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 12977,
-      "line_count": 139,
-      "is_binary": false,
-      "sha256": "29f5e0b50bd1dded02c1f47aaff55365b086ab013d9d2e68cba62e7222430dda"
-    },
-    {
-      "rel_path": "docs/project_audit/PROJECT_OVERVIEW.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 7966,
-      "line_count": 80,
-      "is_binary": false,
-      "sha256": "a907b118fdd05037bd45e9aaf3c80053a1567c031897418865835ddd9317d832"
-    },
-    {
-      "rel_path": "docs/project_audit/RECONCILED_PROJECT_INVENTORY.json",
-      "category": "System Documentation (docs/)",
-      "language": "JSON Data",
-      "size_bytes": 8917,
-      "line_count": 157,
-      "is_binary": false,
-      "sha256": "041f8e812ec50df268b6e5a03d6f992ad0d919ce3a0e8aeb72c70147f5602f74"
-    },
-    {
-      "rel_path": "docs/project_audit/SECURITY_AND_TRUST_AUDIT.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 7873,
-      "line_count": 124,
-      "is_binary": false,
-      "sha256": "3dc5b43757abfd8481c3233ec65bc606c61a9ca64ebce15647653c611609048a"
-    },
-    {
-      "rel_path": "docs/project_audit/TECHNICAL_DEBT_AND_ROADMAP.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 10303,
-      "line_count": 130,
-      "is_binary": false,
-      "sha256": "6b48490a72c5626f081a2f0dd06c6df72ac8714716f7cb2f98fd35e936d3a790"
-    },
-    {
-      "rel_path": "docs/project_audit/TESTING_AND_VERIFICATION_STATUS.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 5494,
-      "line_count": 89,
-      "is_binary": false,
-      "sha256": "1e649b9b88027073261efae3333daf0f3a57157fc6acb0adb30836fbc7e4b910"
-    },
-    {
-      "rel_path": "docs/project_audit/VERIFIED_TEST_EXECUTION_LEDGER.md",
-      "category": "System Documentation (docs/)",
-      "language": "Markdown",
-      "size_bytes": 8717,
-      "line_count": 135,
-      "is_binary": false,
-      "sha256": "090f896c5b45b162f277798ec7884ba911e2d7ce61dbfec2cf892b123a156465"
-    },
-    {
-      "rel_path": "docs/project_audit/project_inventory.json",
-      "category": "System Documentation (docs/)",
-      "language": "JSON Data",
-      "size_bytes": 27180,
-      "line_count": 1030,
-      "is_binary": false,
-      "sha256": "6e4f6777be2f4e4f270c1b03175d2b09395f0b9aef6741b449415a030b497321"
-    },
-    {
       "rel_path": "eudi-bounty/.gitignore",
       "category": "Other / Miscellaneous",
       "language": "No Extension",
@@ -153704,10 +152251,10 @@
       "rel_path": "evidence_logs/tenants/00000000-0000-4000-8000-__00000000-0000-4000-8000-__8b07dbc97d6f9d3e/evidence_log.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 2270,
-      "line_count": 13,
+      "size_bytes": 3803,
+      "line_count": 19,
       "is_binary": false,
-      "sha256": "ba1651f77f27dd6a5f5a7fc724357b83cbd02b8656278f802b6293e3d0d699d0"
+      "sha256": "da5956923bc75c18e6b5cdb1fe8f282db7e8daad77978f553a64ae08a99afb5a"
     },
     {
       "rel_path": "evidence_logs/tenants/org-p1f__ws-p1f__c314112a8c19d17c/evidence_log.md",

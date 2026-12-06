@@ -6,9 +6,8 @@ Autonomous AI-powered cybersecurity platform for Kali Linux — Red Team, Blue T
 
 > **Migration note:** HexStrike has been renamed to **AegisCore**. Configuration
 > now reads canonical `AEGISCORE_*` environment variables first and falls back
-> to the legacy `HEXSTRIKE_*` names, so existing deployments keep working
-> unchanged. See the full migration table in
-> `docs/PROJECT_DOCUMENTATION.md` (§ "Renaming HexStrike → AegisCore").
+> to the legacy `HEXSTRIKE_*` names (see [config.py](backend/app/core/config.py)),
+> so existing deployments keep working unchanged.
 
 ---
 
