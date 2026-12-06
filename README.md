@@ -1,175 +1,181 @@
+<div align="center">
+
+<img src="docs/assets/aegiscore-logo.svg" width="92" alt="AegisCore Logo" />
+
 # AegisCore
 
-AegisCore — Autonomous Security Assessment & Orchestration Platform
+**Autonomous Security Assessment, Proof-Grade Validation & SOC Orchestration Platform**
 
-Autonomous AI-powered cybersecurity platform for Kali Linux — Red Team, Blue Team, SOC Operations, and Specialized Cyber Workflows.
+Self-hosted AI-driven Red Team, Blue Team, and Binary Analysis workbench with fail-closed execution policy gates, multi-tenant isolation, and automated continuous verification.
 
-> **Migration note:** HexStrike has been renamed to **AegisCore**. Configuration
-> now reads canonical `AEGISCORE_*` environment variables first and falls back
-> to the legacy `HEXSTRIKE_*` names (see [config.py](backend/app/core/config.py)),
-> so existing deployments keep working unchanged.
+[![CI](https://github.com/rani5467/cyberai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rani5467/cyberai/actions/workflows/ci.yml)
+[![Living Doc Gates](https://github.com/rani5467/cyberai/actions/workflows/documentation-and-coverage-gates.yml/badge.svg?branch=main)](https://github.com/rani5467/cyberai/actions/workflows/documentation-and-coverage-gates.yml)
+[![Gitleaks Secret Scan](https://github.com/rani5467/cyberai/actions/workflows/secret-scan.yml/badge.svg?branch=main)](https://github.com/rani5467/cyberai/actions/workflows/secret-scan.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](requirements.txt)
+[![React 19](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-61DAFB?logo=react&logoColor=black)](cyberai-frontend/package.json)
+
+[Quick Start](#quick-start) · [Install Guide](INSTALL.md) · [Architecture](#architecture) · [Capabilities](#capabilities) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Docs](#documentation)
+
+</div>
+
+---
+
+> **HexStrike → AegisCore Compatibility:** Configuration reads canonical `AEGISCORE_*` variables first and falls back to legacy `HEXSTRIKE_*` names in [`backend/app/core/config.py`](backend/app/core/config.py) so existing deployments remain compatible.
+
+## Overview
+
+AegisCore combines a FastAPI orchestration control plane, the **NEXUS** autonomous Plan → Execute → Observe → Verify loop, a React 19 + TypeScript tactical console, and isolated tool/browser execution into one self-hosted platform. Rather than letting a model invoke arbitrary shell strings unchecked, every proposed command is parsed, normalized, scope-checked, risk-classified, and gated before execution.
+
+- **Proof-grade autonomous execution:** NEXUS decomposes objectives, tracks attempted hypotheses, avoids dead-end loops, validates findings against cryptographic provenance rules, and exports structured reports and SARIF.
+- **Strict execution sovereignty:** `ExecGate` (`backend/app/core/exec_gate.py`), `CommandValidator`, `UrlPolicy`, and an on-by-default **Human-in-the-Loop (HITL)** approval gate prevent unapproved network mutations, privilege escalation, and shell injection.
+- **Multi-tenant fail-closed isolation:** Validated `(organization_id, workspace_id)` `TenantContext` boundaries guard SQL queries, database triggers, ChromaDB vector collections, evidence logs, and generated reports.
+- **Unified multi-provider LLM router:** `backend/app/services/provider_router.py` routes across Gemini, OpenRouter, Anthropic, OpenAI, DeepSeek, NVIDIA, and local Ollama via LiteLLM with category-aware cooldowns and failover.
+- **Continuous CI & Living Documentation:** Verified on GitHub Actions across a 4-shard backend pytest matrix, React Vitest + TypeScript checks, Gitleaks secret scanning, 1,039 statically compiled skill playbooks, and automated acceptance gates.
 
 ---
 
 ## Quick Start
 
+### Docker Compose (Production Stack)
+
 ```bash
-# 1. Start the backend (auto-starts OpenCode AI server on port 4096)
-cd backend && python run.py
-
-# 2. Open the dashboard (frontend pre-built & served at port 8005)
-# Access http://localhost:8005 in your browser
-
-# 3. Use the CyberAI CLI
-./cyberai status
-./cyberai scan 192.168.1.1
-./cyberai chat "find open ports on 10.0.0.1"
+git clone https://github.com/rani5467/cyberai.git
+cd cyberai
+cp cyberai.env.example .env      # Set SECRET_KEY, POSTGRES_PASSWORD, and provider API keys
+docker compose --profile production up -d --build
 ```
 
-## Auto-Start on Boot
+Open `http://localhost:3001` (UI) or `http://localhost:8005/docs` (FastAPI).
+
+### Local Development (Linux / Kali)
 
 ```bash
-cd deploy && sudo ./install-service.sh
-# The server automatically runs at http://localhost:8005 after every system reboot
+# 1. Configure & install
+cp cyberai.env.example .env && chmod 600 .env
+pip install -r requirements.txt
+
+# 2. Migrate & seed initial admin
+cd backend && alembic upgrade head && cd ..
+python3 seed_admin.py "<strong-admin-password>"
+
+# 3. Run backend (port 8005) & frontend (Vite dev server)
+cd backend && python3 run.py
+# In a second terminal:
+cd cyberai-frontend && npm ci && npm run dev
+```
+
+See [`INSTALL.md`](INSTALL.md) for systemd setup, PostgreSQL migration, and Kali tool prerequisites.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["React 19 + TypeScript SPA<br/>(69 Components · REST / WS)"] -->|JWT + Origin Checked| API["FastAPI Control Plane<br/>(45 Router Modules · :8005)"]
+  API --> TC["TenantContext & RBAC"]
+  API --> NEXUS["NEXUS Mission Engine<br/>(Plan → Execute → Observe → Verify)"]
+  API --> MCP["FastMCP Bridge (/mcp)"]
+
+  NEXUS --> PR["ProviderRouter<br/>(LiteLLM Switchboard)"]
+  NEXUS --> EG["ExecGate + CommandValidator<br/>+ HITL Approval Gate"]
+
+  EG --> KALI["Kali Tool Runners &<br/>1,039 Skill Playbooks"]
+  EG --> SIDECAR["Isolated Browser Sidecar<br/>(:9222 · cap_drop ALL)"]
+  EG --> GHIDRA["Ghidra Headless Analysis"]
+
+  NEXUS --> DB[("SQLite / PostgreSQL<br/>(11 Models · Alembic)")]
+  NEXUS --> VEC[("ChromaDB Vector Memory<br/>(Workspace-Scoped)")]
 ```
 
 ---
 
-## Capabilities & Features
+## Capabilities
 
-| Capability / Module | Details |
+| Module | What It Provides |
 | :--- | :--- |
-| **NEXUS Autonomous Engine** | ReAct mission loop with 5-layer loop prevention, auto SSH key fixing, multi-step TCP protocol handling, and Chain-of-Verification. |
-| **OpenCode AI Agent** | Zero-cost default model (`opencode/deepseek-v4-flash-free`) proxied via OpenCode on port 4096 — automatically strips paid API keys from sub-processes. |
-| **LiteLLM Switchboard** | Multi-provider fallback queue: Gemini, OpenRouter, Claude, DeepSeek, XAI/Grok, and local Ollama models. |
-| **Red Team Suite** | Nmap, Nikto, Sqlmap, Gobuster, Ffuf, Feroxbuster, Httpx, Katana, Msfvenom, Hashcat, Hydra, Medusa, Searchsploit, Strix exploitation tools. |
-| **Blue Team & SOC** | SIEM alerting, iptables auto-quarantine, Suricata rules, forensic analysis, incident manager, defense active rules, and threat intelligence. |
-| **Specialized Workflows** | Active Directory security, API Security, Cloud & Container Security, CTF Hub & Workflows, Linux/Windows PE, OSINT Suite, Pivoting/Tunneling, Wireless & IoT security. |
-| **Ghidra Binary Analysis** | Integrated Ghidra decompilation viewer, binary header parsing, checksec, ROPgadget, and static analysis views. |
-| **Sovereignty & HITL Gate** | Human-in-the-Loop approval gate for network, sudo, and high-risk commands with auto-expiring credential TTLs (enabled by default). |
-| **MCP Bridge (67 Tools)** | Exposes 67+ Kali Linux security tools via FastMCP server (`/mcp`) with dynamic prompt injection when enabled. |
-| **Skill Scripts** | 1,039+ playbooks and executable scripts auto-dispatched by the mission planner upon command failures or target discovery. |
-| **Real-Time Streaming** | Authenticated WebSockets with JWT for real-time mission logging, command outputs, and attack graph updates. |
-| **ChromaDB Memory** | Long-term vector memory (cosine similarity) storing cross-mission techniques, target intelligence, and CTF writeups. |
+| **NEXUS Autonomous Loop** | Goal planning, failure/strategy memory, deterministic benchmark harness, capability admission, critic filtering, and Chain-of-Verification (`backend/app/nexus/`). |
+| **Unified Provider Switchboard** | Multi-provider routing and failover across Gemini, OpenRouter, Claude, OpenAI, DeepSeek, NVIDIA, and Ollama (`backend/app/services/provider_router.py`). |
+| **Red Team & Offensive Workflows** | Gated orchestration for Nmap, Ffuf, Dirb, Gobuster, Nikto, Sqlmap, Hydra/Medusa, Hashcat, Searchsploit, and CTF / bug-bounty pipelines. |
+| **Blue Team, SOC & Defense** | Alert triage, Suricata/iptables containment endpoints, telemetry forensics, incident workflows, and audit trails. |
+| **Binary & Reverse Engineering** | Headless Ghidra decompilation integration, mitigation inspection (NX, Canary, PIE, RELRO), and ROP/static analysis views. |
+| **Skill Playbook Engine** | `781` skill directories with `1,039` statically verified playbooks (`python3 scripts/living_doc.py verify-skills`). |
+| **MCP Bridge** | Authenticated FastMCP endpoint exposing scoped security tool capabilities to external agent clients. |
+| **CLI (`./cyberai`)** | Direct terminal interface (`./cyberai status`, `./cyberai scan <target>`, `./cyberai chat "..."`). |
 
 ---
 
-## Tech Stack
+## Security & Release Gates
 
-```
-Backend:  FastAPI + Uvicorn + SQLAlchemy + SQLite (dev) / PostgreSQL (prod) + Alembic
-Frontend: React 19 + Vite 8 + Tailwind CSS v4 + TypeScript (63 UI components)
-AI:       OpenCode Agent (default free proxy), LiteLLM multi-provider queue, ChromaDB vector storage
-Infra:    Docker Compose, systemd auto-start service, GitHub Actions CI
-```
-
----
-
-## System Architecture & Routing
-
-```
-React SPA (63 TSX Components) ──REST/WS (Port 8005)──> FastAPI Backend
-                                                            │
-                                        ┌───────────────────┴───────────────────┐
-                                   NEXUS Engine                            MCP Bridge
-                             (Plan → Exec → Observe → Reflect)         (67 Kali MCP Tools)
-                                        │
-                                   ┌────┴────┐
-                            OpenCode AI    LiteLLM
-                         (Free DeepSeek    (Fallback Queue:
-                          v4 Flash agent)   Gemini → OpenRouter → Claude → Ollama)
-                                        │
-                                    Kali Linux
-                          (Subprocess Tools & Playbooks)
-```
-
-### AI Routing Architecture
-
-```
-User Request / Mission Plan
-  ├── Model prefix "opencode/" → Proxied via call_opencode() to local OpenCode server (port 4096)
-  │     └── OpenCode server strips paid provider ENV vars → Forces opencode/deepseek-v4-flash-free
-  └── Other Models → Instructor + LiteLLM Failover Queue:
-        [Primary Model → Fallback Model → OpenRouter → Claude / DeepSeek → Ollama]
-```
-
----
-
-## Key API Endpoints
-
-All endpoints are hosted at `/api/v1/*` (with `/api/*` legacy support):
-
-| Category | Endpoint | Description |
-| :--- | :--- | :--- |
-| **Auth** | `POST /api/v1/auth/login` | Authenticate user & return JWT token (rate limited 5/min) |
-| **Config** | `POST /api/v1/config/update` | Switch AI models, toggle MCP, set HITL gate — auto-persists to `.env` |
-| **AI / Mission** | `POST /api/v1/ai/chat` | AI Chat, mission planning, and ReAct loop execution |
-| **Terminal** | `POST /api/v1/terminal/exec` | Execute shell command (strictly whitelist-validated & sanitized) |
-| **Red Team** | `POST /api/v1/red/nmap` | Trigger Nmap scanner with structured JSON output |
-| **Blue Team** | `POST /api/v1/blue/firewall/block` | Quarantine IP address via iptables |
-| **Specialized** | `POST /api/v1/ad-security/*` | Active Directory enumeration & attack vectors |
-| | `POST /api/v1/ghidra/*` | Submit binary for Ghidra decompilation & analysis |
-| | `POST /api/v1/ctf/*` | CTF challenge ingestion, flag submission, and workflow automation |
-| | `POST /api/v1/osint/*` | Subdomain enum, target discovery, and OSINT aggregation |
-| | `POST /api/v1/process/*` | Background process inspection, logging, and termination |
-
----
-
-## Security & Hardening
-
-- **Strong JWT Authentication**: Expiring tokens (60-min default) with bcrypt password hashing (min 8 chars, mixed-case + digit).
-- **HITL Sovereignty Gate**: On-by-default approval gate (`enterprise/gate.py`) requiring human confirmation for sudo and network tools.
-- **Short Credential TTL**: Cached sudo (300s) and SSH (600s) credentials automatically expire from memory.
-- **Command Sanitization**: `shlex.quote()` parameters prevent command injection; argument metacharacter & path traversal checks enforced.
-- **Strict Whitelist**: Allowed execution restricted to 60+ designated security binaries and utilities.
-- **CORS Protection**: Hardened CORS policy prohibiting credential sharing on wildcard origins.
-- **Environment Isolation**: OpenCode agent subprocesses strip paid API keys to ensure zero unexpected API costs.
+- **Authentication & WebSockets:** JWT access tokens, bcrypt password strength validation, subprotocol token negotiation, origin checks, and watchdog-safe disconnects (`backend/app/core/ws_manager.py`).
+- **Fail-Closed Defaults:** Production mode (`AEGISCORE_ENV=production`) halts startup without an explicit high-entropy `SECRET_KEY`; `HITL_APPROVAL_REQUIRED` stays enabled unless explicitly overridden in isolated dev mode.
+- **Automated Verification (`scripts/living_doc.py`):**
+  - `check-pr --strict`: verifies manifest consistency, documentation link integrity, critical controls, and acceptance evidence hashes.
+  - `registry --strict` & `release-gate --target single-node --strict`: validates all `27` registered acceptance requirements (`19` verified, `single_node` **GO**).
+  - Continuous Gitleaks secret scanning on pushes and pull requests.
 
 ---
 
 ## Repository Structure
 
-```
-backend/
-├── app/
-│   ├── api/          # 40 REST + WebSocket routers (ad_security, ghidra, ctf, osint, soc_enterprise, etc.)
-│   ├── core/         # Security, rate limiter, config management, logging, pattern matching
-│   ├── db/           # SQLAlchemy models and session management
-│   ├── nexus/        # NEXUS ReAct engine (planner, executor, observer, verifier, critic, memory, enterprise gate)
-│   ├── services/     # OpenCode agent proxy, FastMCP bridge (67 tools), Kali runners, TCP interceptor
-│   └── skills/       # 1,039+ playbooks and executable skill scripts
-├── migrations/       # Alembic database migrations
-├── deploy/           # systemd auto-start installation scripts
-└── run.py            # Main server startup script
-
-cyberai-frontend/
-├── src/
-│   ├── components/   # 63 TypeScript React components (GhidraView, ADSecurity, CTFWorkflow, DecisionEngine, etc.)
-│   ├── hooks/        # Typed useApi hook and state handlers
-│   └── services/     # API integration layer & WebSockets
-└── vite.config.ts
-
-cyberai               # Executable Python CLI script
-README.md             # Project documentation
+```text
+.
+├── backend/                  # FastAPI control plane, NEXUS engine, core gates, Alembic, tests
+│   ├── app/
+│   │   ├── api/              # 45 REST & WebSocket routers
+│   │   ├── core/             # Config, Auth/RBAC, ExecGate, TenantContext, UrlPolicy, WSManager
+│   │   ├── db/               # SQLAlchemy models (11 core tables) & session management
+│   │   ├── nexus/            # Planner, executor, observer, critic, verifier, HITL gate, memory
+│   │   ├── services/         # ProviderRouter, ContainerRunner, BrowserAgent, Ghidra, MCP Bridge
+│   │   └── skills/           # 781 skill directories / 1,039 compiled playbooks
+│   ├── migrations/           # Linear Alembic database migration chain
+│   └── tests/                # 230+ backend pytest test suites (4-shard CI matrix)
+├── cyberai-frontend/         # React 19 + TypeScript + Vite SPA (69 UI components, Vitest suite)
+├── benchmark/                # Deterministic & live target benchmark runners
+├── deploy/                   # systemd deployment manifests
+├── docker/                   # Isolated headless browser sidecar container
+├── docs/                     # Runbooks, security briefing, agent architecture specs, .manifest/
+├── scripts/                  # Living Documentation gate CLI, backup, and DB migration helpers
+├── .github/                  # CI shards, Living Doc gates, Gitleaks workflow, PR/Issue templates, Dependabot
+├── docker-compose.yml        # Production & dev multi-container stack
+├── install.sh                # Automated Linux / Kali setup script
+├── cyberai                   # CLI entrypoint
+└── seed_admin.py             # Initial admin account provisioning script
 ```
 
 ---
 
-## Development & Deployment
+## Verification Commands
 
 ```bash
-# Backend (Development with Hot Reload)
-cd backend && python run.py
+# Backend lint & test suite (targeted)
+cd backend
+python3 -m flake8 app/ --count --select=E9,F63,F7,F82 --show-source --statistics
+AEGISCORE_ENV=test PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest tests/test_living_doc.py -v
 
-# Frontend (Vite Dev Server)
-cd cyberai-frontend && npm run dev
+# Frontend typecheck, unit tests & production build
+cd ../cyberai-frontend
+npx tsc --noEmit && npm test -- --run && npm run build
 
-# Tests
-cd backend && python -m pytest tests/ -v
-
-# Database Migrations
-cd backend && alembic upgrade head
-
-# Production Container Stack
-docker compose --profile production up
+# Living Doc & Acceptance Gates
+cd ..
+python3 scripts/living_doc.py check-pr --strict
+python3 scripts/living_doc.py verify-skills
+python3 scripts/living_doc.py release-gate --target single-node --strict
 ```
+
+---
+
+## Documentation
+
+| Document | Purpose |
+| :--- | :--- |
+| [`INSTALL.md`](INSTALL.md) | Docker, local dev, Kali dependencies, PostgreSQL & systemd setup |
+| [`SECURITY.md`](SECURITY.md) | Vulnerability disclosure policy, authorized scope & runtime trust boundaries |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Branch workflow, test/lint expectations & Living Doc checklist |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release and remediation history |
+| [`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md) | Operational procedures, environment configuration & service management |
+| [`docs/disaster_recovery_runbook.md`](docs/disaster_recovery_runbook.md) | Database backup, atomic restore & recovery verification |
+| [`docs/SECURITY_BRIEFING.md`](docs/SECURITY_BRIEFING.md) | Detailed control inventory and risk model |
+| [`docs/LIVING_DOCUMENTATION_FOUNDATION.md`](docs/LIVING_DOCUMENTATION_FOUNDATION.md) | AST inventory, route verification & release gate specification |
+| [`docs/agent/INDEX.md`](docs/agent/INDEX.md) | Subsystem architecture & verified control index |

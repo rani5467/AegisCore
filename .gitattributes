@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.py text diff=python
+*.sh text eol=lf
+*.svg text
+*.png binary
+*.jpg binary
+*.db binary
+*.sqlite3 binary

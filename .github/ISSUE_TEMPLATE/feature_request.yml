@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose a capability, integration, or workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or limitation does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed design
+      description: Outline API, NEXUS gate, UI, or CLI behavior changes.
+    validations:
+      required: true
+  - type: checkboxes
+    id: security_considerations
+    attributes:
+      label: Security & Isolation Check
+      options:
+        - label: Compatible with fail-closed `ExecGate`, `TenantContext`, and HITL approval rules
+          required: false

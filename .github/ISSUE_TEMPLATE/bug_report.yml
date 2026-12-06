@@ -1,0 +1,50 @@
+name: Bug Report
+description: Report a bug in AegisCore (non-security issues only)
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. **Do not report security vulnerabilities here** — use GitHub Security Advisories (`SECURITY.md`) instead.
+        Remove any API keys, credentials, or private target URLs before submitting.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear summary of the unexpected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start backend with ...
+        2. Send request / run command ...
+        3. Observe error ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant sanitized logs or error output
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Commit SHA / Version
+      placeholder: e.g., d7dac583 or main
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Deployment mode
+      options:
+        - Docker Compose (production profile)
+        - Local Linux / Kali host
+        - GitHub Actions / CI
+        - Other
+    validations:
+      required: true

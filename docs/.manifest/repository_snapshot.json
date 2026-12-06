@@ -2,16 +2,16 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T20:21:13.365078+00:00",
-  "elapsed_seconds": 5.41,
+  "timestamp": "2026-12-06T20:29:08.776617+00:00",
+  "elapsed_seconds": 4.61,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "8e66f7f6b78807e3b308004b8d737c485b1a6cc2",
+    "head_commit": "d7dac583c730148922586668923761770dfe5714",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 4,
-    "untracked_count": 0,
-    "deleted_count": 159
+    "modified_count": 1,
+    "untracked_count": 10,
+    "deleted_count": 3
   },
   "scan_exclusions": [
     ".git",
@@ -22,14 +22,14 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12751,
-    "total_lines": 2122158,
-    "total_bytes": 1885302060,
-    "python_modules_parsed": 1621,
+    "total_files": 12761,
+    "total_lines": 2111238,
+    "total_bytes": 1884566412,
+    "python_modules_parsed": 1619,
     "classes_discovered": 1135,
-    "functions_discovered": 10898,
+    "functions_discovered": 10897,
     "methods_discovered": 3749,
-    "total_callables": 14647,
+    "total_callables": 14646,
     "routes_discovered": 286,
     "database_models": 11,
     "frontend_components": 69,
@@ -90,14 +90,14 @@
       "bytes": 45400012
     },
     "Markdown": {
-      "count": 2569,
-      "lines": 347653,
-      "bytes": 14011456
+      "count": 2574,
+      "lines": 347927,
+      "bytes": 14025624
     },
     "No Extension": {
-      "count": 769,
-      "lines": 151343,
-      "bytes": 8465318
+      "count": 771,
+      "lines": 151369,
+      "bytes": 8465720
     },
     "Other (.backup)": {
       "count": 1,
@@ -209,6 +209,11 @@
       "lines": 10,
       "bytes": 1236
     },
+    "Other (.svg)": {
+      "count": 1,
+      "lines": 20,
+      "bytes": 1188
+    },
     "Other (.tar.gz)": {
       "count": 1,
       "lines": 0,
@@ -230,14 +235,14 @@
       "bytes": 215052
     },
     "Plain Text": {
-      "count": 58,
-      "lines": 12545,
-      "bytes": 836126
+      "count": 57,
+      "lines": 1246,
+      "bytes": 83465
     },
     "Python": {
-      "count": 1621,
-      "lines": 441466,
-      "bytes": 17982839
+      "count": 1619,
+      "lines": 441371,
+      "bytes": 17979714
     },
     "Shell / CLI": {
       "count": 1,
@@ -265,9 +270,9 @@
       "bytes": 9671
     },
     "YAML Data": {
-      "count": 4,
-      "lines": 349,
-      "bytes": 9929
+      "count": 9,
+      "lines": 503,
+      "bytes": 14309
     }
   },
   "category_breakdown": {
@@ -332,9 +337,9 @@
       "bytes": 179707
     },
     "Other / Miscellaneous": {
-      "count": 465,
-      "lines": 1130668,
-      "bytes": 1257654513
+      "count": 471,
+      "lines": 1119549,
+      "bytes": 1256906634
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -342,14 +347,14 @@
       "bytes": 3159
     },
     "Root Documentation (README, Arch)": {
-      "count": 121,
-      "lines": 35204,
-      "bytes": 2363635
+      "count": 126,
+      "lines": 35478,
+      "bytes": 2377803
     },
     "Root Python Scripts": {
-      "count": 72,
-      "lines": 12113,
-      "bytes": 579289
+      "count": 70,
+      "lines": 12018,
+      "bytes": 576164
     },
     "Root Shell Scripts / CLI": {
       "count": 6,
@@ -367,9 +372,9 @@
       "bytes": 9023118
     },
     "System Documentation (docs/)": {
-      "count": 46,
-      "lines": 8419,
-      "bytes": 615671
+      "count": 47,
+      "lines": 8439,
+      "bytes": 616859
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
       "count": 7118,
@@ -40189,6 +40194,15 @@
       "sha256": "3b2ec8fd162d12eac335c245441beaa6967616c818fc3904956cb7fbd44d53e3"
     },
     {
+      "rel_path": ".editorconfig",
+      "category": "Other / Miscellaneous",
+      "language": "No Extension",
+      "size_bytes": 278,
+      "line_count": 18,
+      "is_binary": false,
+      "sha256": "d9e147ddd8522d3cd06481da0b9fbe9b0377ed81f0878fa4fdfc12b97846c095"
+    },
+    {
       "rel_path": ".env",
       "category": "Other / Miscellaneous",
       "language": "No Extension",
@@ -40241,6 +40255,69 @@
       "line_count": 1,
       "is_binary": false,
       "sha256": "eb45c15ef62e90745981a30c0edc28f5999c687bc1b5728f7eb6b59b2920b59c"
+    },
+    {
+      "rel_path": ".gitattributes",
+      "category": "Other / Miscellaneous",
+      "language": "No Extension",
+      "size_bytes": 124,
+      "line_count": 8,
+      "is_binary": false,
+      "sha256": "7217646349f8eba63205413bbe96005b0f8ee3c0062a2117fdace31029bafef9"
+    },
+    {
+      "rel_path": ".github/ISSUE_TEMPLATE/bug_report.yml",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
+      "size_bytes": 1388,
+      "line_count": 50,
+      "is_binary": false,
+      "sha256": "348fd425de0b669bb5eb8cf5fa8192d372391a5a55d4489c2d84b9abd5686406"
+    },
+    {
+      "rel_path": ".github/ISSUE_TEMPLATE/config.yml",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
+      "size_bytes": 420,
+      "line_count": 8,
+      "is_binary": false,
+      "sha256": "45468b0bd2a7e469b95ab4cf1cee8d91d5710da0532a9c8d4eae358fed0f2dc6"
+    },
+    {
+      "rel_path": ".github/ISSUE_TEMPLATE/feature_request.yml",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
+      "size_bytes": 773,
+      "line_count": 26,
+      "is_binary": false,
+      "sha256": "417ada5dd3191ffa6ae4596735d2b57905f42823ceed9939099d815cf09922b0"
+    },
+    {
+      "rel_path": ".github/ISSUE_TEMPLATE/installation.yml",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
+      "size_bytes": 1039,
+      "line_count": 34,
+      "is_binary": false,
+      "sha256": "b399f64bc46fb36b7acd9a895a974099203fd019e447b3cc84f9f4f3d5c5a454"
+    },
+    {
+      "rel_path": ".github/dependabot.yml",
+      "category": "Other / Miscellaneous",
+      "language": "YAML Data",
+      "size_bytes": 760,
+      "line_count": 36,
+      "is_binary": false,
+      "sha256": "ae30a474601f694e22444f9c6f44dd18e1b0242d90e6a6f07d15ae5db5df1a44"
+    },
+    {
+      "rel_path": ".github/pull_request_template.md",
+      "category": "Root Documentation (README, Arch)",
+      "language": "Markdown",
+      "size_bytes": 1072,
+      "line_count": 23,
+      "is_binary": false,
+      "sha256": "d0df31313d4cbf9662c7881026e6337fda79f6932e91be0dcd3c7176086b0e9b"
     },
     {
       "rel_path": ".github/workflows/ci.yml",
@@ -40324,6 +40401,33 @@
       "sha256": "f4f1c92a8b585204385236256be6a46694249fac48725746368b607d58f63344"
     },
     {
+      "rel_path": "CHANGELOG.md",
+      "category": "Root Documentation (README, Arch)",
+      "language": "Markdown",
+      "size_bytes": 1970,
+      "line_count": 26,
+      "is_binary": false,
+      "sha256": "db76909de1280976157b51c969c55fdac647023fc9150c6119f2f6c33e439e21"
+    },
+    {
+      "rel_path": "CONTRIBUTING.md",
+      "category": "Root Documentation (README, Arch)",
+      "language": "Markdown",
+      "size_bytes": 2225,
+      "line_count": 49,
+      "is_binary": false,
+      "sha256": "4da73fc5fdd0f13c51043e22e78b7e49bca803028e4a53358c8bbae5ebbd34a0"
+    },
+    {
+      "rel_path": "INSTALL.md",
+      "category": "Root Documentation (README, Arch)",
+      "language": "Markdown",
+      "size_bytes": 2921,
+      "line_count": 108,
+      "is_binary": false,
+      "sha256": "ee412f8f71c227ffea000d25be292f6ec84d50b47e53367fde27bafdcf2e8abd"
+    },
+    {
       "rel_path": "Kismet-20260813-17-10-05-1.kismet",
       "category": "Binary Blobs / Databases / Captures",
       "language": "Binary (Kismet Capture)",
@@ -40345,10 +40449,19 @@
       "rel_path": "README.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 8526,
-      "line_count": 175,
+      "size_bytes": 10777,
+      "line_count": 181,
       "is_binary": false,
-      "sha256": "2a13bba48c1e7b98281e2ea8adb1e2e38746980c068ef19959bc8afea510e628"
+      "sha256": "9f4815c093e33cc23e46f1992c43d61cdffcd784dc5d71ea5ebec033cbe4219d"
+    },
+    {
+      "rel_path": "SECURITY.md",
+      "category": "Root Documentation (README, Arch)",
+      "language": "Markdown",
+      "size_bytes": 3729,
+      "line_count": 62,
+      "is_binary": false,
+      "sha256": "59f4c606c4c0bc17720c93088bd0abd087c478bac0dabc820d93daa7759e4919"
     },
     {
       "rel_path": "artifacts/browser-audit/001-login-page.png",
@@ -152176,6 +152289,15 @@
       "sha256": "ce911f7faf7bc310f62417119c88a6fbe74c034e3f07085feb740cae43bf42fb"
     },
     {
+      "rel_path": "docs/assets/aegiscore-logo.svg",
+      "category": "System Documentation (docs/)",
+      "language": "Other (.svg)",
+      "size_bytes": 1188,
+      "line_count": 20,
+      "is_binary": false,
+      "sha256": "fcedd11e5de80f3e93209d467a4515f281cf81ed82c5df6e7ae8af0ef9bdd11e"
+    },
+    {
       "rel_path": "docs/disaster_recovery_runbook.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
@@ -152275,15 +152397,6 @@
       "sha256": "9ab2bba5332874697346e9998c08701544b8884fa1e874ec6aa1b489963d262c"
     },
     {
-      "rel_path": "exploit_ch13.py",
-      "category": "Root Python Scripts",
-      "language": "Python",
-      "size_bytes": 1698,
-      "line_count": 54,
-      "is_binary": false,
-      "sha256": "ee2af1451944a6f1d49549c16b1c6de20c644e3d1c12e22f1e75f60cfcc1d605"
-    },
-    {
       "rel_path": "install.sh",
       "category": "Root Shell Scripts / CLI",
       "language": "Shell",
@@ -152309,15 +152422,6 @@
       "line_count": 24,
       "is_binary": false,
       "sha256": "c350814e2a29986c47c9a93bd445fc39e2e0e3d02cd21aa7c1dde961721897e0"
-    },
-    {
-      "rel_path": "project_architecture.txt",
-      "category": "Root Documentation (README, Arch)",
-      "language": "Text",
-      "size_bytes": 752661,
-      "line_count": 11299,
-      "is_binary": false,
-      "sha256": "304ec26ad8ebcbe90c2a46ef206dc04cd7b40600c078909f0bed1b6d1e2d6ef0"
     },
     {
       "rel_path": "project_architecture_full.txt",
@@ -152759,15 +152863,6 @@
       "line_count": 95,
       "is_binary": false,
       "sha256": "f0b1ee6ca55896d681b71d75a02201369382fe8c38d1253b64126b00abe4beca"
-    },
-    {
-      "rel_path": "test_ai.py",
-      "category": "Root Python Scripts",
-      "language": "Python",
-      "size_bytes": 1427,
-      "line_count": 41,
-      "is_binary": false,
-      "sha256": "6d1ab4ccd18de86afbcf3f0e987cbb59b73d0ad81c694487b113819d23ebff15"
     },
     {
       "rel_path": "tmp_audit/.keep",

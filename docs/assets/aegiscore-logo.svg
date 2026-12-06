@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="AegisCore Logo">
+  <defs>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="55%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#090d16"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <path d="M64 8 L112 26 V62 C112 91 91 112 64 120 C37 112 16 91 16 62 V26 Z" fill="url(#shieldGrad)" stroke="url(#accentGrad)" stroke-width="4"/>
+  <path d="M64 20 L100 34 V61 C100 84 84 101 64 108 C44 101 28 84 28 61 V34 Z" fill="none" stroke="#38bdf8" stroke-opacity="0.25" stroke-width="1.5"/>
+  <path d="M64 34 L84 86 H74.5 L70 74 H58 L53.5 86 H44 Z M64 49 L60.2 65 H67.8 Z" fill="url(#accentGrad)"/>
+  <circle cx="64" cy="28" r="3" fill="#22d3ee"/>
+  <circle cx="40" cy="48" r="2.5" fill="#6366f1"/>
+  <circle cx="88" cy="48" r="2.5" fill="#38bdf8"/>
+</svg>
