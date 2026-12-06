@@ -32,5 +32,6 @@ Central index for installation, operations, security architecture, recovery proc
 | [`agent/INDEX.md`](agent/INDEX.md) | Architecture Catalog | Subsystem navigation, call-graph index, memory & execution adapter specs |
 | [`LIVING_DOCUMENTATION_FOUNDATION.md`](LIVING_DOCUMENTATION_FOUNDATION.md) | Verification System | AST symbol/route extraction, link validation, acceptance gate rules |
 | [`RELEASE_ACCEPTANCE_REPORT.md`](RELEASE_ACCEPTANCE_REPORT.md) | Acceptance Status | Machine-verified status summary backed by [`RELEASE_ACCEPTANCE_REGISTRY.json`](RELEASE_ACCEPTANCE_REGISTRY.json) |
+| [`FEATURE_TRUTH_MATRIX.md`](FEATURE_TRUTH_MATRIX.md) | Reality Verification | Live endpoint/UI truth matrix across routes, binaries, fallbacks, and unwired modules |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | Contributors | Branching, lint/test checklists, Living Doc synchronization workflow |
 | [`CHANGELOG.md`](../CHANGELOG.md) | History | Notable changes and remediation milestones |

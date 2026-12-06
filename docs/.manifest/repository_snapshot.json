@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T22:24:45.672694+00:00",
-  "elapsed_seconds": 4.34,
+  "timestamp": "2026-12-06T22:51:10.724255+00:00",
+  "elapsed_seconds": 5.77,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "72e818af5aa599aac8b06cce52f3dda304415b0d",
+    "head_commit": "5a8f3989c018a40a6a41ed4b8779cf61bc0bf63b",
     "branch": "main",
     "working_tree_clean": false,
     "modified_count": 3,
-    "untracked_count": 1,
+    "untracked_count": 2,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -22,19 +22,19 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12775,
-    "total_lines": 2112110,
-    "total_bytes": 1885568712,
-    "python_modules_parsed": 1620,
+    "total_files": 12777,
+    "total_lines": 2112235,
+    "total_bytes": 1885576542,
+    "python_modules_parsed": 1621,
     "classes_discovered": 1135,
-    "functions_discovered": 10902,
+    "functions_discovered": 10906,
     "methods_discovered": 3749,
-    "total_callables": 14651,
+    "total_callables": 14655,
     "routes_discovered": 286,
     "database_models": 11,
     "frontend_components": 69,
-    "test_suites": 230,
-    "total_tests": 3068,
+    "test_suites": 231,
+    "total_tests": 3070,
     "scan_errors_count": 0
   },
   "scan_errors": [],
@@ -86,13 +86,13 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 547175,
-      "bytes": 45401603
+      "lines": 547179,
+      "bytes": 45402045
     },
     "Markdown": {
-      "count": 2575,
-      "lines": 347985,
-      "bytes": 14028481
+      "count": 2576,
+      "lines": 348027,
+      "bytes": 14033517
     },
     "No Extension": {
       "count": 773,
@@ -240,9 +240,9 @@
       "bytes": 83465
     },
     "Python": {
-      "count": 1620,
-      "lines": 441487,
-      "bytes": 17984125
+      "count": 1621,
+      "lines": 441566,
+      "bytes": 17986477
     },
     "Shell / CLI": {
       "count": 1,
@@ -283,8 +283,8 @@
     },
     "Backend API (FastAPI Routers)": {
       "count": 46,
-      "lines": 9906,
-      "bytes": 378374
+      "lines": 9912,
+      "bytes": 378528
     },
     "Backend Core (Security / Gates / Config)": {
       "count": 25,
@@ -303,13 +303,13 @@
     },
     "Backend Services (Execution / Providers / Kali)": {
       "count": 58,
-      "lines": 20699,
-      "bytes": 882355
+      "lines": 20707,
+      "bytes": 882535
     },
     "Backend Tests & Test Fixtures": {
-      "count": 243,
-      "lines": 88046,
-      "bytes": 3828110
+      "count": 244,
+      "lines": 88111,
+      "bytes": 3830128
     },
     "Benchmark Harness": {
       "count": 45,
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 477,
-      "lines": 1120175,
-      "bytes": 1256926365
+      "lines": 1120179,
+      "bytes": 1256926807
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -372,9 +372,9 @@
       "bytes": 9023118
     },
     "System Documentation (docs/)": {
-      "count": 53,
-      "lines": 8475,
-      "bytes": 1591885
+      "count": 54,
+      "lines": 8517,
+      "bytes": 1596921
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
       "count": 7118,
@@ -7089,8 +7089,8 @@
           "/api/v1/threat/cve-feed"
         ],
         "is_async": true,
-        "line_start": 29,
-        "line_end": 62,
+        "line_start": 35,
+        "line_end": 68,
         "is_mounted": true,
         "router_auth_dependencies": [],
         "handler_auth_signals": [],
@@ -7111,8 +7111,8 @@
           "/api/v1/threat/ioc-check/{indicator}"
         ],
         "is_async": true,
-        "line_start": 65,
-        "line_end": 189,
+        "line_start": 71,
+        "line_end": 195,
         "is_mounted": true,
         "router_auth_dependencies": [],
         "handler_auth_signals": [
@@ -14369,8 +14369,8 @@
           "/api/v1/threat/cve-feed"
         ],
         "is_async": true,
-        "line_start": 29,
-        "line_end": 62,
+        "line_start": 35,
+        "line_end": 68,
         "is_mounted": true,
         "router_auth_dependencies": [],
         "handler_auth_signals": [],
@@ -14391,8 +14391,8 @@
           "/api/v1/threat/ioc-check/{indicator}"
         ],
         "is_async": true,
-        "line_start": 65,
-        "line_end": 189,
+        "line_start": 71,
+        "line_end": 195,
         "is_mounted": true,
         "router_auth_dependencies": [],
         "handler_auth_signals": [
@@ -16099,11 +16099,11 @@
     ]
   },
   "test_catalog": {
-    "total_test_files": 230,
-    "total_tests": 3068,
+    "total_test_files": 231,
+    "total_tests": 3070,
     "total_test_classes": 226,
     "total_fixtures": 84,
-    "total_async_tests": 250,
+    "total_async_tests": 251,
     "test_suites": [
       {
         "file": "test_additive_hardening_pass.py",
@@ -19052,6 +19052,34 @@
           "app.nexus.strategy_engine",
           "app.nexus.synthesis",
           "pytest"
+        ],
+        "control_mentions": []
+      },
+      {
+        "file": "test_cve_intel_pinned_urls.py",
+        "rel_path": "backend/tests/test_cve_intel_pinned_urls.py",
+        "total_tests": 2,
+        "classes": [],
+        "standalone_tests": [
+          {
+            "name": "test_cve_intel_requests_receive_full_https_urls",
+            "qualified_name": "test_cve_intel_requests_receive_full_https_urls",
+            "line": 9,
+            "is_async": false
+          },
+          {
+            "name": "test_threat_cve_feed_uses_full_https_url",
+            "qualified_name": "test_threat_cve_feed_uses_full_https_url",
+            "line": 35,
+            "is_async": true
+          }
+        ],
+        "fixtures": [],
+        "imported_modules": [
+          "app.api",
+          "app.services.cve_intel",
+          "pytest",
+          "unittest.mock"
         ],
         "control_mentions": []
       },
@@ -42847,10 +42875,10 @@
       "rel_path": "backend/app/api/threat.py",
       "category": "Backend API (FastAPI Routers)",
       "language": "Python",
-      "size_bytes": 9454,
-      "line_count": 189,
+      "size_bytes": 9608,
+      "line_count": 195,
       "is_binary": false,
-      "sha256": "d2649d1bfbad2ab0e1f7a3dd3b28f107505a830279497e6c521cbdbc2f1492a4"
+      "sha256": "aaecfd0cf1dacb842d724a410c7ad4668fe50c451a01dddbcc2a6d27a33688d8"
     },
     {
       "rel_path": "backend/app/api/upload_api.py",
@@ -44350,10 +44378,10 @@
       "rel_path": "backend/app/services/cve_intel.py",
       "category": "Backend Services (Execution / Providers / Kali)",
       "language": "Python",
-      "size_bytes": 19708,
-      "line_count": 425,
+      "size_bytes": 19888,
+      "line_count": 433,
       "is_binary": false,
-      "sha256": "b735b1b60aac3a1cdbf39d542044ccc4c18bd002ebdfd9422bcc6710a58b24bd"
+      "sha256": "98a976f3fd59a61a1bd7e3d3ad27e4ccc9d6e760c6b7b548dd66b82c97f0f952"
     },
     {
       "rel_path": "backend/app/services/decision_engine.py",
@@ -147784,6 +147812,15 @@
       "sha256": "856d3f93c6d35818dece2e22fe70e9fab4020d0e2f895c458cfd8bb594f1f6b1"
     },
     {
+      "rel_path": "backend/tests/test_cve_intel_pinned_urls.py",
+      "category": "Backend Tests & Test Fixtures",
+      "language": "Python",
+      "size_bytes": 2018,
+      "line_count": 65,
+      "is_binary": false,
+      "sha256": "d43accec55719b69ef2e70fcefcd094fde5b943ddd1024005184435d896f67cf"
+    },
+    {
       "rel_path": "backend/tests/test_cyberai_cli.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
@@ -151996,6 +152033,15 @@
       "sha256": "1dd8f0bd4f2faa268e9399a4b57e23452e54186c65133fca249b3d58cb45c499"
     },
     {
+      "rel_path": "docs/FEATURE_TRUTH_MATRIX.md",
+      "category": "System Documentation (docs/)",
+      "language": "Markdown",
+      "size_bytes": 4868,
+      "line_count": 41,
+      "is_binary": false,
+      "sha256": "45d619b3fca99f969ee47e020f4ad10e8f191fa470cd308c4c4c756d23570e1d"
+    },
+    {
       "rel_path": "docs/LIVING_DOCUMENTATION_FOUNDATION.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
@@ -152026,10 +152072,10 @@
       "rel_path": "docs/README.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
-      "size_bytes": 2170,
-      "line_count": 36,
+      "size_bytes": 2338,
+      "line_count": 37,
       "is_binary": false,
-      "sha256": "510b9d14ae59e6c5184ba68cf50f9389c9c5098c3edce1ca2ad57028f3910fa2"
+      "sha256": "ff39705917d4ff583ca6129b7e83b4210fbf766d34a7eda0991e4ca8ddd5cc2c"
     },
     {
       "rel_path": "docs/RELEASE_ACCEPTANCE_REGISTRY.json",
@@ -153025,10 +153071,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45298024,
-      "line_count": 545411,
+      "size_bytes": 45298466,
+      "line_count": 545415,
       "is_binary": false,
-      "sha256": "6cfa14c430e454366269a2544f1c6a34b70b4efa304ff3567611b2afc0362a78"
+      "sha256": "7cd703d1f9a2f748db6c23836fe22a47ecb768b810ecf160d27c2a07a1ec1d5e"
     },
     {
       "rel_path": "sitayeb.txt",

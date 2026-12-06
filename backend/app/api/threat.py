@@ -11,6 +11,12 @@ from app.core.tenant_context import (
     resolve_optional_tenant_context,
 )
 from app.core.url_policy import assert_pinned_host as _pin
+
+
+def _pin_url(url: str) -> str:
+    """Validate URL against the pinned intel host allowlist and return the safe URL."""
+    _pin(url)
+    return url
 from app.api.auth import get_current_user
 from app.db.session import get_db
 
@@ -38,7 +44,7 @@ async def get_cve_feed(limit: int = 20):
             "pubEndDate": end_date.strftime("%Y-%m-%dT23:59:59.999"),
         }
         async with aiohttp.ClientSession() as session:
-            async with session.get(_pin("https://services.nvd.nist.gov/rest/json/cves/2.0"), params=params, timeout=aiohttp.ClientTimeout(total=5)) as resp:
+            async with session.get(_pin_url("https://services.nvd.nist.gov/rest/json/cves/2.0"), params=params, timeout=aiohttp.ClientTimeout(total=5)) as resp:
                 if resp.status == 200:
                     data = await resp.json()
                     cves = []
