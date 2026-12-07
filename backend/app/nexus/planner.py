@@ -2914,6 +2914,24 @@ class Planner:
                         findings = list(await observe(
                             step.id, tool or "unknown", step.command or "",
                             step.output, outcome) or [])
+                except Exception as obs_exc:
+                    from app.nexus.router import ProviderTemporaryFailure
+                    obs_msg = str(obs_exc).lower()
+                    if (
+                        isinstance(obs_exc, ProviderTemporaryFailure)
+                        or "currently in cooldown" in obs_msg
+                        or "serviceunavailable" in obs_msg
+                        or "unavailable" in obs_msg
+                        or "503" in obs_msg
+                    ):
+                        logger.warning(
+                            "Observer skipped step %s due to transient provider outage/cooldown (%s); continuing deterministic extraction & validation.",
+                            step.id,
+                            obs_exc,
+                        )
+                        findings = []
+                    else:
+                        raise
             step.findings = findings
             state.evidence.extend(findings)
             await self._emit("findings", {
@@ -3787,8 +3805,14 @@ class Planner:
                     strict_model=is_benchmark_mode(state),
                 )
             except Exception as comp_exc:
+                from app.nexus.router import ProviderTemporaryFailure
                 from app.services.provider_router import is_fail_closed_routing_error
-                if is_fail_closed_routing_error(comp_exc):
+                _comp_msg = str(comp_exc).lower()
+                if (
+                    is_fail_closed_routing_error(comp_exc)
+                    and not isinstance(comp_exc, ProviderTemporaryFailure)
+                    and "currently in cooldown" not in _comp_msg
+                ):
                     raise
                 evidence_text = evidence_text[-3000:]
 
@@ -4156,9 +4180,20 @@ class Planner:
                 "primary_planner_failure": str(primary_failure or "generate_validated returned None"),
                 "fallback_used": True,
             })
+            from app.nexus.router import ProviderTemporaryFailure
+            _pf_msg = str(primary_failure or "").lower()
+            _primary_transient = bool(
+                primary_failure is not None
+                and (
+                    isinstance(primary_failure, ProviderTemporaryFailure)
+                    or "currently in cooldown" in _pf_msg
+                    or "serviceunavailable" in _pf_msg
+                    or "503" in _pf_msg
+                )
+            )
             _rem_after_primary = remaining_mission_time(state)
             _avail_fallback = _rem_after_primary - _reserve
-            if _avail_fallback >= _min_inference:
+            if not _primary_transient and _avail_fallback >= _min_inference:
                 fallback_timeout = min(
                     10.0 if getattr(state, "benchmark_profile", "") == "juice_shop_10m" else 30.0,
                     _avail_fallback,
@@ -4176,7 +4211,11 @@ class Planner:
                     if res:
                         raw = json.loads(extract_json(res))
                 except Exception as fb_e:
-                    if is_fail_closed_routing_error(fb_e):
+                    _fb_msg = str(fb_e).lower()
+                    if (
+                        is_fail_closed_routing_error(fb_e)
+                        and "currently in cooldown" not in _fb_msg
+                    ):
                         raise
                     raw = {}
             else:

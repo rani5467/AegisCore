@@ -2,17 +2,17 @@
   "requirement_id": "REQ-STM-01",
   "verification_level": "unit",
   "verification_command": "python3 -m pytest backend/tests/test_mission_report_redaction_and_timing_budget.py",
-  "executed_at": "2026-12-07T18:44:54.848940+00:00",
-  "source_revision": "3e0f073368da9b78cb8942eec17b1a812dd16c98",
+  "executed_at": "2026-12-07T19:12:03.916730+00:00",
+  "source_revision": "9d2521cf564b4cb58885b02953d43bb57b3a01b7",
   "source_fingerprints": {
     "backend/app/nexus/stop_reason.py": "d0e79395c545dcd40678f101b1e7916f26c8a52af5211680c7b35a474085a07a"
   },
-  "duration_sec": 14.555,
+  "duration_sec": 12.664,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 25,
   "assertions_verified": true,
-  "output_summary": "See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info. | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================= 25 passed, 12 warnings in 2.33s ========================",
+  "output_summary": "See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info. | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================= 25 passed, 12 warnings in 2.20s ========================",
   "environment": {
     "os": "Linux",
     "python": "3.13"

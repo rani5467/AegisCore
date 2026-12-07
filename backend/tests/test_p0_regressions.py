@@ -266,3 +266,75 @@ def test_seed_admin_provisions_user_and_default_tenant(tmp_path):
     finally:
         db.close()
         engine.dispose()
+
+
+def test_guided_juice_shop_benchmark_steps_pass_exec_gate():
+    from app.nexus.benchmark import build_guided_juice_shop_benchmark_state, make_default_shop_plan
+
+    for steps in (
+        build_guided_juice_shop_benchmark_state("juice shop benchmark", "127.0.0.1:3000").steps,
+        make_default_shop_plan("127.0.0.1:3000").steps,
+    ):
+        for step in steps:
+            req = ExecRequest.from_string(step.command, source="nexus", target="127.0.0.1:3000")
+            validate_exec_request(req)
+
+
+def test_planner_execute_step_degrades_gracefully_on_observer_cooldown():
+    from app.nexus import planner as planner_mod
+    from app.nexus.models import MissionState, MissionStep
+
+    state = MissionState(goal="juice shop benchmark", target="127.0.0.1:3000", is_benchmark=True)
+    step = MissionStep(id=1, description="probe root", tool="local_http_fetch", command="local_http_fetch --max-time 3 http://127.0.0.1:3000/")
+    state.steps.append(step)
+
+    p = planner_mod.Planner()
+
+    async def _raise_cooldown(*a, **kw):
+        raise RuntimeError("Requested strict model 'gemini/gemini-3.1-flash-lite-preview' is currently in cooldown.")
+
+    with patch("app.nexus.planner.HITL_APPROVAL_REQUIRED", False), \
+         patch("app.nexus.planner.exec_gate", new=AsyncMock(return_value={"returncode": 0, "stdout": "HTTP/1.1 200 OK\n<html>OWASP Juice Shop</html>", "stderr": "", "error": None})), \
+         patch("app.nexus.planner.observe", new=_raise_cooldown), \
+         patch("app.api.ws.broadcast", new=AsyncMock()):
+        asyncio.run(p.execute_step(step, state))
+
+    assert step.status == "done"
+    assert step.findings == []
+
+
+
+def test_guided_juice_shop_benchmark_steps_pass_exec_gate():
+    from app.nexus.benchmark import build_guided_juice_shop_benchmark_state, make_default_shop_plan
+
+    for steps in (
+        build_guided_juice_shop_benchmark_state("juice shop benchmark", "127.0.0.1:3000").steps,
+        make_default_shop_plan("127.0.0.1:3000").steps,
+    ):
+        for step in steps:
+            req = ExecRequest.from_string(step.command, source="nexus", target="127.0.0.1:3000")
+            validate_exec_request(req)
+
+
+def test_planner_execute_step_degrades_gracefully_on_observer_cooldown():
+    from app.nexus import planner as planner_mod
+    from app.nexus.models import MissionState, MissionStep
+
+    state = MissionState(goal="juice shop benchmark", target="127.0.0.1:3000", is_benchmark=True)
+    step = MissionStep(id=1, description="probe root", tool="local_http_fetch", command="local_http_fetch --max-time 3 http://127.0.0.1:3000/")
+    state.steps.append(step)
+
+    p = planner_mod.Planner()
+
+    async def _raise_cooldown(*a, **kw):
+        raise RuntimeError("Requested strict model 'gemini/gemini-3.1-flash-lite-preview' is currently in cooldown.")
+
+    with patch("app.nexus.planner.HITL_APPROVAL_REQUIRED", False), \
+         patch("app.nexus.planner.exec_gate", new=AsyncMock(return_value={"returncode": 0, "stdout": "HTTP/1.1 200 OK\n<html>OWASP Juice Shop</html>", "stderr": "", "error": None})), \
+         patch("app.nexus.planner.observe", new=_raise_cooldown), \
+         patch("app.api.ws.broadcast", new=AsyncMock()):
+        asyncio.run(p.execute_step(step, state))
+
+    assert step.status == "done"
+    assert step.findings == []
+

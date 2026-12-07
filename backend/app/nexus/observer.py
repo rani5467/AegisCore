@@ -85,6 +85,7 @@ async def observe(step_id: int, tool: str, command: str, output: str,
 
     from app.core.secret_redaction import redact_sshpass_commands
     from app.nexus.benchmark import is_benchmark_mode
+    from app.nexus.router import ProviderTemporaryFailure
     from app.services.provider_router import is_fail_closed_routing_error
     output = redact_sshpass_commands(output)
     prompt = _build_prompt(tool, output, outcome)
@@ -99,7 +100,7 @@ async def observe(step_id: int, tool: str, command: str, output: str,
         )
         findings = validated.findings
     except Exception as e:
-        if is_fail_closed_routing_error(e):
+        if is_fail_closed_routing_error(e) or isinstance(e, ProviderTemporaryFailure) or "currently in cooldown" in str(e).lower():
             raise
         response = await generate_ai_response(
             model,

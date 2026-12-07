@@ -2,12 +2,12 @@
   "requirement_id": "REQ-SKL-01",
   "verification_level": "static",
   "verification_command": "python3 scripts/living_doc.py verify-skills",
-  "executed_at": "2026-12-07T18:44:54.848940+00:00",
-  "source_revision": "3e0f073368da9b78cb8942eec17b1a812dd16c98",
+  "executed_at": "2026-12-07T19:12:03.916730+00:00",
+  "source_revision": "9d2521cf564b4cb58885b02953d43bb57b3a01b7",
   "source_fingerprints": {
     "backend/app/skills/": "70789db8df5406b6d46ecadcee45bdc7deae31ad76d5bb482acac364d964f740"
   },
-  "duration_sec": 2.964,
+  "duration_sec": 2.326,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 1,

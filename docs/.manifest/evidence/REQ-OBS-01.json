@@ -2,17 +2,17 @@
   "requirement_id": "REQ-OBS-01",
   "verification_level": "unit",
   "verification_command": "python3 -m pytest backend/tests/test_p13_attack_chain.py",
-  "executed_at": "2026-12-07T18:44:54.848940+00:00",
-  "source_revision": "3e0f073368da9b78cb8942eec17b1a812dd16c98",
+  "executed_at": "2026-12-07T19:12:03.916730+00:00",
+  "source_revision": "9d2521cf564b4cb58885b02953d43bb57b3a01b7",
   "source_fingerprints": {
     "backend/app/nexus/attack_chain.py": "a01deafc45018876b68299da7c0f58c9ad8842bd9f5fa74d7d0b852a55475c63"
   },
-  "duration_sec": 14.724,
+  "duration_sec": 13.25,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 32,
   "assertions_verified": true,
-  "output_summary": "@app.on_event(\"shutdown\") | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================= 32 passed, 11 warnings in 1.74s ========================",
+  "output_summary": "@app.on_event(\"shutdown\") | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================= 32 passed, 11 warnings in 1.46s ========================",
   "environment": {
     "os": "Linux",
     "python": "3.13"

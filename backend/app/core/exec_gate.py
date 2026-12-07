@@ -769,7 +769,7 @@ TOOL_SPECS: Dict[str, ToolSpec] = {
     "local_http_fetch": ToolSpec(
         risk=RiskClass.SAFE_READ,
         flags={
-            **_flags("-m", "--method", "--max-bytes", "--timeout", "-v", "--verbose", "-s", "--silent", "-q", "--quiet", "-k", "--insecure", "-I", "--head", "-i", "--include"),
+            **_flags("-m", "--method", "--max-bytes", "--timeout", "--max-time", "-v", "--verbose", "-s", "--silent", "-q", "--quiet", "-k", "--insecure", "-I", "--head", "-i", "--include"),
             "--headers": FlagSpec(takes_value=True, value_rule=_HTTP_DATA_ARG),
             "--data": FlagSpec(takes_value=True, value_rule=_HTTP_DATA_ARG),
         },
@@ -997,7 +997,7 @@ _VALUE_FLAG_OVERRIDES: Dict[str, Tuple[str, ...]] = {
     "ip": ("addr", "a", "link", "route", "r", "neigh", "n", "maddr"),
     "iwlist": ("scan", "freq", "rate", "channels"),
     "tcpdump": ("-i", "-n", "-c", "-s", "-w", "-r", "-e", "-A", "-X"),
-    "local_http_fetch": ("-m", "--method", "--data", "--max-bytes", "--timeout", "--headers"),
+    "local_http_fetch": ("-m", "--method", "--data", "--max-bytes", "--timeout", "--max-time", "--headers"),
     "http_request": ("-m", "--data", "--timeout", "--headers"),
 }
 

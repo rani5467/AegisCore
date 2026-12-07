@@ -143,7 +143,7 @@ def make_default_shop_plan(target: str) -> MissionPlan:
         {
             "description": "Fetch the OWASP Juice Shop challenge catalog",
             "tool": "local_http_fetch",
-            "command": f"local_http_fetch --max-time 3 http://{target}/api/Challenges 2>&1",
+            "command": f"local_http_fetch --max-time 3 http://{target}/api/Challenges",
         },
         {
             "description": "Probe SPA login view route",

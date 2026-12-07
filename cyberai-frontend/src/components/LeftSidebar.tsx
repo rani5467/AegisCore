@@ -144,6 +144,7 @@ export default function LeftSidebar({
   }, [failClosed, navFilter, perms]);
 
   const modelLabel =
+    config.hexstrikePrimaryModel ||
     config.geminiModel ||
     config.grokModel ||
     (config.hexstrikeMode === 'deepseek' ? 'deepseek/deepseek-chat' : 'Auto-Negotiating...');
