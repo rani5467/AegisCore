@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-07T16:06:13.059146+00:00",
-  "elapsed_seconds": 6.07,
+  "timestamp": "2026-12-07T16:38:25.497297+00:00",
+  "elapsed_seconds": 3.94,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "7295e5d4b2a4d6a541fe4ba13825e7abb36f5037",
+    "head_commit": "4df6e69c834ef876f8e094098035e9eab9458458",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 4,
-    "untracked_count": 1,
+    "modified_count": 2,
+    "untracked_count": 0,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -23,8 +23,8 @@
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
     "total_files": 12792,
-    "total_lines": 2118618,
-    "total_bytes": 1886285270,
+    "total_lines": 2118673,
+    "total_bytes": 1886289177,
     "python_modules_parsed": 1628,
     "classes_discovered": 1137,
     "functions_discovered": 10928,
@@ -86,13 +86,13 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 551366,
-      "bytes": 45725584
+      "lines": 551368,
+      "bytes": 45725714
     },
     "Markdown": {
       "count": 2577,
-      "lines": 348066,
-      "bytes": 14036943
+      "lines": 348119,
+      "bytes": 14040720
     },
     "No Extension": {
       "count": 774,
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 478,
-      "lines": 1124437,
-      "bytes": 1257278087
+      "lines": 1124439,
+      "bytes": 1257278217
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -348,8 +348,8 @@
     },
     "Root Documentation (README, Arch)": {
       "count": 127,
-      "lines": 35544,
-      "bytes": 2382183
+      "lines": 35597,
+      "bytes": 2385960
     },
     "Root Python Scripts": {
       "count": 70,
@@ -41055,10 +41055,10 @@
       "rel_path": "INSTALL.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 2929,
-      "line_count": 108,
+      "size_bytes": 5662,
+      "line_count": 152,
       "is_binary": false,
-      "sha256": "11e9248d744867d23e7015af6c6ddc34d1294fff2cefcfa29fa8c5dd25da7072"
+      "sha256": "b4da7a78f1a9e40e6488ee6da1de58e3c491f5ae3d2f64e9ecafcc805b804ad0"
     },
     {
       "rel_path": "Kismet-20260813-17-10-05-1.kismet",
@@ -41100,10 +41100,10 @@
       "rel_path": "README.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 14834,
-      "line_count": 241,
+      "size_bytes": 15878,
+      "line_count": 250,
       "is_binary": false,
-      "sha256": "067e0621ab7c8d05b398c69362e7aad4e69380d8aff6ace8b2b3f6bfa9423f3a"
+      "sha256": "ed10a4ac8becaa1f61ae7277fd838e2124a3b4d6ec72b91aa25c7607d7892374"
     },
     {
       "rel_path": "SECURITY.md",
@@ -153726,10 +153726,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45622005,
-      "line_count": 549602,
+      "size_bytes": 45622135,
+      "line_count": 549604,
       "is_binary": false,
-      "sha256": "8dc5abab7fb1e247e3c1bc9a71582cb96c803909d256c18dd0aca7f8779c4caa"
+      "sha256": "b57bd969d1cb225feee7928948140e6b5e37612d14680bf07e52aaf4d04724a6"
     },
     {
       "rel_path": "sitayeb.txt",

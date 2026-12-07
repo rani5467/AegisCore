@@ -37,35 +37,44 @@ AegisCore combines a FastAPI orchestration control plane, the **NEXUS** autonomo
 
 ## Quick Start
 
-### Docker Compose (Production Stack)
+### Option 1 — Kali Linux / Local One-Command Setup (Recommended for Local Use)
+
+> **Single-server setup:** `install.sh` builds the React UI into `cyberai-frontend/dist/` so `python3 backend/run.py` serves both the backend API and the full web interface on **`http://127.0.0.1:8005`**.
+
+```bash
+# 1. Clone and run the automated installer
+git clone https://github.com/rani5467/AegisCore.git
+cd AegisCore
+bash install.sh
+
+# 2. Set your admin password (12+ chars, letters + numbers) & create Default Org/Workspace
+python3 seed_admin.py "MyStrongPass123"
+
+# 3. Start AegisCore (backend + web UI on port 8005)
+python3 backend/run.py
+```
+
+Open **`http://127.0.0.1:8005`** in your browser and sign in with **`admin`** and your password:
+- **API Keys & Model Settings:** Click the **Settings (gear icon)** in the top bar next to the clock (or edit `.env` directly).
+- **All 43 Security Domains:** Expand automatically in the **left sidebar** once **`Default Organization`** and **`Default Workspace`** are active in the top bar (`seed_admin.py` and startup create these for you automatically).
+- **Updating an existing install:**
+  ```bash
+  cd ~/AegisCore && git pull origin main && (cd cyberai-frontend && npm run build) && (cd backend && python3 -m alembic upgrade head) && python3 seed_admin.py "MyStrongPass123" && AEGISCORE_REPLACE_PORT_OWNER=true python3 backend/run.py
+  ```
+
+### Option 2 — Docker Compose (Production Stack)
 
 ```bash
 git clone https://github.com/rani5467/AegisCore.git
 cd AegisCore
-cp cyberai.env.example .env      # Set SECRET_KEY, POSTGRES_PASSWORD, and provider API keys
+cp cyberai.env.example .env
+# Edit .env to set SECRET_KEY, POSTGRES_PASSWORD, and provider API keys
 docker compose --profile production up -d --build
 ```
 
-Open `http://localhost:3001` (UI) or `http://localhost:8005/docs` (FastAPI).
+Open **`http://localhost:3001`** (UI) or **`http://localhost:8005/docs`** (FastAPI).
 
-### Local Development (Linux / Kali)
-
-```bash
-# 1. Configure & install
-cp cyberai.env.example .env && chmod 600 .env
-pip install -r requirements.txt
-
-# 2. Migrate & seed initial admin
-cd backend && alembic upgrade head && cd ..
-python3 seed_admin.py "<strong-admin-password>"
-
-# 3. Run backend (port 8005) & frontend (Vite dev server)
-cd backend && python3 run.py
-# In a second terminal:
-cd cyberai-frontend && npm ci && npm run dev
-```
-
-See [`INSTALL.md`](INSTALL.md) for systemd setup, PostgreSQL migration, and Kali tool prerequisites.
+See [`INSTALL.md`](INSTALL.md) for step-by-step API key configuration, password reset, Zsh/systemd troubleshooting, PostgreSQL migration, and frontend dev-server instructions.
 
 ---
 
