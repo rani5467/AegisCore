@@ -11,7 +11,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@xyflow/react": "^12.10.2",
+    "@xyflow/react": "^13.0.3",
     "dompurify": "^3.5.1",
     "framer-motion": "^12.40.0",
     "lucide-react": "^1.8.0",
