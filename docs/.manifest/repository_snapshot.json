@@ -2,14 +2,14 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-06T23:52:44.730334+00:00",
-  "elapsed_seconds": 4.99,
+  "timestamp": "2026-12-07T00:13:59.720221+00:00",
+  "elapsed_seconds": 13.74,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "5ba4d5d1ff3c59c38beadbd6b9c9aa01c1288af1",
+    "head_commit": "665a07d37042c398de3139a7674a69c1ff61bec5",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 6,
+    "modified_count": 3,
     "untracked_count": 0,
     "deleted_count": 0
   },
@@ -23,8 +23,8 @@
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
     "total_files": 12786,
-    "total_lines": 2114936,
-    "total_bytes": 1885922251,
+    "total_lines": 2115678,
+    "total_bytes": 1885979423,
     "python_modules_parsed": 1622,
     "classes_discovered": 1136,
     "functions_discovered": 10911,
@@ -76,8 +76,8 @@
     },
     "JSON Data": {
       "count": 181,
-      "lines": 406083,
-      "bytes": 14734949
+      "lines": 406086,
+      "bytes": 14735001
     },
     "JavaScript": {
       "count": 52,
@@ -86,8 +86,8 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 548425,
-      "bytes": 45499851
+      "lines": 549164,
+      "bytes": 45556970
     },
     "Markdown": {
       "count": 2577,
@@ -237,7 +237,7 @@
     "Plain Text": {
       "count": 57,
       "lines": 1246,
-      "bytes": 83465
+      "bytes": 83466
     },
     "Python": {
       "count": 1622,
@@ -323,8 +323,8 @@
     },
     "Frontend Config / Manifests": {
       "count": 62,
-      "lines": 4957,
-      "bytes": 2177261
+      "lines": 4960,
+      "bytes": 2177313
     },
     "Historical Mission Reports (reports/)": {
       "count": 10,
@@ -338,13 +338,13 @@
     },
     "Other / Miscellaneous": {
       "count": 478,
-      "lines": 1121449,
-      "bytes": 1257025785
+      "lines": 1122188,
+      "bytes": 1257082904
     },
     "Root Configuration & Environment": {
       "count": 2,
       "lines": 139,
-      "bytes": 3159
+      "bytes": 3160
     },
     "Root Documentation (README, Arch)": {
       "count": 127,
@@ -150863,20 +150863,20 @@
     {
       "rel_path": "cyberai-frontend/package-lock.json",
       "category": "Frontend Config / Manifests",
-      "language": "JSON",
-      "size_bytes": 153278,
-      "line_count": 4436,
+      "language": "JSON Data",
+      "size_bytes": 153329,
+      "line_count": 4439,
       "is_binary": false,
-      "sha256": "11944522cdf00498f567ba691902721365678ba868cf2f8f2b06247baa0cdbb8"
+      "sha256": "30a36edc118b526484181a2afb51d040d6ea926165a267c698d600bbea556519"
     },
     {
       "rel_path": "cyberai-frontend/package.json",
       "category": "Frontend Config / Manifests",
-      "language": "JSON",
-      "size_bytes": 939,
+      "language": "JSON Data",
+      "size_bytes": 940,
       "line_count": 38,
       "is_binary": false,
-      "sha256": "95de0364262004d4b782f90e26ee0fd0873352b05bb6eba958ab4eb0730fd00a"
+      "sha256": "94495ce17916fb87e80e1c3e98bb0e05bb76ff8bfd8d825da7f35bf1733deb5a"
     },
     {
       "rel_path": "cyberai-frontend/postcss.config.js",
@@ -152871,10 +152871,10 @@
       "rel_path": "requirements.txt",
       "category": "Root Configuration & Environment",
       "language": "Plain Text",
-      "size_bytes": 579,
+      "size_bytes": 580,
       "line_count": 31,
       "is_binary": false,
-      "sha256": "5ed282e1832763d609c606efefadce0a2984aaef831097900d54cfdb264ef817"
+      "sha256": "8654f84b885e3771214f9a4fe2de67d937baa14e8ce932993a6d3fb525aa6c50"
     },
     {
       "rel_path": "scratch/build_00_exec_summary.py",
@@ -153204,10 +153204,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45396272,
-      "line_count": 546661,
+      "size_bytes": 45453391,
+      "line_count": 547400,
       "is_binary": false,
-      "sha256": "9e8c0b131c9883becc2c71333625751bfd9d67fdcf0a728c0e0d0e8c9d13caad"
+      "sha256": "8c776b52753a863bee1dd470faae3954c9cfc507b9b72fcd2d4705dd65e6a73a"
     },
     {
       "rel_path": "sitayeb.txt",
