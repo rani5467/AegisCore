@@ -53,10 +53,21 @@ log_ok "Frontend built"
 log_step "Configuration"
 if [ ! -f .env ]; then
     cp cyberai.env.example .env
-    log_warn "Created .env from template — edit it to add your API keys"
+    if grep -q "^SECRET_KEY=change-me" .env; then
+        RAND_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+        sed -i "s|^SECRET_KEY=.*|SECRET_KEY=${RAND_SECRET}|" .env
+    fi
+    chmod 600 .env
+    log_warn "Created .env with secure SECRET_KEY (mode 0600) — edit .env to add API keys"
 else
-    log_ok ".env already exists"
+    chmod 600 .env
+    log_ok ".env already exists (mode 0600 verified)"
 fi
+
+# --- Database Schema & Default Tenant ---
+log_step "Database Initialization"
+(cd "$SCRIPT_DIR/backend" && python3 -m alembic upgrade head)
+log_ok "Database migrations applied"
 
 # --- systemd Service ---
 log_step "Auto-Start (systemd)"
@@ -79,7 +90,9 @@ log_ok "CLI ready: ./cyberai scan <target>"
 echo ""
 echo -e "${GREEN}══════════════════════════════════════════════════${NC}"
 echo -e "${GREEN}  Installation Complete!${NC}"
-echo -e "${GREEN}  Start:  cd $SCRIPT_DIR && python3 backend/run.py${NC}"
-echo -e "${GREEN}  Web:    http://localhost:8005${NC}"
-echo -e "${GREEN}  CLI:    ./cyberai status${NC}"
+echo -e "${GREEN}  Seed Admin: cd $SCRIPT_DIR && python3 seed_admin.py \"<strong-password>\"${NC}"
+echo -e "${GREEN}  Start:      cd $SCRIPT_DIR && python3 backend/run.py${NC}"
+echo -e "${GREEN}  Web:        http://localhost:8005  (Settings gear in top bar -> API Keys)${NC}"
+echo -e "${GREEN}  Env File:   $SCRIPT_DIR/.env  (GEMINI_API_KEY, OPENROUTER_API_KEY, etc.)${NC}"
+echo -e "${GREEN}  CLI:        ./cyberai status${NC}"
 echo -e "${GREEN}══════════════════════════════════════════════════${NC}"

@@ -168,3 +168,101 @@ def test_interpreter_and_socket_tools_not_in_allowed_set():
             validate_exec_request(ExecRequest(argv=[banned, "localhost", "4444", "-e", "/bin/sh"], source="test"))
         with pytest.raises(GateDenied):
             validate_exec_request(ExecRequest(argv=[banned, "EXEC:/bin/sh", "localhost", "4444"], source="test"))
+
+
+def test_ensure_default_admin_tenant_provisions_fresh_admin(tmp_path):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.db.session import Base
+    from app.db import models
+    from app.db.bootstrap import ensure_default_admin_tenant
+
+    engine = create_engine(f"sqlite:///{tmp_path}/fresh.db", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    Session = sessionmaker(bind=engine)
+    db = Session()
+    try:
+        admin = models.User(
+            username="admin",
+            hashed_password="x",
+            role="admin",
+            plan="enterprise",
+            email="admin@cyberai.local",
+        )
+        db.add(admin)
+        db.commit()
+        db.refresh(admin)
+
+        assert ensure_default_admin_tenant(db, admin) is True
+        db.refresh(admin)
+        assert admin.default_org_id == models.LEGACY_ORG_ID
+        assert admin.default_ws_id == models.LEGACY_WS_ID
+        assert db.query(models.Organization).filter_by(id=models.LEGACY_ORG_ID).first() is not None
+        assert db.query(models.Workspace).filter_by(id=models.LEGACY_WS_ID).first() is not None
+        org_m = db.query(models.OrganizationMembership).filter_by(user_id=admin.id, organization_id=models.LEGACY_ORG_ID).first()
+        ws_m = db.query(models.WorkspaceMembership).filter_by(user_id=admin.id, workspace_id=models.LEGACY_WS_ID).first()
+        assert org_m is not None and org_m.role == "owner" and org_m.status == "active"
+        assert ws_m is not None and ws_m.role == "lead"
+        # Idempotent on repeat run
+        assert ensure_default_admin_tenant(db, admin) is False
+    finally:
+        db.close()
+        engine.dispose()
+
+
+def test_ensure_default_admin_tenant_preserves_custom_org_admin(tmp_path):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.db.session import Base
+    from app.db import models
+    from app.db.bootstrap import ensure_default_admin_tenant
+
+    engine = create_engine(f"sqlite:///{tmp_path}/custom.db", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(bind=engine)
+    Session = sessionmaker(bind=engine)
+    db = Session()
+    try:
+        org = models.Organization(id="custom-org-1", slug="custom", name="Custom Org", status="active")
+        admin = models.User(username="admin", hashed_password="x", role="admin", email="admin@custom.local")
+        db.add_all([org, admin])
+        db.flush()
+        db.add(models.OrganizationMembership(user_id=admin.id, organization_id=org.id, role="owner", status="active"))
+        db.commit()
+
+        assert ensure_default_admin_tenant(db, admin) is False
+        assert db.query(models.Organization).filter_by(id=models.LEGACY_ORG_ID).first() is None
+    finally:
+        db.close()
+        engine.dispose()
+
+
+def test_seed_admin_provisions_user_and_default_tenant(tmp_path):
+    import os
+    import subprocess
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.db import models
+
+    db_file = tmp_path / "seeded.db"
+    env = os.environ.copy()
+    env["DATABASE_URL"] = f"sqlite:///{db_file}"
+    env["SECRET_KEY"] = "test-secret-key-at-least-32-characters-long"
+    proc = subprocess.run(
+        [sys.executable, str(_ROOT_DIR / "seed_admin.py"), "StrongPass123!"],
+        capture_output=True, text=True, cwd=str(_ROOT_DIR), env=env,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+    engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    Session = sessionmaker(bind=engine)
+    db = Session()
+    try:
+        admin = db.query(models.User).filter_by(username="admin").first()
+        assert admin is not None
+        assert admin.default_org_id == models.LEGACY_ORG_ID
+        assert admin.default_ws_id == models.LEGACY_WS_ID
+        assert db.query(models.OrganizationMembership).filter_by(user_id=admin.id, status="active").count() == 1
+        assert db.query(models.WorkspaceMembership).filter_by(user_id=admin.id).count() == 1
+    finally:
+        db.close()
+        engine.dispose()

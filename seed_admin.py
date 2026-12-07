@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "backend"))
 
 from app.db.session import SessionLocal, engine, Base
 from app.db import models
+from app.db.bootstrap import ensure_default_admin_tenant
 from app.core import security
 
 def main():
@@ -26,18 +27,24 @@ def main():
     if existing:
         existing.hashed_password = security.hash_password(password)
         db.commit()
+        target_admin = existing
         print(f"Admin user password updated for: {existing.username}")
     else:
-        admin = models.User(
+        target_admin = models.User(
             username="admin",
             hashed_password=security.hash_password(password),
             role="admin",
             plan="enterprise",
             email="admin@cyberai.local",
         )
-        db.add(admin)
+        db.add(target_admin)
         db.commit()
+        db.refresh(target_admin)
         print(f"Admin user created with password: {password}")
+    if ensure_default_admin_tenant(db, target_admin, force=True):
+        print("Default Organization & Default Workspace provisioned for admin.")
+    else:
+        print("Default Organization & Default Workspace already active for admin.")
     db.close()
 
 if __name__ == "__main__":

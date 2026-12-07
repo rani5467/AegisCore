@@ -2,18 +2,18 @@
   "requirement_id": "REQ-DB-01",
   "verification_level": "recovery",
   "verification_command": "python3 -m unittest backend/tests/test_db_backup_recovery.py",
-  "executed_at": "2026-12-07T13:39:34.357158+00:00",
-  "source_revision": "a2596b5275a2bcf9865e12df70cba1ea3b75fe7d",
+  "executed_at": "2026-12-07T16:06:13.275916+00:00",
+  "source_revision": "7295e5d4b2a4d6a541fe4ba13825e7abb36f5037",
   "source_fingerprints": {
     "scripts/db_backup.py": "509fc4e4903b6c6de36b30fc8d573e81d762a98e5b00167887077be29edfb28c",
     "backend/app/db/session.py": "a7cec0a27adbd544423ad1e806a243b9ef47c68b8db595a2a9519c2d6f7da714"
   },
-  "duration_sec": 0.136,
+  "duration_sec": 0.101,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 6,
   "assertions_verified": true,
-  "output_summary": "---------------------------------------------------------------------- | Ran 6 tests in 0.014s | OK",
+  "output_summary": "---------------------------------------------------------------------- | Ran 6 tests in 0.011s | OK",
   "environment": {
     "os": "Linux",
     "python": "3.13"

@@ -63,9 +63,10 @@ try:
 except Exception:
     logger.error("Stale-mission reconciliation crashed", exc_info=True)
 
-# Bootstrap admin user if none exists
+# Bootstrap admin user and default tenant context if none exists
 # (skipped for the disposable test database — conftest seeds its own admin)
 from app.core import security
+from app.db.bootstrap import ensure_default_admin_tenant
 from app.db.session import SessionLocal as _SessionLocal
 _bootstrap_db = _SessionLocal()
 from app.db import models as _m
@@ -91,6 +92,8 @@ if not _is_test_db:
         _admin.hashed_password = security.hash_password(_admin_pass)
         _bootstrap_db.commit()
         logger.info("Default admin password synchronized from environment for %s", _admin.username)
+    if _admin and ensure_default_admin_tenant(_bootstrap_db, _admin):
+        logger.info("Default Organization & Workspace provisioned for bootstrap admin %s", _admin.username)
 _bootstrap_db.close()
 
 # Create App Instance

@@ -2,13 +2,13 @@
   "requirement_id": "REQ-FE-01",
   "verification_level": "static",
   "verification_command": "cd cyberai-frontend && npx tsc --noEmit",
-  "executed_at": "2026-12-07T13:39:34.357158+00:00",
-  "source_revision": "a2596b5275a2bcf9865e12df70cba1ea3b75fe7d",
+  "executed_at": "2026-12-07T16:06:13.275916+00:00",
+  "source_revision": "7295e5d4b2a4d6a541fe4ba13825e7abb36f5037",
   "source_fingerprints": {
     "cyberai-frontend/src/": "1248557bfe7637c46a08e3ac6433aa3dcbc7de41947f85fe3e0230a6e3fa56ee",
     "cyberai-frontend/tsconfig.json": "bc8133a5d537bb01b1059429938b06c5da59bb7b30db30e4cc3c2731ce4eef83"
   },
-  "duration_sec": 11.865,
+  "duration_sec": 11.653,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 0,

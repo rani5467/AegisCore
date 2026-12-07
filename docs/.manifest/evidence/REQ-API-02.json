@@ -2,8 +2,8 @@
   "requirement_id": "REQ-API-02",
   "verification_level": "integration",
   "verification_command": "python3 -m unittest backend/tests/test_auxiliary_routers.py",
-  "executed_at": "2026-12-07T13:39:34.357158+00:00",
-  "source_revision": "a2596b5275a2bcf9865e12df70cba1ea3b75fe7d",
+  "executed_at": "2026-12-07T16:06:13.275916+00:00",
+  "source_revision": "7295e5d4b2a4d6a541fe4ba13825e7abb36f5037",
   "source_fingerprints": {
     "backend/app/api/terminal.py": "b40f1ac2a5e9d50fd73b7bd3cd95d43efed1a9294badbc17a1bba5e154b9034f",
     "backend/app/api/red_team.py": "33d6338eaeb01d843a2f3016df7c61e1c461f82534d70ca9583f37eec7847680",
@@ -12,12 +12,12 @@
     "backend/app/api/cloud_security_api.py": "7402322d2b7a2b165092a7ec137cad52b844c738ca1a7081db8a8358606d1802",
     "backend/app/api/ad_security_api.py": "968fa4156ce66c777dffb641468633ca4a96cbf09f641240825f67c03533efaf"
   },
-  "duration_sec": 7.094,
+  "duration_sec": 7.224,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 19,
   "assertions_verified": true,
-  "output_summary": "---------------------------------------------------------------------- | Ran 19 tests in 0.486s | OK",
+  "output_summary": "---------------------------------------------------------------------- | Ran 19 tests in 0.299s | OK",
   "environment": {
     "os": "Linux",
     "python": "3.13"
