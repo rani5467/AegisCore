@@ -135,10 +135,10 @@ FastAPI + Uvicorn 0.29 (port 8005 prod / 8000 legacy)
 
 ### 6.3 CRITICAL — API keys committed in git history
 - Committed secrets found by scanning all 13 commits:
-  - `DEPRECATED/scratch/test_deepseek.py`: `DEEPSEEK_API_KEY = "sk-33ef…"` (fda72f1, ac8ea29)
-  - `DEPRECATED/scratch/test_gemini.py`: `GEMINI_API_KEY = "AIzaSyCq43a4j3wA2FG6NFr_gVjN7uPAAu_yaDo"` (fda72f1, ac8ea29)
-  - `cyberai.env`: `GEMINI_API_KEY=AIzaSyCq43a4j3wA2FG6NFr_gVjN7uPAAu_yaDo` (026c8ca, 150c95b, 88b4d29)
-- Remote `github.com/rani5467/cyberai` is reachable; if public, keys are exposed.
+  - `DEPRECATED/scratch/test_deepseek.py`: `DEEPSEEK_API_KEY = "sk-33ef…REDACTED"` (fda72f1, ac8ea29)
+  - `DEPRECATED/scratch/test_gemini.py`: `GEMINI_API_KEY = "AIzaSyCq43…REDACTED"` (fda72f1, ac8ea29)
+  - `cyberai.env`: `GEMINI_API_KEY=AIzaSyCq43…REDACTED` (026c8ca, 150c95b, 88b4d29)
+- Remote `github.com/rani5467/AegisCore` (formerly `cyberai`) is reachable; if public, historical keys in git history must be rotated.
 - **Remediation**: rotate all provider keys, purge history (`filter-branch`/`bfg` + force-push), add `.env*`, `*.env`, `DEPRECATED/scratch/` to `.gitignore` (verify), run gitleaks/trufflehog in CI.
 
 ### 6.4 HIGH — Hardcoded test credentials in CI

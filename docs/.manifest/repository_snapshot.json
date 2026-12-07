@@ -2,11 +2,11 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-07T00:27:26.408345+00:00",
-  "elapsed_seconds": 5.9,
+  "timestamp": "2026-12-07T12:28:37.030208+00:00",
+  "elapsed_seconds": 4.54,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "c33d6b75a604c1c57b5e7fc7aa3d31790a90a063",
+    "head_commit": "fc3ebd73b09ce3fc885dd5f753daf559fa9cda5a",
     "branch": "main",
     "working_tree_clean": false,
     "modified_count": 3,
@@ -23,8 +23,8 @@
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
     "total_files": 12786,
-    "total_lines": 2115252,
-    "total_bytes": 1886051058,
+    "total_lines": 2115279,
+    "total_bytes": 1886052888,
     "python_modules_parsed": 1622,
     "classes_discovered": 1136,
     "functions_discovered": 10911,
@@ -56,8 +56,8 @@
     },
     "Config": {
       "count": 4,
-      "lines": 144,
-      "bytes": 3597
+      "lines": 152,
+      "bytes": 4010
     },
     "Database (SQLite)": {
       "count": 2,
@@ -86,13 +86,13 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 549355,
-      "bytes": 45572131
+      "lines": 549367,
+      "bytes": 45573093
     },
     "Markdown": {
       "count": 2577,
       "lines": 348036,
-      "bytes": 14033842
+      "bytes": 14033867
     },
     "No Extension": {
       "count": 774,
@@ -271,8 +271,8 @@
     },
     "YAML Data": {
       "count": 12,
-      "lines": 739,
-      "bytes": 21183
+      "lines": 746,
+      "bytes": 21613
     }
   },
   "category_breakdown": {
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 478,
-      "lines": 1122379,
-      "bytes": 1257098065
+      "lines": 1122406,
+      "bytes": 1257099870
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -374,7 +374,7 @@
     "System Documentation (docs/)": {
       "count": 54,
       "lines": 8507,
-      "bytes": 1725642
+      "bytes": 1725667
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
       "count": 7118,
@@ -40497,10 +40497,10 @@
       "rel_path": ".github/workflows/secret-scan.yml",
       "category": "Other / Miscellaneous",
       "language": "YAML Data",
-      "size_bytes": 552,
-      "line_count": 26,
+      "size_bytes": 982,
+      "line_count": 33,
       "is_binary": false,
-      "sha256": "19734546e7a0aad61347084a235133459213e4728ac9e51a4007ba1437289e14"
+      "sha256": "2a2232aa3bd761ec2d1e914ce55eb27173b3ffb801d007f433a73d4284e2734b"
     },
     {
       "rel_path": ".gitignore",
@@ -40513,12 +40513,12 @@
     },
     {
       "rel_path": ".gitleaks.toml",
-      "category": "Root Configuration & Environment",
-      "language": "TOML",
-      "size_bytes": 686,
-      "line_count": 20,
+      "category": "Other / Miscellaneous",
+      "language": "Config",
+      "size_bytes": 1099,
+      "line_count": 28,
       "is_binary": false,
-      "sha256": "6ede58af9a350ea09bf2134a3af1a20adae622b500b9a6a22605a8dc6417786b"
+      "sha256": "2bbcc2831ad916e0df518100cce90646d7c4b8a86eada7f37451244413dcd1ee"
     },
     {
       "rel_path": ".opencode/.gitignore",
@@ -152232,10 +152232,10 @@
       "rel_path": "docs/SECURITY_BRIEFING.md",
       "category": "System Documentation (docs/)",
       "language": "Markdown",
-      "size_bytes": 18379,
+      "size_bytes": 18404,
       "line_count": 281,
       "is_binary": false,
-      "sha256": "02835b48b99c55b9121f7504b9bb50d637e8d95e6752c57ebf5f34bddaa29416"
+      "sha256": "7882338d7ef0091868293a1996e5c2f83d48fd09d06d425f2f9609c189a2691a"
     },
     {
       "rel_path": "docs/agent/CORE_SYMBOLS_AND_DEPENDENCIES.md",
@@ -153204,10 +153204,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45468552,
-      "line_count": 547591,
+      "size_bytes": 45469514,
+      "line_count": 547603,
       "is_binary": false,
-      "sha256": "32d95ad8d94b3a74c293910dfb3a19ec5b9712fc6b553897666cbfd972ad707a"
+      "sha256": "10bcf998a7a8a5a75d692c4d5ed817a47b1f58a721d1b61bc00c76f3cf825f41"
     },
     {
       "rel_path": "sitayeb.txt",
