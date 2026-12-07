@@ -2,10 +2,10 @@
   "requirement_id": "REQ-DOC-02",
   "verification_level": "static",
   "verification_command": "python3 scripts/living_doc.py check-pr --strict",
-  "executed_at": "2026-12-07T00:14:00.194000+00:00",
-  "source_revision": "665a07d37042c398de3139a7674a69c1ff61bec5",
+  "executed_at": "2026-12-07T00:27:26.679591+00:00",
+  "source_revision": "c33d6b75a604c1c57b5e7fc7aa3d31790a90a063",
   "source_fingerprints": {
-    "docs/.manifest/repository_snapshot.json": "d13d6c8d5e4b64156f75933b2b827a140b5650ee015b310fffc024b9b3b9cfb7",
+    "docs/.manifest/repository_snapshot.json": "7c613124f21953a7eaf00bf7920a357a7160063fb6da2ddfef50650d74ffa5ee",
     "scripts/living_doc.py": "e5ab830ccdbd09f7b25ea07d5cf520c09e2457c9f2ccf15b4ddb34dad957d8d3"
   },
   "duration_sec": 4.5,
