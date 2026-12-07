@@ -2,8 +2,8 @@
   "requirement_id": "REQ-SCH-01",
   "verification_level": "static",
   "verification_command": "python3 scripts/living_doc.py models",
-  "executed_at": "2026-12-07T18:28:40.101145+00:00",
-  "source_revision": "631356a20706e4f7bd7a59e9f9b6e2f4131870b5",
+  "executed_at": "2026-12-07T18:44:54.848940+00:00",
+  "source_revision": "3e0f073368da9b78cb8942eec17b1a812dd16c98",
   "source_fingerprints": {
     "backend/app/db/models.py": "958beb81979cc482a5e69f584402afcc0671a6c349b62ccf0b5c7d87136375e6"
   },

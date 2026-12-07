@@ -14,13 +14,14 @@ interface DefaultSocContentProps {
   backendOnline: boolean;
   discoveredAssets: any[];
   onSetTab: (tab: string) => void;
+  onOpenSettings?: () => void;
   onEmergencyLockdown: () => void;
   onDiscoverNetwork?: () => void;
   isDiscovering?: boolean;
 }
 
 export default function DefaultSocContent({
-  stats, backendOnline, discoveredAssets, onSetTab, onEmergencyLockdown, onDiscoverNetwork, isDiscovering
+  stats, backendOnline, discoveredAssets, onSetTab, onOpenSettings, onEmergencyLockdown, onDiscoverNetwork, isDiscovering
 }: DefaultSocContentProps) {
   const {
     organizations,
@@ -50,6 +51,7 @@ export default function DefaultSocContent({
   };
 
   const linkedToolsCount = Object.values(safeStats.kali_tools || {}).filter(Boolean).length;
+  const hasApiKeys = Object.values(safeStats.ai_models || {}).some(Boolean);
   const hasWorkspaceScope = Boolean(activeContext?.organization_id && activeContext?.workspace_id);
   const hasScannedOrAssets = assets.length > 0 || (safeStats.scan_count || 0) > 0;
   const realRisk = Math.min(100, Math.round(
@@ -248,24 +250,39 @@ export default function DefaultSocContent({
               </button>
             </div>
 
-            <div className={`rounded-xl border p-4 transition-colors ${linkedToolsCount > 0 ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-ink/60 border-slate-800'}`}>
+            <div className={`rounded-xl border p-4 transition-colors ${hasApiKeys && linkedToolsCount > 0 ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-ink/60 border-slate-800'}`}>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">Step 2 · Toolchain</span>
-                {linkedToolsCount > 0 && <CheckCircle2 className="w-4 h-4 text-cyber-lime" />}
+                <span className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">Step 2 · Toolchain & AI Keys</span>
+                {hasApiKeys && linkedToolsCount > 0 && <CheckCircle2 className="w-4 h-4 text-cyber-lime" />}
               </div>
-              <p className="text-xs font-semibold text-white mb-1">Inspect Host & Cloud Readiness</p>
+              <p className="text-xs font-semibold text-white mb-1">Inspect Host & Provider Readiness</p>
               <p className="text-xs text-slate-300 mb-3">
                 {linkedToolsCount > 0
-                  ? `${linkedToolsCount} local security binaries verified ready under ExecGate.`
+                  ? `${linkedToolsCount} local security binaries verified ready${hasApiKeys ? ' and AI provider keys configured' : ' — add an AI API key to activate NEXUS'}.`
                   : 'Check installed binaries, AI provider keys, and integration health.'}
               </p>
-              <button
-                type="button"
-                onClick={() => onSetTab('toolkit')}
-                className="text-xs font-semibold text-cyan-300 hover:text-white flex items-center gap-1 transition-colors"
-              >
-                Open Tool Library <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onSetTab('toolkit')}
+                  className="text-xs font-semibold text-cyan-300 hover:text-white flex items-center gap-1 transition-colors"
+                >
+                  Open Tool Library <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                      hasApiKeys
+                        ? 'bg-slate-800/80 hover:bg-slate-700 text-slate-200'
+                        : 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40'
+                    }`}
+                  >
+                    {hasApiKeys ? 'Manage API Keys' : 'Add API Key'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className={`rounded-xl border p-4 transition-colors ${hasScannedOrAssets ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-ink/60 border-slate-800'}`}>

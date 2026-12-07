@@ -3,7 +3,7 @@ import {
   Activity, Globe, ShieldAlert, Terminal, Sword, Target, Flag, Shield,
   Search, BookOpen, FileText, Cpu, Zap, Database, Wrench, BarChart3, Radio,
   Users, Brain, Cloud, Upload, Server, Container, Wifi, Layers, FileCode,
-  ChevronDown, ChevronRight, Compass, KeyRound, Command,
+  ChevronDown, ChevronRight, Compass, KeyRound, Command, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react';
 import { LineChart, Line, ResponsiveContainer } from 'recharts';
 import { useTenant } from '../context/TenantContext';
@@ -19,6 +19,8 @@ interface LeftSidebarProps {
   onOpenPalette?: () => void;
   riskChartData: { t: string; risk: number }[];
   effectivePermissions?: readonly string[];
+  compact?: boolean;
+  onToggleCompact?: () => void;
 }
 
 const ITEM_ICONS: Record<string, React.ReactNode> = {
@@ -97,6 +99,8 @@ export default function LeftSidebar({
   onOpenPalette,
   riskChartData,
   effectivePermissions: propPermissions,
+  compact = false,
+  onToggleCompact,
 }: LeftSidebarProps) {
   const tenant = useTenant();
   const perms = propPermissions ?? tenant.effectivePermissions;
@@ -145,73 +149,122 @@ export default function LeftSidebar({
     (config.hexstrikeMode === 'deepseek' ? 'deepseek/deepseek-chat' : 'Auto-Negotiating...');
 
   return (
-    <aside className="w-64 shrink-0 bg-deep border-r border-slate-800/60 flex flex-col z-20 shadow-2xl overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-800/60">
-        <div className="flex items-center justify-between gap-2">
+    <aside
+      data-testid="left-sidebar"
+      data-compact={compact ? 'true' : 'false'}
+      className={`${compact ? 'w-16' : 'w-64'} shrink-0 bg-deep border-r border-slate-800/60 flex flex-col z-20 shadow-2xl overflow-hidden transition-[width] duration-150`}
+    >
+      <div className={`${compact ? 'px-2.5 py-3.5' : 'px-5 py-4'} border-b border-slate-800/60`}>
+        <div className={`flex items-center ${compact ? 'flex-col gap-2' : 'justify-between gap-2'}`}>
           <h1 className="text-xl font-black tracking-tight text-white flex items-center gap-2 italic">
             <ShieldAlert className="text-cyber-lime w-5 h-5 shrink-0" />
-            <span>
-              AEGIS<span className="text-nexus-blue">CORE</span>
-            </span>
+            {!compact && (
+              <span>
+                AEGIS<span className="text-nexus-blue">CORE</span>
+              </span>
+            )}
           </h1>
-          {onOpenPalette && (
-            <button
-              type="button"
-              onClick={onOpenPalette}
-              title="Open Quick Jump (Ctrl+K / Cmd+K)"
-              aria-label="Open Command Palette"
-              className="px-2 py-1 rounded-md bg-ink/80 border border-slate-700/70 hover:border-cyan-400/50 text-[10px] font-mono text-slate-300 hover:text-white flex items-center gap-1 transition-colors"
-            >
-              <Command className="w-3 h-3 text-cyan-400" />
-              K
-            </button>
-          )}
+          <div className="flex items-center gap-1">
+            {onOpenPalette && !compact && (
+              <button
+                type="button"
+                onClick={onOpenPalette}
+                title="Open Quick Jump (Ctrl+K / Cmd+K)"
+                aria-label="Open Command Palette"
+                className="px-2 py-1 rounded-md bg-ink/80 border border-slate-700/70 hover:border-cyan-400/50 text-[10px] font-mono text-slate-300 hover:text-white flex items-center gap-1 transition-colors"
+              >
+                <Command className="w-3 h-3 text-cyan-400" />
+                K
+              </button>
+            )}
+            {onToggleCompact && (
+              <button
+                type="button"
+                onClick={onToggleCompact}
+                aria-label={compact ? 'Expand Sidebar' : 'Collapse Sidebar'}
+                title={compact ? 'Expand Left Sidebar (Ctrl+B)' : 'Compact Left Sidebar (Ctrl+B)'}
+                className="p-1.5 rounded-md bg-ink/80 border border-slate-700/70 hover:border-cyan-400/50 text-slate-300 hover:text-white transition-colors"
+              >
+                {compact ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
+              </button>
+            )}
+          </div>
         </div>
-        <div className="mt-2.5 flex flex-col gap-1.5">
-          <div className="flex items-center gap-2">
+        {!compact && (
+          <div className="mt-2.5 flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <div
+                className={`w-2 h-2 rounded-full animate-pulse ${
+                  config.hexstrikeMode === 'gemini' ? 'bg-nexus-blue' :
+                  config.hexstrikeMode === 'deepseek' ? 'bg-cyber-lime' :
+                  config.hexstrikeMode === 'claude' ? 'bg-purple-400' :
+                  config.hexstrikeMode === 'grok' ? 'bg-cyan-400' :
+                  'bg-purple-400'
+                }`}
+              />
+              <span className="text-[10px] font-bold text-slate-200 uppercase tracking-wider">Neural Link: Active</span>
+            </div>
             <div
-              className={`w-2 h-2 rounded-full animate-pulse ${
-                config.hexstrikeMode === 'gemini' ? 'bg-nexus-blue' :
-                config.hexstrikeMode === 'deepseek' ? 'bg-cyber-lime' :
-                config.hexstrikeMode === 'claude' ? 'bg-purple-400' :
-                config.hexstrikeMode === 'grok' ? 'bg-cyan-400' :
-                'bg-purple-400'
+              className={`text-[10px] font-mono px-2.5 py-1 bg-ink/60 border rounded-md truncate ${
+                config.hexstrikeMode === 'gemini' ? 'text-blue-300 border-nexus-blue/30' :
+                config.hexstrikeMode === 'deepseek' ? 'text-emerald-300 border-cyber-lime/30' :
+                config.hexstrikeMode === 'claude' ? 'text-purple-300 border-purple-400/30' :
+                config.hexstrikeMode === 'grok' ? 'text-cyan-300 border-cyan-400/30' :
+                'text-purple-300 border-purple-400/30'
               }`}
-            />
-            <span className="text-[10px] font-bold text-slate-200 uppercase tracking-wider">Neural Link: Active</span>
+              title={modelLabel}
+            >
+              {modelLabel}
+            </div>
           </div>
-          <div
-            className={`text-[10px] font-mono px-2.5 py-1 bg-ink/60 border rounded-md truncate ${
-              config.hexstrikeMode === 'gemini' ? 'text-blue-300 border-nexus-blue/30' :
-              config.hexstrikeMode === 'deepseek' ? 'text-emerald-300 border-cyber-lime/30' :
-              config.hexstrikeMode === 'claude' ? 'text-purple-300 border-purple-400/30' :
-              config.hexstrikeMode === 'grok' ? 'text-cyan-300 border-cyan-400/30' :
-              'text-purple-300 border-purple-400/30'
-            }`}
-            title={modelLabel}
-          >
-            {modelLabel}
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Compact inline sidebar filter */}
-      <div className="px-3 pt-3 pb-1.5">
-        <div className="relative flex items-center">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
-          <input
-            type="search"
-            value={navFilter}
-            onChange={(e) => setNavFilter(e.target.value)}
-            placeholder="Filter modules..."
-            aria-label="Filter navigation modules"
-            className="w-full bg-ink/70 border border-slate-800 focus:border-cyan-500/50 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none transition-colors"
-          />
+      {!compact && (
+        <div className="px-3 pt-3 pb-1.5">
+          <div className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+            <input
+              type="search"
+              value={navFilter}
+              onChange={(e) => setNavFilter(e.target.value)}
+              placeholder="Filter modules..."
+              aria-label="Filter navigation modules"
+              className="w-full bg-ink/70 border border-slate-800 focus:border-cyan-500/50 rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-500 outline-none transition-colors"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
-      <nav className="flex-1 px-3 py-2 space-y-2 overflow-y-auto custom-scrollbar" aria-label="Main navigation">
-        {groupedSections.map((section) => {
+      <nav className={`flex-1 ${compact ? 'px-1.5 py-2 space-y-1' : 'px-3 py-2 space-y-2'} overflow-y-auto custom-scrollbar`} aria-label="Main navigation">
+        {compact ? (
+          <div className="space-y-1">
+            {groupedSections.flatMap((sec) => sec.items).map((item) => {
+              const isSelected = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => (item.action === 'report' ? onReport() : onNavigate(item.id))}
+                  title={`${item.label}${item.description ? ` — ${item.description}` : ''}`}
+                  aria-label={item.label}
+                  className={`relative w-full flex items-center justify-center p-2.5 rounded-lg transition-all ${
+                    isSelected
+                      ? 'bg-nexus-blue/20 text-white border border-nexus-blue/40 shadow-sm'
+                      : 'text-slate-300 hover:text-white hover:bg-panel/50'
+                  }`}
+                >
+                  {ITEM_ICONS[item.id] || <Layers className="w-4 h-4 text-slate-400" />}
+                  {item.id === 'alerts' && (stats.alerts_count || 0) > 0 && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-alert-red" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          groupedSections.map((section) => {
           const containsActive = section.items.some((item) => item.id === activeTab);
           const isCollapsed = Boolean(collapsedGroups[section.id]) && !navFilter.trim() && !containsActive;
 
@@ -264,7 +317,8 @@ export default function LeftSidebar({
               )}
             </div>
           );
-        })}
+        })
+        )}
 
         {groupedSections.length === 0 && (
           <div className="px-3 py-6 text-center text-xs font-mono text-slate-400">
@@ -273,36 +327,42 @@ export default function LeftSidebar({
         )}
       </nav>
 
-      <div className="p-4 border-t border-slate-800/60 bg-ink/40">
-        <h3 className="text-[11px] font-bold text-slate-300 uppercase mb-2.5 flex items-center gap-2 tracking-wider">
-          <Activity className="w-3.5 h-3.5 text-cyan-400" /> Real-time Risk
-        </h3>
-        {riskChartData.length > 0 ? (
-          <div className="h-16 rounded-lg overflow-hidden">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={riskChartData}>
-                <Line type="monotone" dataKey="risk" stroke="#ff2255" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <div className="h-16 rounded-lg border border-dashed border-slate-800 bg-black/20 flex items-center justify-center px-3 text-center">
-            <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">
-              Telemetry unavailable
+      {!compact ? (
+        <div className="p-4 border-t border-slate-800/60 bg-ink/40">
+          <h3 className="text-[11px] font-bold text-slate-300 uppercase mb-2.5 flex items-center gap-2 tracking-wider">
+            <Activity className="w-3.5 h-3.5 text-cyan-400" /> Real-time Risk
+          </h3>
+          {riskChartData.length > 0 ? (
+            <div className="h-16 rounded-lg overflow-hidden">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={riskChartData}>
+                  <Line type="monotone" dataKey="risk" stroke="#ff2255" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="h-16 rounded-lg border border-dashed border-slate-800 bg-black/20 flex items-center justify-center px-3 text-center">
+              <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider">
+                Telemetry unavailable
+              </span>
+            </div>
+          )}
+          <div className="flex justify-between items-center mt-2.5">
+            <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Baseline Monitor</span>
+            <span
+              className={`text-[10px] font-bold uppercase tracking-wider ${
+                riskChartData.length > 0 ? 'text-cyber-lime animate-pulse' : 'text-slate-400'
+              }`}
+            >
+              {riskChartData.length > 0 ? 'Live Telemetry' : 'No Samples'}
             </span>
           </div>
-        )}
-        <div className="flex justify-between items-center mt-2.5">
-          <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Baseline Monitor</span>
-          <span
-            className={`text-[10px] font-bold uppercase tracking-wider ${
-              riskChartData.length > 0 ? 'text-cyber-lime animate-pulse' : 'text-slate-400'
-            }`}
-          >
-            {riskChartData.length > 0 ? 'Live Telemetry' : 'No Samples'}
-          </span>
         </div>
-      </div>
+      ) : (
+        <div className="p-3 border-t border-slate-800/60 bg-ink/40 flex flex-col items-center gap-2" title={riskChartData.length > 0 ? 'Live Telemetry Active' : 'Baseline Telemetry Unavailable'}>
+          <Activity className={`w-4 h-4 ${riskChartData.length > 0 ? 'text-cyber-lime animate-pulse' : 'text-slate-500'}`} />
+        </div>
+      )}
     </aside>
   );
 }

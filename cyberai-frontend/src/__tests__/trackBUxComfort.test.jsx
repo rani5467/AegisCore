@@ -180,4 +180,68 @@ describe('Track B — Domain Navigation, Command Palette, Drawer & Onboarding UX
     });
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/v1/upload/file'), expect.anything());
   });
+
+  it('5. CommandCenter toggles Full-Screen Agent Mode (button, Ctrl+Shift+F, Esc) and compact LeftSidebar (Ctrl+B)', () => {
+    const onOpenModal = vi.fn();
+    render(
+      <TenantProvider value={makeFullTenantCtx()}>
+        <CommandCenter
+          stats={{}}
+          alerts={[]}
+          backendOnline={true}
+          wsConnected={true}
+          user={{ id: 1, username: 'operator', role: 'admin', plan: 'enterprise' }}
+          activeTab="soc"
+          setTab={vi.fn()}
+          openModal={onOpenModal}
+          config={{ hexstrikeMode: 'gemini' }}
+          call={vi.fn().mockResolvedValue({})}
+        />
+      </TenantProvider>,
+    );
+
+    const agentPanel = screen.getByTestId('ai-agent-panel');
+    expect(agentPanel.getAttribute('data-fullscreen')).toBe('false');
+
+    // Click Full Screen AI button in docked header (or top HUD)
+    const fullBtns = screen.getAllByRole('button', { name: 'Full Screen AI' });
+    fireEvent.click(fullBtns[0]);
+    expect(screen.getByTestId('ai-agent-panel').getAttribute('data-fullscreen')).toBe('true');
+
+    // Escape exits Full Screen AI cleanly
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('ai-agent-panel').getAttribute('data-fullscreen')).toBe('false');
+
+    // Ctrl+Shift+F enters Full Screen AI and renders settings shortcut
+    fireEvent.keyDown(window, { key: 'F', ctrlKey: true, shiftKey: true });
+    expect(screen.getByTestId('ai-agent-panel').getAttribute('data-fullscreen')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Settings from Full Screen' }));
+    expect(onOpenModal).toHaveBeenCalledTimes(1);
+
+    // Ctrl+B toggles compact LeftSidebar rail
+    const sidebar = screen.getByTestId('left-sidebar');
+    expect(sidebar.getAttribute('data-compact')).toBe('false');
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(screen.getByTestId('left-sidebar').getAttribute('data-compact')).toBe('true');
+  });
+
+  it('6. DefaultSocContent displays 1-click Add API Key action when ai_models has no configured providers', () => {
+    const onOpenSettings = vi.fn();
+    render(
+      <TenantProvider value={makeFullTenantCtx()}>
+        <DefaultSocContent
+          stats={{ kali_tools: { nmap: true }, ai_models: {} }}
+          backendOnline={true}
+          discoveredAssets={[]}
+          onSetTab={vi.fn()}
+          onOpenSettings={onOpenSettings}
+          onEmergencyLockdown={vi.fn()}
+        />
+      </TenantProvider>,
+    );
+
+    const apiKeyBtn = screen.getByRole('button', { name: 'Add API Key' });
+    fireEvent.click(apiKeyBtn);
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
 });

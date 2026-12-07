@@ -1,5 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Zap, Power, Lock, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  Zap,
+  Power,
+  Lock,
+  PanelRightClose,
+  PanelRightOpen,
+  Maximize2,
+  Minimize2,
+  Settings,
+  Search,
+} from 'lucide-react';
 import AIChat from './AIChat';
 import ApprovalModal from './ApprovalModal';
 import SudoPasswordModal from './SudoPasswordModal';
@@ -80,10 +90,28 @@ export default function CommandCenter({
       return true;
     }
   });
+  const [agentFullscreen, setAgentFullscreen] = useState<boolean>(false);
+  const [agentWidth, setAgentWidth] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem('cyberai_ai_width'));
+      return Number.isFinite(raw) && raw >= 320 && raw <= 680 ? raw : 380;
+    } catch {
+      return 380;
+    }
+  });
+  const [sidebarCompact, setSidebarCompact] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('cyberai_sidebar_compact') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const resizingRef = useRef<{ startX: number; startW: number } | null>(null);
 
   const toggleDrawer = useCallback(() => {
     setDrawerOpen((prev) => {
       const next = !prev;
+      if (!next) setAgentFullscreen(false);
       try {
         localStorage.setItem('cyberai_ai_drawer', String(next));
       } catch { /* ignore */ }
@@ -91,14 +119,90 @@ export default function CommandCenter({
     });
   }, []);
 
+  const toggleAgentFullscreen = useCallback(() => {
+    setAgentFullscreen((prev) => {
+      const next = !prev;
+      if (next) {
+        setDrawerOpen(true);
+        try {
+          localStorage.setItem('cyberai_ai_drawer', 'true');
+        } catch { /* ignore */ }
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleSidebarCompact = useCallback(() => {
+    setSidebarCompact((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('cyberai_sidebar_compact', String(next));
+      } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+
+  const handleNavigate = useCallback(
+    (tab: string) => {
+      setAgentFullscreen(false);
+      setTab(tab);
+    },
+    [setTab],
+  );
+
+  const startResizeDrawer = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (agentFullscreen) return;
+      e.preventDefault();
+      resizingRef.current = { startX: e.clientX, startW: agentWidth };
+      const onMove = (ev: MouseEvent) => {
+        if (!resizingRef.current) return;
+        const delta = resizingRef.current.startX - ev.clientX;
+        const nextW = Math.min(680, Math.max(320, resizingRef.current.startW + delta));
+        setAgentWidth(nextW);
+      };
+      const onUp = () => {
+        if (resizingRef.current) {
+          setAgentWidth((w) => {
+            try {
+              localStorage.setItem('cyberai_ai_width', String(w));
+            } catch { /* ignore */ }
+            return w;
+          });
+        }
+        resizingRef.current = null;
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    },
+    [agentFullscreen, agentWidth],
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleAgentFullscreen();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSidebarCompact();
       } else if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
         e.preventDefault();
         toggleDrawer();
+      } else if (
+        e.key === 'Escape' &&
+        agentFullscreen &&
+        !paletteOpen &&
+        !lockdownConfirmOpen &&
+        !approvalRequest &&
+        !sudoRequest
+      ) {
+        setAgentFullscreen(false);
       }
     };
     const onAsk = () => {
@@ -110,7 +214,16 @@ export default function CommandCenter({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('cyberai:ask', onAsk);
     };
-  }, [toggleDrawer]);
+  }, [
+    agentFullscreen,
+    approvalRequest,
+    lockdownConfirmOpen,
+    paletteOpen,
+    sudoRequest,
+    toggleAgentFullscreen,
+    toggleDrawer,
+    toggleSidebarCompact,
+  ]);
 
   const canReadAssets = !isDemoMode && hasAnyPermission(effectivePermissions, [Permission.SCAN_READ, Permission.WS_READ]);
   const canReadRisk = !isDemoMode && hasAnyPermission(effectivePermissions, [Permission.ORG_READ, Permission.WS_READ, Permission.INCIDENT_READ]);
@@ -282,10 +395,12 @@ export default function CommandCenter({
         config={config}
         activeTab={activeTab}
         stats={stats}
-        onNavigate={setTab}
+        onNavigate={handleNavigate}
         onReport={onReport}
         onOpenPalette={() => setPaletteOpen(true)}
         riskChartData={riskHistory}
+        compact={sidebarCompact}
+        onToggleCompact={toggleSidebarCompact}
       />
 
       <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden bg-ink">
@@ -302,15 +417,18 @@ export default function CommandCenter({
           onOpenPalette={() => setPaletteOpen(true)}
           drawerOpen={drawerOpen}
           onToggleDrawer={toggleDrawer}
+          agentFullscreen={agentFullscreen}
+          onToggleFullscreen={toggleAgentFullscreen}
         />
 
-        <div className="flex-1 overflow-y-auto p-6 lg:p-8 relative z-10 custom-scrollbar animate-fade-slide">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 relative z-10 custom-scrollbar animate-fade-slide">
           {activeTab === 'soc' ? (
             <DefaultSocContent
               stats={stats}
               backendOnline={backendOnline}
               discoveredAssets={discoveredAssets}
-              onSetTab={setTab}
+              onSetTab={handleNavigate}
+              onOpenSettings={canConfigure ? openModal : undefined}
               onEmergencyLockdown={handleEmergencyLockdown}
               onDiscoverNetwork={handleDiscoverNetwork}
               isDiscovering={isDiscovering}
@@ -320,13 +438,44 @@ export default function CommandCenter({
       </div>
 
       {drawerOpen ? (
-        <aside className="w-[340px] xl:w-[390px] shrink-0 glass border-l border-white/5 flex flex-col z-10 overflow-hidden shadow-2xl transition-all">
-          <div className="p-4 border-b border-white/5 flex justify-between items-center shrink-0 bg-ink/20 gap-2">
-            <h3 className="font-bold flex items-center gap-2 text-xs uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 truncate">
-              <Zap className="w-4 h-4 text-cyan-400 animate-neural-pulse shrink-0" />
-              Neural Brain: AegisCore
-            </h3>
-            <div className="flex items-center gap-2 shrink-0">
+        <aside
+          data-testid="ai-agent-panel"
+          data-fullscreen={agentFullscreen ? 'true' : 'false'}
+          style={agentFullscreen ? undefined : { width: `${agentWidth}px` }}
+          className={
+            agentFullscreen
+              ? 'fixed inset-0 z-[55] bg-ink/98 backdrop-blur-2xl flex flex-col overflow-hidden shadow-2xl'
+              : 'shrink-0 glass border-l border-white/5 flex flex-col z-10 overflow-hidden shadow-2xl relative max-w-[85vw]'
+          }
+        >
+          {!agentFullscreen && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize AI Drawer"
+              title="Drag to resize AI Assistant width"
+              onMouseDown={startResizeDrawer}
+              className="hidden md:block absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-cyan-400/40 active:bg-cyan-400/70 transition-colors z-20"
+            />
+          )}
+          <div className="px-4 py-3 border-b border-white/5 flex flex-wrap justify-between items-center shrink-0 bg-ink/40 gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <h3 className="font-bold flex items-center gap-2 text-xs uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 truncate">
+                <Zap className="w-4 h-4 text-cyan-400 animate-neural-pulse shrink-0" />
+                Neural Brain: AegisCore
+              </h3>
+              {agentFullscreen && activeContext?.organization_id && (
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-panel/70 border border-slate-700/70 text-[10px] font-mono text-slate-300">
+                  Scope: {activeContext.scope || activeContext.organization_id}
+                </span>
+              )}
+              {agentFullscreen && config?.hexstrikeMode && (
+                <span className="hidden md:inline-flex px-2 py-0.5 rounded bg-purple-500/15 border border-purple-500/30 text-[10px] font-mono uppercase text-purple-200">
+                  {config.hexstrikeMode}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
               {missionActive && canAbortNexus && (
                 <button
                   onClick={stopMission}
@@ -340,6 +489,37 @@ export default function CommandCenter({
               <span className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold animate-heartbeat ${backendOnline && !isDemoMode ? 'bg-cyber-lime/10 text-cyber-lime border border-cyber-lime/30' : 'bg-alert-red/10 text-alert-red border border-alert-red/30'}`}>
                 {isDemoMode ? 'DEMO MODE' : backendOnline ? 'LIVE AGENT' : 'AGENT OFFLINE'}
               </span>
+              {agentFullscreen && (
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  aria-label="Quick Jump from Full Screen"
+                  title="Quick Jump (Ctrl+K)"
+                  className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {agentFullscreen && canConfigure && (
+                <button
+                  type="button"
+                  onClick={openModal}
+                  aria-label="Open Settings from Full Screen"
+                  title="System Settings & API Keys"
+                  className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={toggleAgentFullscreen}
+                aria-label={agentFullscreen ? 'Exit Full Screen AI' : 'Full Screen AI'}
+                title={agentFullscreen ? 'Exit Full Screen (Esc / Ctrl+Shift+F)' : 'Open Agent in Full Screen (Ctrl+Shift+F)'}
+                className="p-1.5 rounded-md text-cyan-300 hover:text-white hover:bg-cyan-500/20 border border-cyan-500/30 transition-colors"
+              >
+                {agentFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
               <button
                 type="button"
                 onClick={toggleDrawer}
@@ -353,7 +533,14 @@ export default function CommandCenter({
           </div>
           <div className="flex-1 overflow-hidden">
             {canReadNexus ? (
-              <AIChat call={call} model={config?.model} config={config} backendOnline={backendOnline} wsConnected={wsConnected} />
+              <AIChat
+                call={call}
+                model={config?.model}
+                config={config}
+                backendOnline={backendOnline}
+                wsConnected={wsConnected}
+                isFullscreen={agentFullscreen}
+              />
             ) : (
               <div className="h-full flex flex-col items-center justify-center p-6 text-center text-slate-400 space-y-3">
                 <Lock className="w-8 h-8 text-slate-600" />
@@ -382,6 +569,15 @@ export default function CommandCenter({
           >
             <PanelRightOpen className="w-4 h-4" />
           </button>
+          <button
+            type="button"
+            onClick={toggleAgentFullscreen}
+            aria-label="Full Screen AI"
+            title="Open Agent in Full Screen (Ctrl+Shift+F)"
+            className="p-2 rounded-lg bg-purple-500/10 border border-purple-500/30 text-purple-300 hover:bg-purple-500/20 transition-colors"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
           <span
             className="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-400 select-none"
             style={{ writingMode: 'vertical-rl' }}
@@ -397,11 +593,15 @@ export default function CommandCenter({
         effectivePermissions={effectivePermissions}
         failClosed={tenantLoading || isDemoMode || !activeContext}
         canConfigure={canConfigure}
-        onNavigate={setTab}
+        onNavigate={handleNavigate}
         onReport={onReport}
         onOpenSettings={openModal}
         onToggleDrawer={toggleDrawer}
         drawerOpen={drawerOpen}
+        agentFullscreen={agentFullscreen}
+        onToggleFullscreen={toggleAgentFullscreen}
+        sidebarCompact={sidebarCompact}
+        onToggleSidebarCompact={toggleSidebarCompact}
       />
 
       {canApproveHitl && (

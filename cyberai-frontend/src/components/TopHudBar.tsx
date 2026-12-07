@@ -1,7 +1,7 @@
 import React from 'react';
 import {
   Cpu, Zap, Globe, Shield, ShieldAlert, Settings, Lock, AlertTriangle,
-  Building2, FolderKanban, LogOut, Search, PanelRightClose, PanelRightOpen,
+  Building2, FolderKanban, LogOut, Search, PanelRightClose, PanelRightOpen, Maximize2, Minimize2,
 } from 'lucide-react';
 import { useTenant } from '../context/TenantContext';
 import { Permission, hasAnyPermission } from '../utils/permissions';
@@ -20,6 +20,8 @@ interface TopHudBarProps {
   onOpenPalette?: () => void;
   drawerOpen?: boolean;
   onToggleDrawer?: () => void;
+  agentFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }
 
 const MODELS = [
@@ -44,6 +46,8 @@ export default function TopHudBar({
   onOpenPalette,
   drawerOpen = true,
   onToggleDrawer,
+  agentFullscreen = false,
+  onToggleFullscreen,
 }: TopHudBarProps) {
   const {
     organizations,
@@ -276,6 +280,23 @@ export default function TopHudBar({
               >
                 {drawerOpen ? <PanelRightClose className="w-3.5 h-3.5" /> : <PanelRightOpen className="w-3.5 h-3.5" />}
                 <span className="hidden sm:inline">{drawerOpen ? 'Hide AI' : 'Show AI'}</span>
+              </button>
+            )}
+            {onToggleFullscreen && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                aria-label={agentFullscreen ? 'Exit Full Screen AI' : 'Full Screen AI'}
+                aria-pressed={agentFullscreen}
+                title="Toggle Full Screen Agent Workspace (Ctrl+Shift+F)"
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono transition-colors ${
+                  agentFullscreen
+                    ? 'bg-purple-500/20 border-purple-400/50 text-purple-200 hover:bg-purple-500/30'
+                    : 'bg-ink/80 border-slate-700/70 text-slate-300 hover:text-white hover:border-purple-400/50'
+                }`}
+              >
+                {agentFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                <span className="hidden md:inline">{agentFullscreen ? 'Exit Full' : 'Full Screen AI'}</span>
               </button>
             )}
           </div>

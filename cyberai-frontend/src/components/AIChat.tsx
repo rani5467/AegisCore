@@ -11,6 +11,8 @@ import {
   Lock,
   WifiOff,
   AlertTriangle,
+  ArrowDown,
+  Sparkles,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { sanitizeHtml } from '../utils/formatChat';
@@ -43,6 +45,7 @@ interface AIChatProps {
   config?: Record<string, any>;
   backendOnline?: boolean;
   wsConnected?: boolean;
+  isFullscreen?: boolean;
 }
 
 interface BenchmarkRun {
@@ -83,7 +86,7 @@ const STAGE_STYLE_MAP: Record<string, string> = {
   status: 'bg-slate-800 text-slate-300 border-slate-700',
 };
 
-const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsConnected }) => {
+const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsConnected, isFullscreen = false }) => {
   const {
     user,
     activeContext,
@@ -125,6 +128,24 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
   const [isAtBottom, setIsAtBottom] = useState(true);
   const [expandedOutputs, setExpandedOutputs] = useState<Record<number, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | number | null>(null);
+  const [presetsOpen, setPresetsOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('cyberai_ai_presets');
+      return saved !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  const togglePresets = useCallback(() => {
+    setPresetsOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('cyberai_ai_presets', String(next));
+      } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
 
   const endRef = useRef<HTMLDivElement>(null);
   const dedupRef = useRef(new BoundedEventDeduplicator(300));
@@ -821,7 +842,8 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
         </div>
       )}
 
-      <div onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
+      <div onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar relative">
+        <div className={isFullscreen ? 'max-w-4xl mx-auto w-full space-y-6' : 'space-y-6'}>
         <AnimatePresence initial={false}>
           {messages.map((m: any, i: number) => {
             const hasFullOutput = m._fullOutput && m._stepId;
@@ -904,7 +926,7 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       transition={{ duration: 0.2 }}
-                      className="mt-2 p-3 bg-black/40 rounded-xl border border-slate-800/60 max-h-96 overflow-y-auto"
+                      className={`mt-2 p-3 bg-black/40 rounded-xl border border-slate-800/60 overflow-y-auto ${isFullscreen ? 'max-h-[65vh]' : 'max-h-96'}`}
                     >
                       <pre className="text-[11px] text-cyber-lime font-mono whitespace-pre-wrap break-all leading-relaxed">
                         {m._fullOutput}
@@ -934,23 +956,62 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
           </motion.div>
         )}
         <div ref={endRef} />
+        </div>
+        {!isAtBottom && messages.length > 1 && (
+          <div className="sticky bottom-2 flex justify-center pointer-events-none">
+            <button
+              type="button"
+              onClick={() => {
+                setIsAtBottom(true);
+                endRef.current?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              aria-label="Jump to latest message"
+              className="pointer-events-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/95 border border-cyan-500/40 text-cyan-300 hover:text-white shadow-xl text-[11px] font-mono transition-colors"
+            >
+              <ArrowDown className="w-3 h-3" /> Jump to latest
+            </button>
+          </div>
+        )}
       </div>
 
-      <QuickCommands onSend={(m) => void sendMsg(m)} disabled={controlsDisabled} />
-      <div className="px-4 pb-2">
-        <button
-          type="button"
-          disabled={controlsDisabled || !canStartMission}
-          onClick={() => void sendMsg(
-            'Run the guided local OWASP Juice Shop validation benchmark against http://127.0.0.1:3000. Report only validator-backed findings.',
-            'juice_shop_10m',
+      <div className={isFullscreen ? 'border-t border-slate-800/60 bg-ink/40 shrink-0' : 'shrink-0'}>
+        <div className={isFullscreen ? 'max-w-4xl mx-auto w-full' : ''}>
+          <div className="px-4 py-1.5 border-t border-slate-800/50 bg-slate-900/20 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={togglePresets}
+              aria-expanded={presetsOpen}
+              className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 hover:text-cyan-300 transition-colors"
+            >
+              <Sparkles className="w-3 h-3 text-purple-400" />
+              <span>{presetsOpen ? 'Hide Quick Presets' : 'Show Quick Presets'}</span>
+              {presetsOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+            </button>
+            <span className="text-[10px] font-mono text-slate-500 hidden sm:inline">
+              Enter send · Shift+Enter newline
+            </span>
+          </div>
+          {presetsOpen && (
+            <>
+              <QuickCommands onSend={(m) => void sendMsg(m)} disabled={controlsDisabled} />
+              <div className="px-4 pb-2">
+                <button
+                  type="button"
+                  disabled={controlsDisabled || !canStartMission}
+                  onClick={() => void sendMsg(
+                    'Run the guided local OWASP Juice Shop validation benchmark against http://127.0.0.1:3000. Report only validator-backed findings.',
+                    'juice_shop_10m',
+                  )}
+                  className="w-full rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs font-bold uppercase tracking-wide text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Juice Shop · 10 min validated benchmark
+                </button>
+              </div>
+            </>
           )}
-          className="w-full rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs font-bold uppercase tracking-wide text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          Juice Shop · 10 min validated benchmark
-        </button>
+          <ChatInput value={input} onChange={setInput} onSend={() => void sendMsg()} busy={controlsDisabled} />
+        </div>
       </div>
-      <ChatInput value={input} onChange={setInput} onSend={() => void sendMsg()} busy={controlsDisabled} />
     </div>
   );
 };
