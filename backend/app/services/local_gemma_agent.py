@@ -30,7 +30,7 @@ AGENTIC PROTOCOLS:
 CTF & FILE-BASED CHALLENGES:
 - If the goal mentions a local file (pcap, hash, binary, image) or a CTF platform (root-me, hackthebox):
   DO NOT target 127.0.0.1. DO NOT run nmap on localhost.
-  Instead, find the file first using `find /home/kam/Downloads -name "*.pcap*"` or similar.
+  Instead, find the file first using `find ./challenges -name "*.pcap*"` or similar.
   Use the right tool for the file type:
   - pcap: tshark -r file.pcap -Y "ntlmssp" to extract NTLM hashes
   - hash: hashcat -m 5600 hash.txt wordlist.txt to crack

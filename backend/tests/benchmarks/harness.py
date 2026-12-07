@@ -197,13 +197,16 @@ class BenchmarkHarness:
         # Extract surfaces from probed_urls & evidence
         discovered_surfaces: Set[str] = set()
         for url in state_dict.get("probed_urls", []):
-            clean_url = url.replace("POST:", "")
-            discovered_surfaces.add(clean_url)
+            clean_url = str(url).replace("POST:", "").strip().rstrip(":.,;)")
+            if clean_url.startswith(("http://", "https://")) and "2>&1" not in clean_url:
+                discovered_surfaces.add(clean_url)
         for ev in evidence_items:
             obs = ev.get("observation", "") or ev.get("normalized_fact", "")
             found_urls = re.findall(r'https?://[^\s\'"]+', obs)
             for u in found_urls:
-                discovered_surfaces.add(u)
+                clean_u = u.rstrip(":.,;)")
+                if clean_u.startswith(("http://", "https://")):
+                    discovered_surfaces.add(clean_u)
 
         # Count duplicate & consecutive repeat actions
         duplicate_actions = 0
@@ -365,11 +368,24 @@ class BenchmarkHarness:
                 "result_quality": "HIGH" if info_gain > 0.5 else "LOW"
             })
 
+        _plan_source = state_dict.get("plan_source") or "ai"
+        _planner_mode = (
+            "deterministic_canned_plan"
+            if _plan_source in ("deterministic", "guided_juice_shop_benchmark")
+            else ("fallback" if _plan_source == "fallback" else "autonomous_llm")
+        )
+        _model_provider = (
+            "deterministic-fake"
+            if _plan_source == "deterministic"
+            else (state_dict.get("model_used") or state_dict.get("model_selected") or "router/default")
+        )
+
         return {
             "mission_id": mission_profile.id,
             "target": mission_profile.target,
             "mission_goal": mission_profile.goal,
-            "model_provider": state_dict.get("model_used") or "router/default",
+            "planner_mode": _planner_mode,
+            "model_provider": _model_provider,
             "start_time": start_time,
             "end_time": end_time,
             "duration_seconds": duration,

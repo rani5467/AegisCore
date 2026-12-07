@@ -199,6 +199,8 @@ def extract_endpoint_facts(output: str, tool: str) -> List[str]:
         "twitter.com", "x.com", "facebook.com", "linkedin.com",
         "schema.org", "gravatar.com", "medium.com", "wikipedia.org",
         "cdnjs.cloudflare.com", "unpkg.com", "jsdelivr.net",
+        "docs.google.com", "forms.gle", "steamcommunity.com", "store.steampowered.com",
+        "npmjs.com", "www.npmjs.com", "archive.org",
     }
     for m in _RAW_ACTION_RE.finditer(output):
         p = m.group(1)
@@ -210,7 +212,7 @@ def extract_endpoint_facts(output: str, tool: str) -> List[str]:
         seen.add(key)
         facts.append(f"endpoint '{p}' found in {tool} output")
     for m in _RAW_ABSURL_RE.finditer(output):
-        u = m.group(1)
+        u = m.group(1).rstrip(":.,;)")
         from urllib.parse import urlparse
         try:
             parsed = urlparse(u)
@@ -1999,199 +2001,20 @@ def artifact_retrieval_record(url: str, http_status: int,
     }
 
 
-def phase_allocation() -> Dict[str, float]:
-    """The configurable budget split (validated to sum ~1.0)."""
-    alloc = dict(MISSION_BUDGET_ALLOCATION)
-    return alloc
-
-
-# ── Budget helpers ────────────────────────────────────────────────────────────
-
-def remaining_mission_time(state: MissionState, now: float = None) -> float:
-    """Seconds of mission budget still available."""
-    if (
-        getattr(state, "no_time_limit", False)
-        or getattr(state, "max_duration", 0) <= 0
-        or getattr(state, "max_duration", 0) >= 999999.0
-    ):
-        return 999999.0
-    if now is not None:
-        if not getattr(state, "start_time", 0.0):
-            return state.max_duration
-        return max(0.0, state.max_duration - (now - state.start_time))
-    import sys
-    _pm = sys.modules.get("app.nexus.planner")
-    if _pm is not None and hasattr(_pm, "time") and hasattr(_pm.time, "time"):
-        cur_time = _pm.time.time()
-    else:
-        import time
-        cur_time = time.time()
-    time_used_wall = (cur_time - state.start_time) if getattr(state, "start_time", 0.0) else 0.0
-    start_mono = getattr(state, "start_monotonic", 0.0)
-    if start_mono and start_mono > 0.0:
-        import time
-        elapsed_mono = time.monotonic() - start_mono
-    else:
-        elapsed_mono = 0.0
-    elapsed = max(time_used_wall, elapsed_mono)
-    return max(0.0, state.max_duration - elapsed)
-
-
-def phase_budget(state: MissionState, phase: str) -> float:
-    """Seconds reserved for ``phase`` out of ``max_duration``."""
-    if getattr(state, "max_duration", 0) <= 0:
-        return 999999.0
-    return state.max_duration * phase_allocation().get(phase, 0.0)
-
-
-def phase_time_used(state: MissionState, phase: str) -> float:
-    return float(state.phase_times.get(phase, 0.0))
-
-
-def report_reserve(state: MissionState) -> float:
-    """Time always kept for reporting/finalization."""
-    if getattr(state, "max_duration", 0) <= 0:
-        return 0.0
-    return phase_budget(state, "REPORT")
-
-
-def estimated_next_step_cost(state: MissionState, tool: str) -> float:
-    """History-based cost estimate for one run of ``tool``."""
-    attempts = int(state.tool_attempts.get(tool, 0))
-    total = float(state.tool_durations.get(tool, 0.0))
-    if attempts > 0 and total > 0:
-        return total / attempts
-    return ESTIMATED_STEP_COST_DEFAULT
-
-
-def tool_time_budget(state: MissionState, tool: str) -> float:
-    """Per-tool execution budget: the tool cap, bounded by what is left of the
-    mission after the reporting reserve."""
-    remaining = remaining_mission_time(state)
-    usable = max(0.0, remaining - report_reserve(state))
-    return min(TOOL_MAX_EXECUTION_SECONDS, usable)
-
-
-def tool_budget_check(state: MissionState, tool: str) -> Tuple[bool, str]:
-    """Refuse a step BEFORE execution when its estimated cost cannot fit.
-
-    Returns ``(ok, reason)``. This is the P4-C long-running-tool guard: one
-    tool must not silently consume the whole mission budget.
-
-    P4-C.2: when a high-confidence candidate still has a cheap deterministic
-    validation action pending, its estimated cost is reserved and subtracted
-    from the budget available to UNRELATED tools (scanners). The validation
-    action itself is exempt from its own reservation, so it still executes
-    first; the reporting reserve is never touched.
-    """
-    if not tool:
-        return True, ""
-    est = estimated_next_step_cost(state, tool)
-    used = float(state.tool_durations.get(tool, 0.0))
-    budget = tool_time_budget(state, tool)
-    cap = TOOL_MAX_EXECUTION_SECONDS
-    if used + est > cap:
-        return False, (
-            f"tool '{tool}' would consume {used + est:.0f}s total vs per-tool "
-            f"budget {cap:.0f}s"
-        )
-    reserved = 0.0
-    if not _validation_tool_exempt(state, tool):
-        reserved = validation_reservation(state)
-    if est > budget - reserved:
-        return False, (
-            f"estimated cost {est:.0f}s exceeds available tool budget "
-            f"{budget - reserved:.0f}s (remaining mission time {remaining_mission_time(state):.0f}s "
-            f"minus reporting reserve {report_reserve(state):.0f}s"
-            + (f" minus validation reservation {reserved:.0f}s" if reserved else "")
-            + ")"
-        )
-    return True, ""
-
-
-def queued_validation_step(state: MissionState) -> Optional[MissionStep]:
-    """The probe/validation step already queued at the current position, if any.
-
-    P4-C.2: an already-queued deterministic validation step is authoritative —
-    it must execute next, ahead of scanners and without another reflection
-    cycle, whenever it still fits the budget.
-    """
-    steps = getattr(state, "steps", None) or []
-    idx = getattr(state, "current_step", 0)
-    if not steps or idx is None or idx >= len(steps):
-        return None
-    step = steps[idx]
-    if step is not None and (step.description or "").startswith(("probe:", "validation:")):
-        return step
-    return None
-
-
-def validation_reservation(state: MissionState) -> float:
-    """Seconds reserved for the next deterministic validation action.
-
-    P4-C.2: when a high-confidence potential finding still has a cheap,
-    untried validation action, its estimated cost is reserved so unrelated
-    scanners cannot consume the budget it needs (the validation step must not
-    be stranded behind a queued scanner or a generic time-budget exit). The
-    reservation never exceeds the currently usable budget and never touches
-    the reporting reserve — a validation that cannot fit reserves nothing and
-    the mission ends honestly.
-    """
-    pending = pending_validation_candidates(state)
-    if not pending:
-        return 0.0
-    pf = pending[0]
-    _tool = None
-    if "http_request" in VALIDATION_TOOL_CATEGORIES.get(pf.category, ()):
-        _tool = "local_http_fetch"
-    else:
-        _tool = validation_tool_for(state, pf)
-    if not _tool:
-        return 0.0
-    est = estimated_next_step_cost(state, _tool)
-    usable = max(0.0, remaining_mission_time(state) - report_reserve(state))
-    return min(est, usable)
-
-
-def _validation_tool_exempt(state: MissionState, tool: str) -> bool:
-    """True when ``tool`` IS the pending deterministic validation action.
-
-    The reservation protects the validation step itself: the validation tool
-    must not be refused by its own reservation.
-    """
-    if not tool:
-        return False
-    _q = queued_validation_step(state)
-    if _q is not None and _q.tool == tool:
-        return True
-    pending = pending_validation_candidates(state)
-    if not pending:
-        return False
-    pf = pending[0]
-    return (tool == "local_http_fetch"
-            and "http_request" in VALIDATION_TOOL_CATEGORIES.get(pf.category, ()))
-
-
-def budget_status_render(state: MissionState, next_tool: str = "") -> str:
-    """Human-readable budget state exposed to the planner/reflection."""
-    lines = [f"- remaining mission time: {remaining_mission_time(state):.0f}s of {state.max_duration:.0f}s"]
-    alloc = phase_allocation()
-    for phase in ("RECON", "ENUMERATION", "VALIDATION", "REPORT"):
-        used = phase_time_used(state, phase)
-        lines.append(
-            f"- {phase}: {used:.0f}s used of {phase_budget(state, phase):.0f}s reserved"
-        )
-    lines.append(f"- validation time reserved: {phase_budget(state, 'VALIDATION'):.0f}s")
-    lines.append(f"- reporting reserve kept: {report_reserve(state):.0f}s")
-    lines.append(
-        f"- per-tool cap: {TOOL_MAX_EXECUTION_SECONDS:.0f}s | "
-        f"estimated next step cost: {estimated_next_step_cost(state, next_tool or 'unknown'):.0f}s"
-    )
-    if next_tool:
-        ok, reason = tool_budget_check(state, next_tool)
-        lines.append(f"- next step ({next_tool}) budget: {tool_time_budget(state, next_tool):.0f}s "
-                     + ("OK" if ok else f"REFUSED: {reason}"))
-    return "\n".join(lines)
+from app.nexus.budget import (  # noqa: E402, F401
+    phase_allocation,
+    remaining_mission_time,
+    phase_budget,
+    phase_time_used,
+    report_reserve,
+    estimated_next_step_cost,
+    tool_time_budget,
+    tool_budget_check,
+    queued_validation_step,
+    validation_reservation,
+    _validation_tool_exempt,
+    budget_status_render,
+)
 
 
 # ── Potential finding generation (P4-C.1 / P4-C.5) ────────────────────────────
@@ -2859,6 +2682,24 @@ def generate_validation_candidates(state: MissionState) -> List[PotentialFinding
             if cp in art_paths and c.confidence < 0.85:
                 c.confidence = min(0.85, round(c.confidence + 0.15, 2))
                 c.priority = _priority_for(c.confidence)
+
+    # Suppress generic noisy web_configuration candidates on the same base
+    # endpoint when a specialized exploit candidate already owns that surface,
+    # or when the target URL contains injected SQLi/XSS probe payloads.
+    _exploit_bases = {
+        (c.target or "").split("?")[0].rstrip("/")
+        for c in out
+        if c.category in ("sql_injection", "xss", "web_authentication", "web_authorization", "web_file_access")
+    }
+    _filtered_out: List[PotentialFinding] = []
+    for c in out:
+        _t_low = (c.target or "").lower()
+        _base_u = (c.target or "").split("?")[0].rstrip("/")
+        _is_probe_payload = any(tok in _t_low for tok in ("union%20select", "union select", "<img", "onerror=", "aegiscore_dom_xss"))
+        if c.category == "web_configuration" and (_base_u in _exploit_bases or _is_probe_payload):
+            continue
+        _filtered_out.append(c)
+    out = _filtered_out
 
     rank = {"high": 0, "medium": 1, "low": 2}
     out.sort(key=lambda c: (rank.get(c.priority, 3), -c.confidence, c.target))

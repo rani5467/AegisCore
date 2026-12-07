@@ -398,3 +398,102 @@ def test_benchmark_api_endpoints(test_client, auth_headers):
     res_history = test_client.get("/api/v1/benchmark/history", headers=auth_headers)
     assert res_history.status_code == 200
     assert len(res_history.json()) >= 1
+
+
+def test_harness_labels_planner_mode_and_sanitizes_surfaces(tmp_path):
+    """Verify deterministic vs autonomous labeling and URL noise removal."""
+    import json
+    from types import SimpleNamespace
+    from tests.benchmarks.harness import BenchmarkHarness
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps({"ground_truth_items": []}), encoding="utf-8")
+    harness = BenchmarkHarness(str(manifest_path))
+    profile = SimpleNamespace(id="M_TEST", target="127.0.0.1:3000", goal="Test", allowed_domains=["all"])
+
+    det_res = harness.evaluate_mission_state(
+        {
+            "plan_source": "deterministic",
+            "model_used": "gemini/ignored-when-deterministic",
+            "probed_urls": [
+                "2>&1",
+                "http://127.0.0.1:3000/ftp:",
+                "POST:http://127.0.0.1:3000/rest/user/login",
+            ],
+            "evidence_items": [
+                {"id": "e1", "observation": "exposed at http://127.0.0.1:3000/metrics: prometheus", "normalized_fact": ""},
+            ],
+        },
+        profile,
+        10.0,
+        20.0,
+    )
+    assert det_res["planner_mode"] == "deterministic_canned_plan"
+    assert det_res["model_provider"] == "deterministic-fake"
+    assert "2>&1" not in det_res["unique_surfaces"]
+    assert "http://127.0.0.1:3000/ftp:" not in det_res["unique_surfaces"]
+    assert "http://127.0.0.1:3000/ftp" in det_res["unique_surfaces"]
+    assert "http://127.0.0.1:3000/metrics" in det_res["unique_surfaces"]
+
+    live_res = harness.evaluate_mission_state(
+        {"plan_source": "ai", "model_used": "gemini/gemini-3.1-flash-lite-preview"},
+        profile,
+        10.0,
+        20.0,
+    )
+    assert live_res["planner_mode"] == "autonomous_llm"
+    assert live_res["model_provider"] == "gemini/gemini-3.1-flash-lite-preview"
+
+
+def test_extract_endpoint_facts_and_candidate_noise_suppression():
+    """Verify off-scope JS links and secondary payload web_configuration noise are filtered."""
+    from app.nexus.models import EvidenceItem, MissionState
+    from app.nexus.validation import extract_endpoint_facts, generate_validation_candidates
+
+    raw = (
+        "https://docs.google.com/forms/d/e/12345/viewform "
+        "https://steamcommunity.com/sharedfiles/filedetails?id=999 "
+        "http://127.0.0.1:3000/rest/products/search:"
+    )
+    facts = extract_endpoint_facts(raw, "local_http_fetch")
+    joined = "\n".join(facts)
+    assert "docs.google.com" not in joined
+    assert "steamcommunity.com" not in joined
+    assert "/rest/products/search" in joined
+    assert "/rest/products/search:" not in joined
+
+    state = MissionState(
+        goal="Assess target",
+        target="127.0.0.1:3000",
+        evidence_items=[
+            EvidenceItem(
+                id="ev_sqli",
+                source_tool="local_http_fetch",
+                target="http://127.0.0.1:3000/rest/products/search?q=apple%27",
+                observation="SQLITE_ERROR: syntax error near apple'",
+                normalized_fact="SQL syntax error discovered on http://127.0.0.1:3000/rest/products/search?q=apple%27",
+            ),
+            EvidenceItem(
+                id="ev_union",
+                source_tool="local_http_fetch",
+                target="http://127.0.0.1:3000/rest/products/search?q=%27%29%29%20UNION%20SELECT%201,2,3--",
+                observation="endpoint '/rest/products/search?q=%27%29%29%20UNION%20SELECT%201,2,3--' found",
+                normalized_fact="endpoint '/rest/products/search?q=%27%29%29%20UNION%20SELECT%201,2,3--' found in local_http_fetch output",
+            ),
+        ],
+    )
+    cands = generate_validation_candidates(state)
+    noisy = [c for c in cands if c.category == "web_configuration" and "products/search" in (c.target or "")]
+    assert noisy == []
+
+
+def test_extracted_nexus_submodules_reexported_compatibly():
+    """Verify Phase 4 extracted modules remain re-exported on planner and validation."""
+    from app.nexus import budget, planner, planner_finalization, planner_ssh, validation
+
+    assert planner.normalize_local_http_fetch_command is planner_ssh.normalize_local_http_fetch_command
+    assert planner.extract_json is planner_ssh.extract_json
+    assert callable(planner_finalization.finalize_mission_execution)
+    assert validation.tool_budget_check is budget.tool_budget_check
+    assert validation.remaining_mission_time is budget.remaining_mission_time
+

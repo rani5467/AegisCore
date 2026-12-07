@@ -15,7 +15,7 @@ Self-hosted AI-driven Red Team, Blue Team, and Binary Analysis workbench with fa
 [![React 19](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-61DAFB?logo=react&logoColor=black)](cyberai-frontend/package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-[Quick Start](#quick-start) · [Install Guide](INSTALL.md) · [Screenshots](#screenshots) · [Architecture](#architecture) · [Capabilities](#capabilities) · [Security](SECURITY.md) · [Docs Portal](docs/README.md)
+[Quick Start](#quick-start) · [Install Guide](INSTALL.md) · [Screenshots](#screenshots) · [Architecture](#architecture) · [NEXUS Pipeline](#nexus-verification--proof-pipeline) · [Benchmarking](#benchmarking) · [Capabilities](#capabilities) · [Security](#security--release-gates) · [Docs Portal](docs/README.md)
 
 </div>
 
@@ -112,6 +112,36 @@ flowchart LR
 
 ---
 
+## NEXUS Verification & Proof Pipeline
+
+NEXUS enforces an **anti-hallucination monotonic state machine** so generic tool output (`HTTP 200`, open ports, framework banners, directory listings) can never be auto-promoted into a confirmed vulnerability on LLM text alone:
+
+```mermaid
+flowchart LR
+  O["1. Observation<br/>(exec_gate output)"] --> H["2. Hypothesis<br/>(PotentialFinding)"]
+  H --> R["3. Validation Preemption<br/>(VALIDATION_READY)"]
+  R --> V["4. Registered Validator<br/>(20 VALIDATOR_REGISTRY probes)"]
+  V --> S["5. Signed Record<br/>(HMAC-SHA256 VerifiedExecutionRecord)"]
+  S --> C["6. Confirmed Finding<br/>(Evidence-Backed + Redacted)"]
+```
+
+- **Orchestration & Modularity:** [`planner.py`](backend/app/nexus/planner.py) coordinates mission initialization, validation preemption, and bounded reflection, backed by [`planner_ssh.py`](backend/app/nexus/planner_ssh.py) (command normalization & credential redaction), [`planner_finalization.py`](backend/app/nexus/planner_finalization.py) (attack-chain reconciliation & telemetry finalization), [`validation.py`](backend/app/nexus/validation.py) (oracle verification & HMAC signing), and [`budget.py`](backend/app/nexus/budget.py) (phase/tool time reservations).
+- **Provider Resilience:** [`provider_router.py`](backend/app/services/provider_router.py) isolates failure taxonomies (`RATE_LIMIT`, `CREDITS`, `OUTAGE`, `TIMEOUT`, `POLICY_DENIED`) with tenant-scoped cooldowns and automatic mid-mission failover while keeping zero execution authority.
+- **No Unverified Promotion:** Only cryptographic signed records produced by `VALIDATOR_REGISTRY` probes pass [`synthesis.py`](backend/app/nexus/synthesis.py) and [`report_mission.py`](backend/app/nexus/report_mission.py) confirmation gates.
+
+---
+
+## Benchmarking
+
+AegisCore's OWASP Juice Shop evaluation harness ([`backend/benchmarks/run_benchmark.py`](backend/benchmarks/run_benchmark.py)) explicitly separates deterministic pipeline regression runs from unscripted live-LLM discovery:
+
+| Mode | Command | What It Measures |
+| :--- | :--- | :--- |
+| **`deterministic`** *(default)* | `cd backend && python3 -m benchmarks.run_benchmark --missions M1 --mode deterministic` | Exercises real `exec_gate` tool calls, headless DOM-XSS probes (`browser_observe`), surface/evidence pipelines, and HMAC validator proofs using canned plans (`FakeClient`). Recorded as `planner_mode: "deterministic_canned_plan"`. |
+| **`live`** | `cd backend && python3 -m benchmarks.run_benchmark --missions M1 --mode live` | Runs unscripted autonomous LLM planning and reflection via `ProviderRouter` against `http://127.0.0.1:3000/`, writing separate `_live_result.json` metrics (`planner_mode: "autonomous_llm"`). |
+
+---
+
 ## Capabilities
 
 | Module | What It Provides |
@@ -131,10 +161,10 @@ flowchart LR
 
 - **Authentication & WebSockets:** JWT access tokens, bcrypt password strength validation, subprotocol token negotiation, origin checks, and watchdog-safe disconnects (`backend/app/core/ws_manager.py`).
 - **Fail-Closed Defaults:** Production mode (`AEGISCORE_ENV=production`) halts startup without an explicit high-entropy `SECRET_KEY`; `HITL_APPROVAL_REQUIRED` stays enabled unless explicitly overridden in isolated dev mode.
-- **Automated Verification (`scripts/living_doc.py`):**
-  - `check-pr --strict`: verifies manifest consistency, documentation link integrity, critical controls, and acceptance evidence hashes.
-  - `registry --strict` & `release-gate --target single-node --strict`: validates all `27` registered acceptance requirements (`19` verified, `single_node` **GO**).
-  - Continuous Gitleaks secret scanning on pushes and pull requests.
+- **Automated Verification (`scripts/living_doc.py` & `scripts/build_acceptance_registry.py`):**
+  - `check-pr --strict`: verifies manifest consistency, documentation link integrity, critical controls, and acceptance evidence hashes across `12,789` files, `286` FastAPI routes, and `232` test suites.
+  - `registry --strict` & `release-gate --target single-node --strict`: validates all `27` registered acceptance requirements (`21` verified, `single_node` **GO**).
+  - Continuous Gitleaks secret scanning on pushes, PRs, and scheduled runs.
 
 ---
 
@@ -144,16 +174,16 @@ flowchart LR
 .
 ├── backend/                  # FastAPI control plane, NEXUS engine, core gates, Alembic, tests
 │   ├── app/
-│   │   ├── api/              # 45 REST & WebSocket routers
+│   │   ├── api/              # REST & WebSocket routers (286 FastAPI routes)
 │   │   ├── core/             # Config, Auth/RBAC, ExecGate, TenantContext, UrlPolicy, WSManager
 │   │   ├── db/               # SQLAlchemy models (11 core tables) & session management
-│   │   ├── nexus/            # Planner, executor, observer, critic, verifier, HITL gate, memory
+│   │   ├── nexus/            # Planner, budget, validation, executor, observer, synthesis, memory
 │   │   ├── services/         # ProviderRouter, ContainerRunner, BrowserAgent, Ghidra, MCP Bridge
 │   │   └── skills/           # 781 skill directories / 1,039 compiled playbooks
+│   ├── benchmarks/           # Deterministic (--mode deterministic) & live LLM (--mode live) runners
 │   ├── migrations/           # Linear Alembic database migration chain
-│   └── tests/                # 230+ backend pytest test suites (4-shard CI matrix)
+│   └── tests/                # 232 backend pytest/unittest suites (3,074+ tests across 4 CI shards)
 ├── cyberai-frontend/         # React 19 + TypeScript + Vite SPA (69 UI components, Vitest suite)
-├── benchmark/                # Deterministic & live target benchmark runners
 ├── deploy/                   # systemd deployment manifests
 ├── docker/                   # Isolated headless browser sidecar container
 ├── docs/                     # Runbooks, security briefing, agent architecture specs, .manifest/
@@ -170,20 +200,20 @@ flowchart LR
 ## Verification Commands
 
 ```bash
-# Backend lint & test suite (targeted)
+# One-command full local pre-push gate (flake8, tsc, Vitest, living_doc, unit gates, Gitleaks)
+bash scripts/verify.sh
+# Include full backend pytest suite:
+bash scripts/verify.sh --all
+
+# Refresh Living Documentation snapshot & Acceptance Evidence Registry
+python3 scripts/living_doc.py update
+AEGISCORE_ENV=test python3 scripts/build_acceptance_registry.py
+
+# Targeted NEXUS & ProviderRouter suites
 cd backend
-python3 -m flake8 app/ --count --select=E9,F63,F7,F82 --show-source --statistics
-AEGISCORE_ENV=test PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest tests/test_living_doc.py -v
-
-# Frontend typecheck, unit tests & production build
-cd ../cyberai-frontend
-npx tsc --noEmit && npm test -- --run && npm run build
-
-# Living Doc & Acceptance Gates
-cd ..
-python3 scripts/living_doc.py check-pr --strict
-python3 scripts/living_doc.py verify-skills
-python3 scripts/living_doc.py release-gate --target single-node --strict
+AEGISCORE_ENV=test PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest \
+  tests/test_p42_benchmark_engine.py tests/test_p41_deterministic_benchmark.py \
+  tests/test_p4c_validation_priority.py tests/test_p4d1_provider_router.py -v
 ```
 
 ---

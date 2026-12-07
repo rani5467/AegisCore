@@ -97,43 +97,20 @@ logger = logging.getLogger(__name__)
 MIN_ITERATIONS = 3
 
 
-def normalize_local_http_fetch_command(command: str) -> str:
-    """Normalize common model syntax variations for local_http_fetch into standard URL form."""
-    if not command or "local_http_fetch" not in command:
-        return command
-    command = re.sub(r"`+", "", command).strip()
-    parts = command.split()
-    if not parts or parts[0] != "local_http_fetch":
-        return command
-    # Form: local_http_fetch <host> <port> <path>
-    if len(parts) >= 4 and not parts[1].startswith("-") and not parts[1].startswith("http"):
-        host, port, path = parts[1], parts[2], parts[3]
-        if port.isdigit() and (path.startswith("/") or path == "/"):
-            rest = " ".join(parts[4:])
-            return f"local_http_fetch http://{host}:{port}{path}" + (f" {rest}" if rest else "")
-    # Form: local_http_fetch <host:port/path>
-    elif len(parts) >= 2 and not parts[1].startswith("-") and not parts[1].startswith("http"):
-        tok = parts[1]
-        if ":" in tok or tok.startswith("localhost") or tok.startswith("127."):
-            rest = " ".join(parts[2:])
-            return f"local_http_fetch http://{tok}" + (f" {rest}" if rest else "")
-    return command
+from app.nexus.planner_ssh import (  # noqa: E402, F401
+    _PASSWORD_EXTRACT_RE,
+    _SSHPASS_PLACEHOLDERS,
+    _SSHPASS_P_VALUE_RE,
+    _extract_ssh_password_candidates,
+    _redact_sshpass_passwords,
+    _rewrite_unobtained_sshpass_password,
+    extract_json,
+    normalize_local_http_fetch_command,
+)
 
 
 async def _default_callback(event: str, data: dict):
     pass
-
-
-def extract_json(text: str) -> str:
-    """Robustly extracts the first JSON object from a string."""
-    if not text:
-        return ""
-    text = text.strip()
-    start = text.find("{")
-    end = text.rfind("}")
-    if start != -1 and end != -1:
-        return text[start : end + 1]
-    return text
 
 
 def _generate_fallback_plan(goal: str, target: str) -> List[Dict[str, Any]]:
@@ -467,77 +444,7 @@ DIAGNOSTIC_KEYWORDS = [
 ]
 
 
-# ── Module-level helpers (P4-C / P5-C / P6-F contracts) ──────────────────────
-
-_SSHPASS_PLACEHOLDERS = ("None", "<PASSWORD>", "YOUR_PASSWORD", "PASSWORD",
-                         "password", "CHANGE_ME")
-
-# "The password you are looking for is: <cred>" — the canonical CTF readme
-# phrasing for a retrieved credential. Only 8-64 alphanumeric tokens match.
-_PASSWORD_EXTRACT_RE = re.compile(
-    r"[Pp]assword[^\n]{0,80}?(?:is|:|=)\s+([A-Za-z0-9]{8,64})")
-
-_SSHPASS_P_VALUE_RE = re.compile(r"(sshpass\s+-p\s+)(['\"]?)([^\s'\"]+)(\2)")
-
-
-def _extract_ssh_password_candidates(text: str) -> List[str]:
-    """Deterministic credential candidates from observed mission text.
-
-    Only matches the canonical \"password ... is: <token>\" phrasing so a
-    random word in tool output can never be mistaken for a credential.
-    """
-    if not text:
-        return []
-    return list(dict.fromkeys(_PASSWORD_EXTRACT_RE.findall(text)))
-
-
-def _rewrite_unobtained_sshpass_password(step: MissionStep, state: MissionState) -> None:
-    """Rewrite placeholder or unobtained passwords in sshpass commands with
-    available credentials.
-
-    Two deterministic sources, in order:
-      1. AEGISCORE_FALLBACK_SSH_PASS (legacy HEXSTRIKE_FALLBACK_SSH_PASS) —
-         substitutes placeholder tokens only.
-      2. Evidence-grounded candidates — when the step's password was NEVER
-         user-provided (goal) NOR observed in mission outputs/evidence, and
-         the observed text contains a retrieved credential, the step is
-         rewritten to that credential. This never overrides a credential the
-         user supplied or one the agent has already seen.
-    """
-    if not step or not step.command or "sshpass" not in step.command:
-        return
-    m = _SSHPASS_P_VALUE_RE.search(step.command)
-    if not m:
-        return
-    current = (m.group(3) or "").strip("'\"")
-    goal_lower = (state.goal or "").lower()
-    observed = "\n".join(
-        [s.output or "" for s in state.steps] + list(state.evidence))
-
-    import os as _os
-    ssh_pass = _os.environ.get("AEGISCORE_FALLBACK_SSH_PASS") or _os.environ.get("HEXSTRIKE_FALLBACK_SSH_PASS")
-    if (not current or current in _SSHPASS_PLACEHOLDERS) and ssh_pass:
-        step.command = _SSHPASS_P_VALUE_RE.sub(
-            lambda mm: f"{mm.group(1)}{mm.group(2)}{ssh_pass}{mm.group(4)}",
-            step.command)
-        return
-
-    candidates = _extract_ssh_password_candidates(observed)
-    if not candidates:
-        return
-    if current.lower() in goal_lower:
-        return
-    if current in observed and current.lower() != candidates[0].lower():
-        return
-    step.command = _SSHPASS_P_VALUE_RE.sub(
-        lambda mm: f"{mm.group(1)}{mm.group(2)}{candidates[0]}{mm.group(4)}",
-        step.command)
-
-
-def _redact_sshpass_passwords(text: str) -> str:
-    """Scrub raw passwords from sshpass command strings for model prompts, logs, and callbacks."""
-    from app.core.secret_redaction import redact_sshpass_commands
-    return redact_sshpass_commands(text)
+# ── Module-level helpers (re-exported from app.nexus.planner_ssh) ────────────
 
 
 
@@ -2281,8 +2188,13 @@ class Planner:
                     state.steps.append(step_obj)
                 elif is_mem_skip:
                     logger.info("Initial plan step %s skipped by memory: %s", step_obj.id, mem_reason)
-            state.plan_source = "ai"
-            state.model_used = model
+            from app.nexus.deterministic_provider import is_fake_provider_active
+            if is_fake_provider_active():
+                state.plan_source = "deterministic"
+                state.model_used = "deterministic-fake"
+            else:
+                state.plan_source = "ai"
+                state.model_used = model
         except Exception as e:
             from app.services.provider_router import is_fail_closed_routing_error
             if is_fail_closed_routing_error(e):
@@ -2903,18 +2815,25 @@ class Planner:
         # probe/validation dedup bookkeeping
         if outcome.success and tool == "local_http_fetch":
             from app.nexus.validation_control import canonical_target as _canon_u
-            url = argv[-1] if argv else ""
-            if "POST" in argv and ("-m" in argv or "--method" in argv):
-                entry = f"POST:{_canon_u(url)}"
-            else:
-                entry = _canon_u(url)
-            if entry not in state.probed_urls:
-                state.probed_urls.append(entry)
-            # Phase 7 fix: a completed fetch of a .js entry bundle counts as
-            # mined (bounded per mission) regardless of outcome — no refetch.
-            if url.lower().endswith(".js") and url not in getattr(
-                    state, "js_bundles_mined", []):
-                state.js_bundles_mined.append(url)
+            url = next(
+                (
+                    tok for tok in reversed(argv or [])
+                    if isinstance(tok, str) and tok.startswith(("http://", "https://"))
+                ),
+                "",
+            )
+            if url:
+                if "POST" in argv and ("-m" in argv or "--method" in argv):
+                    entry = f"POST:{_canon_u(url)}"
+                else:
+                    entry = _canon_u(url)
+                if entry not in state.probed_urls:
+                    state.probed_urls.append(entry)
+                # Phase 7 fix: a completed fetch of a .js entry bundle counts as
+                # mined (bounded per mission) regardless of outcome — no refetch.
+                if url.lower().endswith(".js") and url not in getattr(
+                        state, "js_bundles_mined", []):
+                    state.js_bundles_mined.append(url)
 
         exec_time = float(result.get("execution_time") or result.get("duration") or 0.0)
         # P17: vault capture from successful auth-style responses (same-host
@@ -5445,102 +5364,16 @@ async def _run_mission_impl(
 
     async def _execute_finalization():
         nonlocal _computed_benchmark_score
-        try:
-            # Phase 6: final chain reconciliation (no chain may remain IN_PROGRESS).
-            try:
-                from app.nexus.attack_chain import finalize_chains, update_attack_chains
-                update_attack_chains(state)
-                finalize_chains(state)
-            except Exception as e:
-                logger.warning("finalize_chains failed: %s", e)
-
-            # P16: emit the full causal investigation trace before serialization.
-            try:
-                from app.nexus.investigation import investigation_trace
-                await planner._emit("investigation_trace",
-                                    {"trace": investigation_trace(state)})
-            except Exception as e:
-                logger.warning(f"investigation trace emit failed: {e}")
-
-            finalize_mission_status(state)
-            # Fix #5: Real Queue Lifecycle — cleanly retire any remaining running/pending steps
-            for step in getattr(state, "steps", []):
-                if getattr(step, "status", "") == "running":
-                    step.status = "failed"
-                    step.terminal_reason = "failed: aborted_on_mission_termination"
-                elif getattr(step, "status", "") == "pending":
-                    step.status = "cancelled"
-                    step.terminal_reason = f"cancelled: mission_terminated ({state.stopped_reason or state.status})"
-
-            from app.nexus.stop_reason import finalize_actual_stop
-            finalize_actual_stop(state)
-            try:
-                from app.nexus.benchmark_telemetry import compute_extended_benchmark_telemetry
-                compute_extended_benchmark_telemetry(state)
-            except Exception as e:
-                logger.warning(f"extended benchmark telemetry computation failed: {e}")
-
-            if _is_guided_juice_shop:
-                try:
-                    _computed_benchmark_score = evaluate_juice_shop_benchmark_score(
-                        state.model_dump(),
-                        elapsed_seconds=_active_window_elapsed,
-                    )
-                    if not isinstance(state.benchmark_extended_telemetry, dict):
-                        state.benchmark_extended_telemetry = {}
-                    state.benchmark_extended_telemetry["benchmark_score"] = _computed_benchmark_score
-                except Exception as e:
-                    logger.warning(f"guided Juice Shop post-mission benchmark scoring failed: {e}")
-
-            # Token usage accounting & million tokens metric
-            try:
-                from app.nexus.token_tracker import token_tracker
-                state.token_usage = token_tracker.get_mission_summary(mission_id or getattr(state, "mission_id", ""))
-            except Exception as e:
-                logger.warning(f"token accounting aggregation failed: {e}")
-
-            # Evidence-backed report.
-            if not state.report:
-                try:
-                    from app.nexus.report_mission import build_mission_report
-                    state.report = build_mission_report(state)
-                except Exception:
-                    state.report = ""
-            state.report = planner._redact_mission_text(state.report, state)
-
-            # Store technique in cross-mission memory if a flag was captured.
-            if state.flags_captured and state.status == "complete":
-                try:
-                    from app.nexus import memory
-                    from app.core.secret_redaction import deep_redact
-                    memory.store_technique(
-                        challenge_name=goal[:100],
-                        vulnerability_type="unknown",
-                        tools_used=list(set(s.tool or "" for s in state.steps if s.tool)),
-                        exploit_pattern=f"Completed mission using {len(state.steps)} steps",
-                        commands=deep_redact([s.command or "" for s in state.steps if s.command]),
-                        success=True,
-                    )
-                except Exception:
-                    pass
-
-            # Phase 2 / Phase 7: Persist verified security memory and coverage updates
-            try:
-                from app.services.security_memory import sync_mission_to_persistent_memory
-                sync_mission_to_persistent_memory(state)
-            except Exception as sme:
-                logger.warning("Failed to sync mission to persistent security memory: %s", sme)
-        finally:
-            state.finalization_duration = max(0.0, time.monotonic() - t_final_start)
-            state.total_duration = max(0.0, time.monotonic() - getattr(state, "start_monotonic", t_final_start))
-            if isinstance(state.mission_context, dict):
-                state.mission_context["timing_breakdown"] = {
-                    "startup": round(state.startup_duration, 2),
-                    "active_execution": round(state.active_execution_duration, 2),
-                    "reflection": round(state.reflection_duration, 2),
-                    "finalization": round(state.finalization_duration, 2),
-                    "total": round(state.total_duration, 2),
-                }
+        from app.nexus.planner_finalization import finalize_mission_execution
+        _computed_benchmark_score = await finalize_mission_execution(
+            state=state,
+            planner=planner,
+            goal=goal,
+            mission_id=mission_id,
+            t_final_start=t_final_start,
+            active_window_elapsed=_active_window_elapsed,
+            is_guided_juice_shop=_is_guided_juice_shop,
+        )
 
     try:
         # Bounded by reserve, cancellation-resistant via shield

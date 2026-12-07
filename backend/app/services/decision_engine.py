@@ -49,7 +49,6 @@ _TOOL_EFFECTIVENESS: dict[str, dict[TargetType, float]] = {
     "john": {TargetType.LINUX_HOST: 0.5, TargetType.WINDOWS_HOST: 0.5, TargetType.CTF_CHALLENGE: 0.8},
     "metasploit": {TargetType.LINUX_HOST: 0.7, TargetType.WINDOWS_HOST: 0.8, TargetType.WEB_SERVER: 0.5, TargetType.CTF_CHALLENGE: 0.6},
     "hydra": {TargetType.WEB_SERVER: 0.6, TargetType.LINUX_HOST: 0.7, TargetType.WINDOWS_HOST: 0.5, TargetType.CTF_CHALLENGE: 0.7},
-    "whatweb": {TargetType.WEB_SERVER: 0.9, TargetType.API: 0.5, TargetType.CTF_CHALLENGE: 0.8},
     "wpscan": {TargetType.WEB_SERVER: 0.7, TargetType.CTF_CHALLENGE: 0.6},
     "tshark": {TargetType.LINUX_HOST: 0.3, TargetType.WINDOWS_HOST: 0.4, TargetType.CTF_CHALLENGE: 0.7},
     "ghidra": {TargetType.FIRMWARE: 0.9, TargetType.CTF_CHALLENGE: 0.8, TargetType.MOBILE_APP: 0.4},

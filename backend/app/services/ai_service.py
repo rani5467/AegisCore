@@ -1,7 +1,10 @@
-import aiohttp
-from typing import Optional, Dict
-from app.core import config
-from app.services import local_gemma_agent
+"""Legacy tactical AI helper retained for non-NEXUS API routes.
+
+Maintains tenant-scoped evidence injection while delegating inference to
+``local_gemma_agent.call_local_gemma`` (backed by ``ProviderRouter``).
+"""
+from typing import Dict
+from app.services import ctf_logger, local_gemma_agent
 
 SOC_SYSTEM_PROMPT = """Tu es CyberAI 'Pro' Strategic Lead, un système agentique autonome intégrant AIRecon et Kali MCP.
 
@@ -16,7 +19,6 @@ COMMUNICATION :
 - Documente chaque phase (Phase Eval) avant de passer à la suivante.
 - Toutes les trouvailles sont enregistrées dans le journal d'indices (evidence_log.md)."""
 
-from app.services import local_gemma_agent, ctf_logger
 
 async def call_local_gemma(message: str) -> Dict:
     """Native Local Gemma Entry Point with Tenant-Scoped Evidence Injection."""

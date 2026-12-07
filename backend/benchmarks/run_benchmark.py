@@ -74,9 +74,9 @@ def _not_run_result(profile: Any, health: dict[str, Any]) -> dict[str, Any]:
             "hypotheses": None, "validated_findings": None, "confirmed_findings": None}
 
 
-def _write_result(mission_id: str, result: dict[str, Any]) -> None:
+def _write_result(mission_id: str, result: dict[str, Any], *, suffix: str = "") -> None:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    (RESULTS_DIR / f"{mission_id.lower()}_result.json").write_text(
+    (RESULTS_DIR / f"{mission_id.lower()}{suffix}_result.json").write_text(
         json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
@@ -124,12 +124,23 @@ def _validation_trace(state: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-def run_benchmark_suite(mission_ids: Optional[Iterable[str]] = None) -> dict[str, Any]:
+def run_benchmark_suite(
+    mission_ids: Optional[Iterable[str]] = None,
+    *,
+    mode: str = "deterministic",
+) -> dict[str, Any]:
     """Run selected missions only after target, manifest, and identity checks pass.
 
-    Selecting one mission is intended for regression investigation.  A full
+    ``mode="deterministic"`` runs the canned-plan pipeline regression harness
+    (:class:`DeterministicBenchmark`). ``mode="live"`` runs unscripted autonomous
+    LLM planning/reflection via ``ProviderRouter``.
+
+    Selecting one mission is intended for regression investigation. A full
     release result still requires the default M1--M10 run.
     """
+    if mode not in ("deterministic", "live"):
+        raise ValueError(f"Unsupported benchmark mode {mode!r}; expected 'deterministic' or 'live'")
+    result_suffix = "_live" if mode == "live" else ""
     selected_profiles = list(MISSION_SUITE)
     if mission_ids:
         requested = {str(mission_id).upper() for mission_id in mission_ids}
@@ -150,13 +161,15 @@ def run_benchmark_suite(mission_ids: Optional[Iterable[str]] = None) -> dict[str
     if not all(preconditions[key] for key in required):
         results = [_not_run_result(profile, health) for profile in selected_profiles]
         for result in results:
-            _write_result(result["mission_id"], result)
+            result["benchmark_mode"] = mode
+            _write_result(result["mission_id"], result, suffix=result_suffix)
         aggregate = {"status": "INVALID", "reason": health["reason"] or "BENCHMARK_ENVIRONMENT_INVALID",
+                     "benchmark_mode": mode,
                      "benchmark_version": BENCHMARK_VERSION,
                      "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                      "preconditions": preconditions, "target_health": health, "missions_evaluated": 0,
                      "mission_results": results, "aggregate_metrics": None}
-        _write_result("aggregate", aggregate)
+        _write_result("aggregate", aggregate, suffix=result_suffix)
         print(f"[LIVE BENCHMARK INVALID] {aggregate['reason']}")
         return aggregate
 
@@ -167,13 +180,15 @@ def run_benchmark_suite(mission_ids: Optional[Iterable[str]] = None) -> dict[str
         health["reason"] = pipeline_reason
         results = [_not_run_result(profile, health) for profile in selected_profiles]
         for result in results:
-            _write_result(result["mission_id"], result)
+            result["benchmark_mode"] = mode
+            _write_result(result["mission_id"], result, suffix=result_suffix)
         aggregate = {"status": "INVALID", "reason": pipeline_reason,
+                     "benchmark_mode": mode,
                      "benchmark_version": BENCHMARK_VERSION,
                      "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                      "preconditions": preconditions, "target_health": health, "missions_evaluated": 0,
                      "mission_results": results, "aggregate_metrics": None}
-        _write_result("aggregate", aggregate)
+        _write_result("aggregate", aggregate, suffix=result_suffix)
         print(f"[LIVE BENCHMARK INVALID] {aggregate['reason']}")
         return aggregate
 
@@ -182,11 +197,17 @@ def run_benchmark_suite(mission_ids: Optional[Iterable[str]] = None) -> dict[str
     for profile in selected_profiles:
         start_t = time.time()
         try:
-            with DeterministicBenchmark(target=profile.target):
+            if mode == "deterministic":
+                with DeterministicBenchmark(target=profile.target):
+                    state = asyncio.run(run_mission(goal=profile.goal, target=profile.target,
+                                                     mission_id=f"bench_{profile.id.lower()}"))
+            else:
                 state = asyncio.run(run_mission(goal=profile.goal, target=profile.target,
-                                                 mission_id=f"bench_{profile.id.lower()}"))
+                                                 mission_id=f"bench_live_{profile.id.lower()}",
+                                                 explicit_mission=True))
             result = harness.evaluate_mission_state(state, profile, start_t, time.time())
-            result.update({"status": "PASS", "reason": None, "target_health": health,
+            result.update({"status": "PASS", "reason": None, "benchmark_mode": mode,
+                           "target_health": health,
                            "target_identity": "OWASP Juice Shop",
                            "evidence_count": result.get("evidence_artifacts_count", 0),
                            "hypotheses": result.get("hypotheses_count", 0),
@@ -194,11 +215,12 @@ def run_benchmark_suite(mission_ids: Optional[Iterable[str]] = None) -> dict[str
                            "validation_trace": _validation_trace(state)})
         except Exception as exc:
             result = _not_run_result(profile, health)
-            result.update({"status": "INFRASTRUCTURE_ERROR", "reason": f"{type(exc).__name__}: {exc}"})
+            result.update({"status": "INFRASTRUCTURE_ERROR", "benchmark_mode": mode,
+                           "reason": f"{type(exc).__name__}: {exc}"})
         result["sanity_errors"] = _validate_result(result)
         if result["sanity_errors"]:
             result["status"] = "FAIL"
-        _write_result(profile.id, result)
+        _write_result(profile.id, result, suffix=result_suffix)
         results.append(result)
     passed = [result for result in results if result["status"] == "PASS"]
     aggregate_metrics = None
@@ -209,13 +231,14 @@ def run_benchmark_suite(mission_ids: Optional[Iterable[str]] = None) -> dict[str
             "finding_precision": round(sum(r["precision"] for r in passed) / len(passed), 4),
         }
     aggregate = {"status": "PASS" if len(passed) == len(results) else "FAIL", "reason": None,
+                 "benchmark_mode": mode,
                  "benchmark_version": BENCHMARK_VERSION,
                  "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                  "preconditions": preconditions, "target_health": health,
                  "missions_evaluated": len(passed),
                  "aggregate_metrics": aggregate_metrics,
                  "mission_results": results, "residual_risks": run_residual_risk_audit()}
-    _write_result("aggregate", aggregate)
+    _write_result("aggregate", aggregate, suffix=result_suffix)
     return aggregate
 
 
@@ -223,5 +246,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run the AegisCore Juice Shop benchmark")
     parser.add_argument("--missions", nargs="+", metavar="MISSION_ID",
                         help="Run one or more missions, e.g. --missions M1 M3")
+    parser.add_argument("--mode", choices=("deterministic", "live"), default="deterministic",
+                        help="Benchmark planner mode: 'deterministic' (canned plan) or 'live' (autonomous LLM)")
     args = parser.parse_args()
-    run_benchmark_suite(args.missions)
+    run_benchmark_suite(args.missions, mode=args.mode)

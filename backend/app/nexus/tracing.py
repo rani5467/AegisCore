@@ -1,7 +1,7 @@
 import json
 import time
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 # Ensure logs directory exists
@@ -37,7 +37,7 @@ class NexusTracer:
     ):
         """Appends a structured trace log to the local JSONL file."""
         trace_data = {
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "agent": agent_name,
             "model": model,
             "latency_ms": round(latency_ms, 2),
@@ -88,7 +88,7 @@ class NexusTracer:
         counts, failure categories. Never secrets, JWTs, passwords,
         authentication tokens, or raw prompt/response bodies."""
         rec = {
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "agent": "ModelCall",
             **record,
         }

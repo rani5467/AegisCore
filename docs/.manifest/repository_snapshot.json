@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-07T12:28:37.030208+00:00",
-  "elapsed_seconds": 4.54,
+  "timestamp": "2026-12-07T13:07:13.686314+00:00",
+  "elapsed_seconds": 5.68,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "fc3ebd73b09ce3fc885dd5f753daf559fa9cda5a",
+    "head_commit": "34f4ec24964a2ec920fe5e96fb132e423dbf1fa6",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 3,
-    "untracked_count": 0,
+    "modified_count": 40,
+    "untracked_count": 3,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -22,19 +22,19 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12786,
-    "total_lines": 2115279,
-    "total_bytes": 1886052888,
-    "python_modules_parsed": 1622,
+    "total_files": 12789,
+    "total_lines": 2115626,
+    "total_bytes": 1886091741,
+    "python_modules_parsed": 1625,
     "classes_discovered": 1136,
-    "functions_discovered": 10911,
+    "functions_discovered": 10915,
     "methods_discovered": 3756,
-    "total_callables": 14667,
+    "total_callables": 14671,
     "routes_discovered": 286,
     "database_models": 11,
     "frontend_components": 70,
     "test_suites": 232,
-    "total_tests": 3071,
+    "total_tests": 3074,
     "scan_errors_count": 0
   },
   "scan_errors": [],
@@ -76,8 +76,8 @@
     },
     "JSON Data": {
       "count": 181,
-      "lines": 405469,
-      "bytes": 14713999
+      "lines": 405474,
+      "bytes": 14714565
     },
     "JavaScript": {
       "count": 52,
@@ -86,8 +86,8 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 549367,
-      "bytes": 45573093
+      "lines": 549372,
+      "bytes": 45573512
     },
     "Markdown": {
       "count": 2577,
@@ -141,8 +141,8 @@
     },
     "Other (.jsonl)": {
       "count": 50,
-      "lines": 131505,
-      "bytes": 108083339
+      "lines": 131537,
+      "bytes": 108109065
     },
     "Other (.key)": {
       "count": 1,
@@ -240,9 +240,9 @@
       "bytes": 83466
     },
     "Python": {
-      "count": 1622,
-      "lines": 442043,
-      "bytes": 18007021
+      "count": 1625,
+      "lines": 442348,
+      "bytes": 18019163
     },
     "Shell / CLI": {
       "count": 1,
@@ -297,19 +297,19 @@
       "bytes": 20071
     },
     "Backend Nexus (Autonomous ReAct Engine)": {
-      "count": 112,
-      "lines": 56161,
-      "bytes": 2447603
+      "count": 115,
+      "lines": 56246,
+      "bytes": 2449020
     },
     "Backend Services (Execution / Providers / Kali)": {
       "count": 58,
-      "lines": 20707,
-      "bytes": 882535
+      "lines": 20708,
+      "bytes": 882548
     },
     "Backend Tests & Test Fixtures": {
       "count": 245,
-      "lines": 88588,
-      "bytes": 3850672
+      "lines": 88703,
+      "bytes": 3855883
     },
     "Benchmark Harness": {
       "count": 45,
@@ -333,13 +333,13 @@
     },
     "Maintenance Scripts (scripts/)": {
       "count": 9,
-      "lines": 4140,
-      "bytes": 181689
+      "lines": 4219,
+      "bytes": 185696
     },
     "Other / Miscellaneous": {
       "count": 478,
-      "lines": 1122406,
-      "bytes": 1257099870
+      "lines": 1122443,
+      "bytes": 1257126015
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -353,8 +353,8 @@
     },
     "Root Python Scripts": {
       "count": 70,
-      "lines": 12018,
-      "bytes": 576164
+      "lines": 12043,
+      "bytes": 577658
     },
     "Root Shell Scripts / CLI": {
       "count": 6,
@@ -373,8 +373,8 @@
     },
     "System Documentation (docs/)": {
       "count": 54,
-      "lines": 8507,
-      "bytes": 1725667
+      "lines": 8512,
+      "bytes": 1726233
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
       "count": 7118,
@@ -16114,7 +16114,7 @@
   },
   "test_catalog": {
     "total_test_files": 232,
-    "total_tests": 3071,
+    "total_tests": 3074,
     "total_test_classes": 227,
     "total_fixtures": 84,
     "total_async_tests": 251,
@@ -28435,7 +28435,7 @@
       {
         "file": "test_p42_benchmark_engine.py",
         "rel_path": "backend/tests/test_p42_benchmark_engine.py",
-        "total_tests": 16,
+        "total_tests": 19,
         "classes": [],
         "standalone_tests": [
           {
@@ -28532,6 +28532,24 @@
             "name": "test_benchmark_api_endpoints",
             "qualified_name": "test_benchmark_api_endpoints",
             "line": 370,
+            "is_async": false
+          },
+          {
+            "name": "test_harness_labels_planner_mode_and_sanitizes_surfaces",
+            "qualified_name": "test_harness_labels_planner_mode_and_sanitizes_surfaces",
+            "line": 403,
+            "is_async": false
+          },
+          {
+            "name": "test_extract_endpoint_facts_and_candidate_noise_suppression",
+            "qualified_name": "test_extract_endpoint_facts_and_candidate_noise_suppression",
+            "line": 448,
+            "is_async": false
+          },
+          {
+            "name": "test_extracted_nexus_submodules_reexported_compatibly",
+            "qualified_name": "test_extracted_nexus_submodules_reexported_compatibly",
+            "line": 490,
             "is_async": false
           }
         ],
@@ -43401,6 +43419,15 @@
       "sha256": "b96c314f46576367e5f1d48a4f52f01ebaf2eb558ac0077ea190a007d50c80e2"
     },
     {
+      "rel_path": "backend/app/nexus/budget.py",
+      "category": "Backend Nexus (Autonomous ReAct Engine)",
+      "language": "Python",
+      "size_bytes": 7062,
+      "line_count": 187,
+      "is_binary": false,
+      "sha256": "60881c5128fc8f69894cf9037f08233b93bab2d194d502f89afb620906d4370f"
+    },
+    {
       "rel_path": "backend/app/nexus/business_logic_engine.py",
       "category": "Backend Nexus (Autonomous ReAct Engine)",
       "language": "Python",
@@ -43908,10 +43935,28 @@
       "rel_path": "backend/app/nexus/planner.py",
       "category": "Backend Nexus (Autonomous ReAct Engine)",
       "language": "Python",
-      "size_bytes": 283875,
-      "line_count": 5644,
+      "size_bytes": 275523,
+      "line_count": 5477,
       "is_binary": false,
-      "sha256": "288d431d3320232b0de9e2f30c7210905055459aa763ca54f0162b67477742bb"
+      "sha256": "aeafe6cd283adf83538a55bc04c0c99fc8940cc8d0206714d6ad1a51f0bf9243"
+    },
+    {
+      "rel_path": "backend/app/nexus/planner_finalization.py",
+      "category": "Backend Nexus (Autonomous ReAct Engine)",
+      "language": "Python",
+      "size_bytes": 5297,
+      "line_count": 124,
+      "is_binary": false,
+      "sha256": "e379c5b75afac192517ab01b7ad092369ec28a6e9045917458da43556ff72691"
+    },
+    {
+      "rel_path": "backend/app/nexus/planner_ssh.py",
+      "category": "Backend Nexus (Autonomous ReAct Engine)",
+      "language": "Python",
+      "size_bytes": 3926,
+      "line_count": 100,
+      "is_binary": false,
+      "sha256": "629085993e77892aaf1c6e18b74ab92cb9fe151aa8df3dd0c9b5c8efd7879c6b"
     },
     {
       "rel_path": "backend/app/nexus/plateau_guard.py",
@@ -44214,19 +44259,19 @@
       "rel_path": "backend/app/nexus/tracing.py",
       "category": "Backend Nexus (Autonomous ReAct Engine)",
       "language": "Python",
-      "size_bytes": 3737,
+      "size_bytes": 3799,
       "line_count": 102,
       "is_binary": false,
-      "sha256": "e3325562fa404796233aca6c6c56a5fa5a814dd14e85074268091b5b56a9ec41"
+      "sha256": "f34c03dfc3c5ce49fa9eb881214fbcd231d679029703a7fb139ce9dc65739a8a"
     },
     {
       "rel_path": "backend/app/nexus/validation.py",
       "category": "Backend Nexus (Autonomous ReAct Engine)",
       "language": "Python",
-      "size_bytes": 295388,
-      "line_count": 6199,
+      "size_bytes": 288810,
+      "line_count": 6040,
       "is_binary": false,
-      "sha256": "d851c453567d3b46627f1fa5a6e941734e05d8fd848c98cc00bdf90b60a7b34f"
+      "sha256": "9a56b79a234c3e9be95965700abd1dd22a2392b768c091ebb9c15115dbd81183"
     },
     {
       "rel_path": "backend/app/nexus/validation_control.py",
@@ -44322,10 +44367,10 @@
       "rel_path": "backend/app/services/ai_service.py",
       "category": "Backend Services (Execution / Providers / Kali)",
       "language": "Python",
-      "size_bytes": 1789,
-      "line_count": 37,
+      "size_bytes": 1906,
+      "line_count": 39,
       "is_binary": false,
-      "sha256": "9667b081d654a0513989897a50d086e0153f1b8e472c8c91bd1bb7a21528bd0c"
+      "sha256": "8226d353471ccfcbbe5a98db3c9a8722d72e6ff7ec0ce4c1116ef8d1632b0862"
     },
     {
       "rel_path": "backend/app/services/api_security.py",
@@ -44448,10 +44493,10 @@
       "rel_path": "backend/app/services/decision_engine.py",
       "category": "Backend Services (Execution / Providers / Kali)",
       "language": "Python",
-      "size_bytes": 26992,
-      "line_count": 431,
+      "size_bytes": 26895,
+      "line_count": 430,
       "is_binary": false,
-      "sha256": "0ed01d21ef8228aa89e26adc9ca33d31a9a805b662450c7902471ad4f7be131c"
+      "sha256": "b2fb56fe3a037e792ebd11fceceb3984529e39c8fb620183e46da93c25f8db6a"
     },
     {
       "rel_path": "backend/app/services/decision_engine_pro.py",
@@ -44538,10 +44583,10 @@
       "rel_path": "backend/app/services/local_gemma_agent.py",
       "category": "Backend Services (Execution / Providers / Kali)",
       "language": "Python",
-      "size_bytes": 25170,
+      "size_bytes": 25163,
       "line_count": 546,
       "is_binary": false,
-      "sha256": "52c0d2659a8e0e11bfa4dacab0b28bac8ef4c2fb4fac4e0b4c3d78cffa232dcc"
+      "sha256": "e547658da21ca876c3c1c77f3638c4ee9262a8c46ac3b69f77b679783fbab281"
     },
     {
       "rel_path": "backend/app/services/mcp_bridge.py",
@@ -82806,10 +82851,10 @@
       "rel_path": "backend/benchmarks/run_benchmark.py",
       "category": "Root Python Scripts",
       "language": "Python",
-      "size_bytes": 11200,
-      "line_count": 227,
+      "size_bytes": 12694,
+      "line_count": 252,
       "is_binary": false,
-      "sha256": "f6a0063803ff9fd59e60d478abd4c7c931e5e5a78083b45bd749696d87f115cd"
+      "sha256": "b3a34f72e96aff75dab8285d89aac7c0f878ce2913d6f91eaf1fe3f4390d1b56"
     },
     {
       "rel_path": "backend/benchmarks/run_multi_domain.py",
@@ -82986,10 +83031,10 @@
       "rel_path": "backend/logs/ai_traces.jsonl",
       "category": "Other / Miscellaneous",
       "language": "Other (.jsonl)",
-      "size_bytes": 5559568,
-      "line_count": 10680,
+      "size_bytes": 5585294,
+      "line_count": 10712,
       "is_binary": false,
-      "sha256": "a43edba65ab816c2f08b63584ee7c15415d019ab3dca5eb8cd91a81495db8524"
+      "sha256": "f0f07307d08518e138b9774841756914f4c2e5abdf0966f1db7cf1f615ba9c8f"
     },
     {
       "rel_path": "backend/logs/server.log",
@@ -147561,10 +147606,10 @@
       "rel_path": "backend/tests/benchmarks/harness.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 22899,
-      "line_count": 447,
+      "size_bytes": 23672,
+      "line_count": 463,
       "is_binary": false,
-      "sha256": "0587d33b6f1c51caebf9aace79cff9cc6bf83845066b2626b8d6e58be76a3ed5"
+      "sha256": "375ff0e1371a4c57c9fdbdb7a6f27544054dfbbcc7251aacc54e5d8757838913"
     },
     {
       "rel_path": "backend/tests/benchmarks/residual_risk_audit.py",
@@ -148632,10 +148677,10 @@
       "rel_path": "backend/tests/test_p42_benchmark_engine.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
-      "size_bytes": 15199,
-      "line_count": 400,
+      "size_bytes": 19637,
+      "line_count": 499,
       "is_binary": false,
-      "sha256": "828e9097baf8d853fa219103085c12261ae5e9f2825f60767accb1f9a5123b3a"
+      "sha256": "65dc64ccfaed8881c482d5e4f97dd18db23666f575262eea32e91b8f06dd4e6d"
     },
     {
       "rel_path": "backend/tests/test_p42_state_get_hardening.py",
@@ -152205,10 +152250,10 @@
       "rel_path": "docs/RELEASE_ACCEPTANCE_REGISTRY.json",
       "category": "System Documentation (docs/)",
       "language": "JSON Data",
-      "size_bytes": 28652,
-      "line_count": 752,
+      "size_bytes": 29218,
+      "line_count": 757,
       "is_binary": false,
-      "sha256": "7a54bfd812c7685bfbaa3c7900d30d54b3446d359b9968ff26b5a3293a341509"
+      "sha256": "da4571b2b1bc5d40b4460bd2c9b19a3873e941369996a5eb2303886a6e20207e"
     },
     {
       "rel_path": "docs/RELEASE_ACCEPTANCE_REPORT.md",
@@ -153114,10 +153159,10 @@
       "rel_path": "scripts/build_acceptance_registry.py",
       "category": "Maintenance Scripts (scripts/)",
       "language": "Python",
-      "size_bytes": 33649,
-      "line_count": 678,
+      "size_bytes": 37656,
+      "line_count": 757,
       "is_binary": false,
-      "sha256": "a9b081eb315a8059e72377f4373afbb53ab225d4d13f2a3eecbe1359ab02198b"
+      "sha256": "880b88916859abfcadeb703abdc4ee42b649bed2814b291e3e5532772cd49f51"
     },
     {
       "rel_path": "scripts/db_backup.py",
@@ -153204,10 +153249,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45469514,
-      "line_count": 547603,
+      "size_bytes": 45469933,
+      "line_count": 547608,
       "is_binary": false,
-      "sha256": "10bcf998a7a8a5a75d692c4d5ed817a47b1f58a721d1b61bc00c76f3cf825f41"
+      "sha256": "3f82085b7312e7df0c0ad323bc9b6ed5ec0a782d520e483ce0f98568b323b19c"
     },
     {
       "rel_path": "sitayeb.txt",

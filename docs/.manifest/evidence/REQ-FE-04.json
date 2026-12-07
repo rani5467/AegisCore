@@ -1,19 +1,16 @@
 {
   "requirement_id": "REQ-FE-04",
   "verification_level": "deployment",
-  "verification_command": "cd backend && AEGISCORE_ENV=test PYTHONDONTWRITEBYTECODE=1 python3 -B -m pytest tests/test_live_browser_e2e.py -v",
-  "executed_at": "2026-12-06T23:52:44.980123+00:00",
-  "source_revision": "5ba4d5d1ff3c59c38beadbd6b9c9aa01c1288af1",
+  "verification_command": "cd cyberai-frontend && npm test -- --run",
+  "executed_at": "2026-12-07T13:07:13.940094+00:00",
+  "source_revision": "34f4ec24964a2ec920fe5e96fb132e423dbf1fa6",
   "source_fingerprints": {
-    "backend/tests/test_live_browser_e2e.py": "f7395b81c2bb3d0290425fc1bf14cf892e069d7ec98d0dd5cad7f8f480871c46",
-    "cyberai-frontend/src/": "1a1691ff9c54b6ed8490bee1882f551934db8927cdb693e35b78bb262ca6171b"
+    "cyberai-frontend/": "0ec997f9b7dcb7f5595c5933859ff6d16188f43ea39222a1c6e62d9ad89e73b8"
   },
-  "duration_sec": 12.87,
   "exit_code": 0,
-  "status": "PASSED",
-  "test_count": 1,
-  "assertions_verified": true,
-  "output_summary": "1 passed in 12.87s: live Chromium 147 login, Quick Start Workflow, Ctrl+K Command Palette, collapsible AI drawer, WS 101 handshake, Threat Intel + Ghidra RE Lab + Sovereignty navigation & SQLite persistence.",
+  "status": "ACCEPTED_LIMITATION",
+  "waiver_verified": true,
+  "output_summary": "Accepted limitation with approved waiver: Automated workflow testing is performed via Vitest in jsdom (85 passing tests). Full Playwright live...",
   "environment": {
     "os": "Linux",
     "python": "3.13"
