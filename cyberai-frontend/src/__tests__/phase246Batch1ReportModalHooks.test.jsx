@@ -10,6 +10,7 @@ import React, { useState } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import ReportModal from '../components/ReportModal';
+import ApprovalModal from '../components/ApprovalModal';
 import ErrorBoundary from '../components/ErrorBoundary';
 
 function ReportModalHost({ onGenerate = vi.fn(), chatMessages = [] }) {
@@ -150,5 +151,77 @@ describe('Phase 2.4.6 Batch 1 — ReportModal Hooks & Lifecycle Regression', () 
     fireEvent.click(screen.getByRole('button', { name: /generate intel/i }));
     expect(screen.getByText(/generate intelligence report/i)).toBeTruthy();
     expect(screen.queryByText(/report backend offline/i)).toBeNull();
+  });
+
+  it('ApprovalModal transitions closed (open=false, request=null) -> open -> closed without React #310 hook error', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onApprove = vi.fn();
+    const onReject = vi.fn();
+    const onDismiss = vi.fn();
+
+    const { rerender } = render(
+      <ErrorBoundary>
+        <ApprovalModal
+          open={false}
+          request={null}
+          onApprove={onApprove}
+          onReject={onReject}
+          onDismiss={onDismiss}
+        />
+      </ErrorBoundary>
+    );
+
+    expect(screen.queryByTestId('hitl-approval-modal')).toBeNull();
+
+    // Open with a pending HITL approval request (triggers Escape useEffect transition)
+    rerender(
+      <ErrorBoundary>
+        <ApprovalModal
+          open={true}
+          request={{ id: 'hitl-310', command: 'nmap -sV 127.0.0.1', status: 'pending', risk: 'NETWORK' }}
+          onApprove={onApprove}
+          onReject={onReject}
+          onDismiss={onDismiss}
+        />
+      </ErrorBoundary>
+    );
+
+    expect(screen.queryByText(/aegiscore platform exception/i)).toBeNull();
+    expect(screen.getByTestId('hitl-approval-modal')).toBeTruthy();
+
+    // Close and reopen with an expired request
+    rerender(
+      <ErrorBoundary>
+        <ApprovalModal
+          open={false}
+          request={null}
+          onApprove={onApprove}
+          onReject={onReject}
+          onDismiss={onDismiss}
+        />
+      </ErrorBoundary>
+    );
+    expect(screen.queryByTestId('hitl-approval-modal')).toBeNull();
+
+    rerender(
+      <ErrorBoundary>
+        <ApprovalModal
+          open={true}
+          request={{ id: 'hitl-310-exp', command: 'sqlmap -u http://test', status: 'expired', risk: 'DESTRUCTIVE' }}
+          onApprove={onApprove}
+          onReject={onReject}
+          onDismiss={onDismiss}
+        />
+      </ErrorBoundary>
+    );
+    expect(screen.getByTestId('hitl-approval-modal')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    const hookErrors = errorSpy.mock.calls
+      .flat()
+      .map(String)
+      .filter((msg) => /hook|rendered more hooks|#310/i.test(msg));
+    expect(hookErrors).toHaveLength(0);
   });
 });

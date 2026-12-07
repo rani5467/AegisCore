@@ -52,20 +52,18 @@ export default function ApprovalModal({
     return () => window.clearInterval(timer);
   }, [open, request]);
 
-  if (!open || !request) return null;
-
-  const { remainingSeconds, isExpired } = getHitlTiming(request, nowMs, HITL_APPROVAL_TTL_SECONDS);
+  const { remainingSeconds, isExpired } = request
+    ? getHitlTiming(request, nowMs, HITL_APPROVAL_TTL_SECONDS)
+    : { remainingSeconds: 0, isExpired: false };
   const effectiveStatus: HitlLifecycleStatus = isExpired
     ? 'expired'
-    : (localStatus || request.status || 'pending');
+    : (localStatus || request?.status || 'pending');
   const isTerminalState =
     effectiveStatus === 'expired'
     || effectiveStatus === 'already_decided'
     || effectiveStatus === 'approved'
     || effectiveStatus === 'rejected';
 
-  const requester = request.requester_username || request.user || 'system';
-  const riskLabel = request.risk || 'Server Policy Gate (Risk unclassified)';
   const isDisconnected = channelConnected === false;
 
   useEffect(() => {
@@ -80,6 +78,11 @@ export default function ApprovalModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [open, request, isTerminalState, isDisconnected, onDismiss]);
+
+  if (!open || !request) return null;
+
+  const requester = request.requester_username || request.user || 'system';
+  const riskLabel = request.risk || 'Server Policy Gate (Risk unclassified)';
 
   const handleAction = async (kind: 'approve' | 'reject') => {
     if (submittingRef.current || busy) return;

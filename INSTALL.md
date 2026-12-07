@@ -23,7 +23,9 @@ You only need **one running process** (`python3 backend/run.py`) because `instal
 git clone https://github.com/rani5467/AegisCore.git
 cd AegisCore
 
-# Step 2: Run the automated installer (packages, UI build, .env with SECRET_KEY, DB migrations)
+# Step 2: Run the smart installer — it inspects your machine, uses sudo apt-get to install
+#         any missing dependencies (python3, pip3, nodejs, npm, nmap, etc. — Docker NOT required),
+#         builds the React UI, creates .env with SECRET_KEY, and runs DB migrations.
 bash install.sh
 
 # Step 3: Set your admin login password (12+ chars with letters & digits)

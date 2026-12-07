@@ -2,12 +2,12 @@
   "requirement_id": "REQ-API-01",
   "verification_level": "static",
   "verification_command": "python3 scripts/living_doc.py routes",
-  "executed_at": "2026-12-07T16:06:13.275916+00:00",
-  "source_revision": "7295e5d4b2a4d6a541fe4ba13825e7abb36f5037",
+  "executed_at": "2026-12-07T18:04:30.378724+00:00",
+  "source_revision": "8392eaac31896ef3b6561454b2efea870850a016",
   "source_fingerprints": {
     "backend/app/api/": "8f50f7f06d54cd8261c2f6f64c75e5924c2428da06061de03dfc004902e1e502"
   },
-  "duration_sec": 0.231,
+  "duration_sec": 0.286,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 0,
