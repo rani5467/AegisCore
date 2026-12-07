@@ -2,8 +2,8 @@
   "requirement_id": "REQ-API-03",
   "verification_level": "integration",
   "verification_command": "python3 -m unittest backend/tests/test_auxiliary_routers.py",
-  "executed_at": "2026-12-07T19:12:03.916730+00:00",
-  "source_revision": "9d2521cf564b4cb58885b02953d43bb57b3a01b7",
+  "executed_at": "2026-12-07T19:30:38.462714+00:00",
+  "source_revision": "2a7a0befdbdb6230e521b6ad4c573b5c7d7ed1ed",
   "source_fingerprints": {
     "backend/app/api/": "8f50f7f06d54cd8261c2f6f64c75e5924c2428da06061de03dfc004902e1e502"
   },

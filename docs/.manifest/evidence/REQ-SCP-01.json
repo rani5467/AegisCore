@@ -2,18 +2,18 @@
   "requirement_id": "REQ-SCP-01",
   "verification_level": "unit",
   "verification_command": "python3 -m pytest backend/tests/test_p13_attack_chain.py",
-  "executed_at": "2026-12-07T19:12:03.916730+00:00",
-  "source_revision": "9d2521cf564b4cb58885b02953d43bb57b3a01b7",
+  "executed_at": "2026-12-07T19:30:38.462714+00:00",
+  "source_revision": "2a7a0befdbdb6230e521b6ad4c573b5c7d7ed1ed",
   "source_fingerprints": {
     "backend/app/nexus/attack_chain.py": "a01deafc45018876b68299da7c0f58c9ad8842bd9f5fa74d7d0b852a55475c63",
     "backend/app/core/exec_gate.py": "4910604387db9e42bf6a9e59a1c7c20e152684abd8f9a9338eac3edb803d2df6"
   },
-  "duration_sec": 12.136,
+  "duration_sec": 16.319,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 32,
   "assertions_verified": true,
-  "output_summary": "@app.on_event(\"shutdown\") | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================= 32 passed, 11 warnings in 1.50s ========================",
+  "output_summary": "@app.on_event(\"shutdown\") | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================= 32 passed, 11 warnings in 2.21s ========================",
   "environment": {
     "os": "Linux",
     "python": "3.13"

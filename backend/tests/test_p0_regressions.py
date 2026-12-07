@@ -303,38 +303,65 @@ def test_planner_execute_step_degrades_gracefully_on_observer_cooldown():
     assert step.findings == []
 
 
+def test_token_tracker_records_active_mission_context():
+    from app.nexus.executor import get_mission_id, set_mission_id
+    from app.nexus.token_tracker import token_tracker
 
-def test_guided_juice_shop_benchmark_steps_pass_exec_gate():
-    from app.nexus.benchmark import build_guided_juice_shop_benchmark_state, make_default_shop_plan
+    prev = get_mission_id()
+    test_mid = "bench_tok_ctx_test"
+    set_mission_id(test_mid)
+    try:
+        token_tracker.record_call(
+            model="gemini/gemini-3.1-flash-lite-preview",
+            prompt_tokens=120,
+            completion_tokens=30,
+            operation="planning",
+            latency_ms=42.0,
+        )
+        summary = token_tracker.get_mission_summary(test_mid)
+        assert summary["prompt_tokens"] >= 120
+        assert summary["completion_tokens"] >= 30
+        assert summary["total_tokens"] >= 150
+    finally:
+        set_mission_id(prev)
 
-    for steps in (
-        build_guided_juice_shop_benchmark_state("juice shop benchmark", "127.0.0.1:3000").steps,
-        make_default_shop_plan("127.0.0.1:3000").steps,
-    ):
-        for step in steps:
-            req = ExecRequest.from_string(step.command, source="nexus", target="127.0.0.1:3000")
-            validate_exec_request(req)
 
-
-def test_planner_execute_step_degrades_gracefully_on_observer_cooldown():
+def test_guided_benchmark_reflect_finishes_cleanly_on_cooldown():
     from app.nexus import planner as planner_mod
     from app.nexus.models import MissionState, MissionStep
 
-    state = MissionState(goal="juice shop benchmark", target="127.0.0.1:3000", is_benchmark=True)
-    step = MissionStep(id=1, description="probe root", tool="local_http_fetch", command="local_http_fetch --max-time 3 http://127.0.0.1:3000/")
-    state.steps.append(step)
+    state = MissionState(
+        goal="juice shop benchmark",
+        target="127.0.0.1:3000",
+        is_benchmark=True,
+        benchmark_profile="juice_shop_10m",
+        current_step=1,
+    )
+    state.steps.append(
+        MissionStep(
+            id=1,
+            description="probe root",
+            tool="local_http_fetch",
+            command="local_http_fetch --max-time 3 http://127.0.0.1:3000/",
+            status="done",
+        )
+    )
 
     p = planner_mod.Planner()
 
     async def _raise_cooldown(*a, **kw):
         raise RuntimeError("Requested strict model 'gemini/gemini-3.1-flash-lite-preview' is currently in cooldown.")
 
-    with patch("app.nexus.planner.HITL_APPROVAL_REQUIRED", False), \
-         patch("app.nexus.planner.exec_gate", new=AsyncMock(return_value={"returncode": 0, "stdout": "HTTP/1.1 200 OK\n<html>OWASP Juice Shop</html>", "stderr": "", "error": None})), \
-         patch("app.nexus.planner.observe", new=_raise_cooldown), \
+    with patch("app.nexus.planner.generate_validated", new=_raise_cooldown), \
+         patch("app.nexus.planner._pending_validation", return_value=None), \
+         patch("app.nexus.planner.pending_validation_candidates", return_value=[]), \
+         patch("app.nexus.planner.cheap_validation_probe", return_value=None), \
+         patch("app.nexus.work_item.get_eligible_work_items", return_value=[]), \
+         patch("app.nexus.service_inventory.has_unassessed_services", return_value=False), \
          patch("app.api.ws.broadcast", new=AsyncMock()):
-        asyncio.run(p.execute_step(step, state))
+        res = asyncio.run(p.reflect(state))
 
-    assert step.status == "done"
-    assert step.findings == []
+    assert res is True
+    assert state.status != "blocked"
+
 

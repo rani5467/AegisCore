@@ -2,8 +2,8 @@
   "requirement_id": "REQ-WS-01",
   "verification_level": "integration",
   "verification_command": "echo 'Redis pub/sub WebSocket backplane not implemented'",
-  "executed_at": "2026-12-07T19:12:03.916730+00:00",
-  "source_revision": "9d2521cf564b4cb58885b02953d43bb57b3a01b7",
+  "executed_at": "2026-12-07T19:30:38.462714+00:00",
+  "source_revision": "2a7a0befdbdb6230e521b6ad4c573b5c7d7ed1ed",
   "source_fingerprints": {
     "backend/app/api/ws.py": "14082bf8e94327d40e5f69b7260c057e0d43d4d573b0420907b034a96a9ae37b",
     "backend/app/api/nexus_ws.py": "29876615e486ffc5adb5e1cecdf033eda7c82a209bc8fb42f6405075e4ea1124"

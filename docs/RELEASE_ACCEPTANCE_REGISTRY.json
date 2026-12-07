@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "registry_schema_version": "1.0.0",
-  "last_updated": "2026-12-07T19:12:03.916730+00:00",
-  "evaluated_at": "2026-12-07T19:12:03.916730+00:00",
+  "last_updated": "2026-12-07T19:30:38.462714+00:00",
+  "evaluated_at": "2026-12-07T19:30:38.462714+00:00",
   "target_profiles": {
     "single_node": {
       "name": "Single-Node Production Deployment",
@@ -51,7 +51,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-CFG-01",
@@ -75,7 +75,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-NET-01",
@@ -105,7 +105,7 @@
         "review_condition": "Implement raw socket BPF filters or network namespace isolation in next major release."
       },
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-BRW-01",
@@ -132,7 +132,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-BRW-02",
@@ -156,7 +156,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-PRV-01",
@@ -180,7 +180,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-STM-01",
@@ -204,7 +204,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-DB-01",
@@ -229,7 +229,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-DB-02",
@@ -261,7 +261,7 @@
         "review_condition": "Implement optional background async backup worker in next minor release."
       },
       "last_result": "ACCEPTED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-VEC-01",
@@ -283,7 +283,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-VEC-02",
@@ -315,7 +315,7 @@
         "review_condition": "Migrate SecurityMemory to chromadb.HttpClient with dedicated ChromaDB container before multi-worker release."
       },
       "last_result": "BLOCKED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-OBS-01",
@@ -339,7 +339,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-DAG-01",
@@ -364,7 +364,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-SCP-01",
@@ -395,7 +395,7 @@
         "review_condition": "Add candidate filtering directly in attack_chain probe generator."
       },
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-API-01",
@@ -419,7 +419,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-API-02",
@@ -450,7 +450,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-API-03",
@@ -483,7 +483,7 @@
         "review_condition": "Generate parameterized API fuzzing test suite in Phase 10 / v1.1."
       },
       "last_result": "ACCEPTED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-FE-01",
@@ -508,7 +508,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-FE-02",
@@ -536,7 +536,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-FE-03",
@@ -561,7 +561,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-FE-04",
@@ -593,7 +593,7 @@
         "review_condition": "Deploy standalone Playwright E2E container in staging CI pipeline."
       },
       "last_result": "ACCEPTED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-SKL-01",
@@ -617,7 +617,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-RES-01",
@@ -642,7 +642,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-SCH-01",
@@ -672,7 +672,7 @@
         "review_condition": "Drop unused tables via Alembic migration in v2.0."
       },
       "last_result": "ACCEPTED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-DOC-01",
@@ -695,7 +695,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-DOC-02",
@@ -720,7 +720,7 @@
       ],
       "waiver": null,
       "last_result": "PASSED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     },
     {
       "id": "REQ-WS-01",
@@ -751,7 +751,7 @@
         "review_condition": "Implement Redis pub/sub WebSocket manager in next major release."
       },
       "last_result": "BLOCKED",
-      "last_verified_at": "2026-12-07T19:12:03.916730+00:00"
+      "last_verified_at": "2026-12-07T19:30:38.462714+00:00"
     }
   ]
 }

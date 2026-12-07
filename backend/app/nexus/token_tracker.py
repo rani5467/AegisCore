@@ -114,6 +114,12 @@ class TokenAccounting:
         workspace_id: str = "",
     ) -> TokenCallRecord:
         """Record a single LLM invocation token consumption."""
+        if not mission_id:
+            try:
+                from app.nexus.executor import get_mission_id
+                mission_id = get_mission_id() or ""
+            except Exception:
+                pass
         if not organization_id or not workspace_id:
             try:
                 from app.core.tenant_context import get_current_tenant_context
