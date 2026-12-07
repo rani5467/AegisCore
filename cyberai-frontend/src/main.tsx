@@ -52,7 +52,12 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+const rootContainer = document.getElementById('root')! as HTMLElement & {
+  _aegisRoot?: ReactDOM.Root;
+};
+const root = rootContainer._aegisRoot ?? ReactDOM.createRoot(rootContainer);
+rootContainer._aegisRoot = root;
+root.render(
   <React.StrictMode>
     <ErrorBoundary>
       <App />

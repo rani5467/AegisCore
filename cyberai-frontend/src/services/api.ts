@@ -573,6 +573,10 @@ export async function runMsfvenom(
   return invokeEndpoint(actualCaller, `${API_PREFIX}/red/msfvenom`, 'POST', payload);
 }
 
+export async function getSystemCapabilities(): Promise<any> {
+  return authFetch(`${API_PREFIX}/system/capabilities`);
+}
+
 export async function getToolsStatus(caller?: ApiCaller): Promise<any> {
   return invokeEndpoint(caller, `${API_PREFIX}/red/tools/status`, 'GET');
 }
@@ -1588,12 +1592,7 @@ export async function processDashboard(): Promise<any> {
   return authFetch(`${API_PREFIX}/processes/dashboard`);
 }
 
-export async function executeCommandAsync(command: string, useCache = true): Promise<any> {
-  return authFetch(`${API_PREFIX}/process/execute-async`, {
-    method: 'POST',
-    body: JSON.stringify({ command, use_cache: useCache }),
-  });
-}
+// Security note: /process/execute-async (410 Gone) was removed from the backend RCE surface.
 
 export async function getAsyncTaskResult(taskId: string): Promise<any> {
   return authFetch(`${API_PREFIX}/process/get-task-result/${taskId}`);
@@ -1657,19 +1656,8 @@ export async function strixProxyViewRequest(reqId: string, part = 'request'): Pr
   });
 }
 
-export async function strixProxySendRequest(method: string, url: string, headers: Record<string, string> = {}, body = ''): Promise<any> {
-  return authFetch(`${API_PREFIX}/strix/proxy/send-request`, {
-    method: 'POST',
-    body: JSON.stringify({ method, url, headers, body }),
-  });
-}
-
-export async function strixProxyRepeatRequest(reqId: string, modifications: Record<string, any> = {}): Promise<any> {
-  return authFetch(`${API_PREFIX}/strix/proxy/repeat-request`, {
-    method: 'POST',
-    body: JSON.stringify({ req_id: reqId, modifications }),
-  });
-}
+// Security note: /strix/proxy/send-request and /strix/proxy/repeat-request (410 Gone)
+// were removed to eliminate arbitrary SSRF replay surfaces.
 
 export async function strixProxyClearRequests(): Promise<any> {
   return authFetch(`${API_PREFIX}/strix/proxy/clear-requests`, { method: 'POST' });
@@ -1689,30 +1677,8 @@ export async function strixProxySitemapEntry(entryId: string): Promise<any> {
   });
 }
 
-export async function strixPythonCreateSession(code = ''): Promise<any> {
-  return authFetch(`${API_PREFIX}/strix/python/create-session`, {
-    method: 'POST',
-    body: JSON.stringify({ initial_code: code || undefined }),
-  });
-}
-
-export async function strixPythonExecute(code: string, sessionId = 'default'): Promise<any> {
-  return authFetch(`${API_PREFIX}/strix/python/execute`, {
-    method: 'POST',
-    body: JSON.stringify({ code, session_id: sessionId }),
-  });
-}
-
-export async function strixPythonCloseSession(sessionId = 'default'): Promise<any> {
-  return authFetch(`${API_PREFIX}/strix/python/close-session`, {
-    method: 'POST',
-    body: JSON.stringify({ session_id: sessionId }),
-  });
-}
-
-export async function strixPythonListSessions(): Promise<any> {
-  return authFetch(`${API_PREFIX}/strix/python/sessions`);
-}
+// Security note: /strix/python/* session endpoints (410 Gone) were removed to
+// eliminate unisolated Python remote code execution.
 
 export async function strixTodoCreate(title: string, description = '', priority = 'normal'): Promise<any> {
   return authFetch(`${API_PREFIX}/strix/todo/create`, {

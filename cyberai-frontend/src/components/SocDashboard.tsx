@@ -128,6 +128,19 @@ export default function SocDashboard({
       return;
     }
 
+    if (tenantSelectionRequired && !hasContext) {
+      const selMsg = 'Select an authorized Organization and Workspace to view SOC telemetry.';
+      setDashboardSlice({ status: 'idle', data: null, error: selMsg, fetchedAt: null });
+      setMetricsSlice({ status: 'idle', data: null, error: selMsg, fetchedAt: null });
+      setIncidentsSlice({ status: 'idle', data: null, error: selMsg, fetchedAt: null });
+      setAlertsSlice({ status: 'idle', data: null, error: selMsg, fetchedAt: null });
+      setEvidenceSlice({ status: 'idle', data: null, error: selMsg, fetchedAt: null });
+      setRiskSlice({ status: 'idle', data: null, error: selMsg, fetchedAt: null });
+      setAuditSlice({ status: 'idle', data: null, error: selMsg, fetchedAt: null });
+      setLoading(false);
+      return;
+    }
+
     if (hasContext && !canReadSoc) {
       const deniedMsg = activeContext?.workspace_id
         ? 'Requires workspace permission incident:read.'

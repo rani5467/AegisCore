@@ -142,7 +142,7 @@ export default function CommandCenter({
       return;
     }
 
-    if (canReadAssets) {
+    if (canReadAssets && activeContext?.workspace_id) {
       getBlueAssets(call).then(res => {
         if (Array.isArray(res?.assets)) setDiscoveredAssets(res.assets);
       }).catch(() => {});
@@ -174,7 +174,7 @@ export default function CommandCenter({
 
     const handleWsUpdate = (e: Event) => {
       const ce = e as CustomEvent;
-      if (ce.detail?.type === 'network_devices_update' && canReadAssets) {
+      if (ce.detail?.type === 'network_devices_update' && canReadAssets && activeContext?.workspace_id) {
         getBlueAssets(call).then(res => {
           if (Array.isArray(res?.assets)) setDiscoveredAssets(res.assets);
         }).catch(() => {});
@@ -217,7 +217,7 @@ export default function CommandCenter({
 
   const handleSwitchModel = async (id: string) => {
     const modelMap: Record<string, string> = {
-      gemini: 'gemini-3.8-flash',
+      gemini: 'gemini/gemini-2.5-flash',
       deepseek: 'deepseek/deepseek-chat',
       claude: 'claude-sonnet-4-20250514',
       grok: 'grok-4.20-reasoning',

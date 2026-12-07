@@ -97,10 +97,11 @@ function getDefaultApiUrl(): string {
     }
     if (
       window.location.port === '3000' ||
+      window.location.port === '4173' ||
       window.location.origin === 'http://localhost' ||
       window.location.origin === 'null'
     ) {
-      return 'http://localhost:8005';
+      return `${window.location.protocol}//${window.location.hostname}:8005`;
     }
     return window.location.origin;
   }
@@ -114,7 +115,7 @@ const DEFAULT_CFG: AppConfig = {
   redisHost: 'localhost',
   redisPort: 6379,
   model: 'local_gemma',
-  geminiModel: 'gemini-3.8-flash',
+  geminiModel: 'gemini-2.5-flash',
   team: 'red',
   hexstrikeMode: 'cloud',
   hexstrikeApiKey: '',

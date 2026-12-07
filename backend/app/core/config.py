@@ -321,9 +321,19 @@ REDIS_PORT = int(os.environ.get("REDIS_PORT", 6379))
 # ──────────────────────────────────────────────────────────────────────────────
 # CORS
 # ──────────────────────────────────────────────────────────────────────────────
-CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:8005,http://localhost:5173").split(",")
+CORS_ORIGINS = os.environ.get(
+    "CORS_ORIGINS",
+    "http://localhost:8005,http://127.0.0.1:8005,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3001,http://127.0.0.1:3001,http://localhost:4173,http://127.0.0.1:4173",
+).split(",")
 CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
-CORS_HEADERS = ["Authorization", "Content-Type"]
+CORS_HEADERS = [
+    "Authorization",
+    "Content-Type",
+    "X-Organization-ID",
+    "X-Workspace-ID",
+    "X-Request-ID",
+    "X-Correlation-ID",
+]
 # ──────────────────────────────────────────────────────────────────────────────
 # P4-C: Validation-first mission efficiency (env-overridable)
 # ──────────────────────────────────────────────────────────────────────────────

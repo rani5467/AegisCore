@@ -2,15 +2,15 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-07T13:07:13.686314+00:00",
-  "elapsed_seconds": 5.68,
+  "timestamp": "2026-12-07T13:39:34.088061+00:00",
+  "elapsed_seconds": 6.86,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "34f4ec24964a2ec920fe5e96fb132e423dbf1fa6",
+    "head_commit": "a2596b5275a2bcf9865e12df70cba1ea3b75fe7d",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 40,
-    "untracked_count": 3,
+    "modified_count": 12,
+    "untracked_count": 2,
     "deleted_count": 0
   },
   "scan_exclusions": [
@@ -22,19 +22,19 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12789,
-    "total_lines": 2115626,
-    "total_bytes": 1886091741,
-    "python_modules_parsed": 1625,
-    "classes_discovered": 1136,
-    "functions_discovered": 10915,
-    "methods_discovered": 3756,
-    "total_callables": 14671,
+    "total_files": 12791,
+    "total_lines": 2117116,
+    "total_bytes": 1886180744,
+    "python_modules_parsed": 1627,
+    "classes_discovered": 1137,
+    "functions_discovered": 10924,
+    "methods_discovered": 3762,
+    "total_callables": 14686,
     "routes_discovered": 286,
     "database_models": 11,
     "frontend_components": 70,
-    "test_suites": 232,
-    "total_tests": 3074,
+    "test_suites": 233,
+    "total_tests": 3076,
     "scan_errors_count": 0
   },
   "scan_errors": [],
@@ -77,22 +77,22 @@
     "JSON Data": {
       "count": 181,
       "lines": 405474,
-      "bytes": 14714565
+      "bytes": 14714562
     },
     "JavaScript": {
       "count": 52,
-      "lines": 350,
-      "bytes": 1873406
+      "lines": 352,
+      "bytes": 1873485
     },
     "Log File": {
       "count": 8,
-      "lines": 549372,
-      "bytes": 45573512
+      "lines": 550122,
+      "bytes": 45630888
     },
     "Markdown": {
       "count": 2577,
-      "lines": 348036,
-      "bytes": 14033867
+      "lines": 348066,
+      "bytes": 14036943
     },
     "No Extension": {
       "count": 774,
@@ -240,9 +240,9 @@
       "bytes": 83466
     },
     "Python": {
-      "count": 1625,
-      "lines": 442348,
-      "bytes": 18019163
+      "count": 1627,
+      "lines": 443052,
+      "bytes": 18047285
     },
     "Shell / CLI": {
       "count": 1,
@@ -256,13 +256,13 @@
     },
     "TypeScript": {
       "count": 17,
-      "lines": 4864,
-      "bytes": 168615
+      "lines": 4831,
+      "bytes": 167564
     },
     "TypeScript (React)": {
       "count": 73,
-      "lines": 26559,
-      "bytes": 1256699
+      "lines": 26596,
+      "bytes": 1258103
     },
     "XML Data": {
       "count": 3,
@@ -288,8 +288,8 @@
     },
     "Backend Core (Security / Gates / Config)": {
       "count": 25,
-      "lines": 10552,
-      "bytes": 456801
+      "lines": 10562,
+      "bytes": 457046
     },
     "Backend DB (Models / Migrations)": {
       "count": 3,
@@ -307,9 +307,9 @@
       "bytes": 882548
     },
     "Backend Tests & Test Fixtures": {
-      "count": 245,
-      "lines": 88703,
-      "bytes": 3855883
+      "count": 246,
+      "lines": 88773,
+      "bytes": 3858264
     },
     "Benchmark Harness": {
       "count": 45,
@@ -318,13 +318,13 @@
     },
     "Frontend Code (React/TS/JS)": {
       "count": 130,
-      "lines": 44350,
-      "bytes": 1934127
+      "lines": 44354,
+      "bytes": 1934480
     },
     "Frontend Config / Manifests": {
       "count": 62,
-      "lines": 4343,
-      "bytes": 2233787
+      "lines": 4345,
+      "bytes": 2233866
     },
     "Historical Mission Reports (reports/)": {
       "count": 10,
@@ -332,14 +332,14 @@
       "bytes": 41658
     },
     "Maintenance Scripts (scripts/)": {
-      "count": 9,
-      "lines": 4219,
-      "bytes": 185696
+      "count": 10,
+      "lines": 4754,
+      "bytes": 207610
     },
     "Other / Miscellaneous": {
       "count": 478,
-      "lines": 1122443,
-      "bytes": 1257126015
+      "lines": 1123193,
+      "bytes": 1257183391
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -348,13 +348,13 @@
     },
     "Root Documentation (README, Arch)": {
       "count": 127,
-      "lines": 35514,
-      "bytes": 2379107
+      "lines": 35544,
+      "bytes": 2382183
     },
     "Root Python Scripts": {
       "count": 70,
-      "lines": 12043,
-      "bytes": 577658
+      "lines": 12132,
+      "bytes": 581240
     },
     "Root Shell Scripts / CLI": {
       "count": 6,
@@ -374,7 +374,7 @@
     "System Documentation (docs/)": {
       "count": 54,
       "lines": 8512,
-      "bytes": 1726233
+      "bytes": 1726230
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
       "count": 7118,
@@ -16113,8 +16113,8 @@
     ]
   },
   "test_catalog": {
-    "total_test_files": 232,
-    "total_tests": 3074,
+    "total_test_files": 233,
+    "total_tests": 3076,
     "total_test_classes": 227,
     "total_fixtures": 84,
     "total_async_tests": 251,
@@ -38901,6 +38901,37 @@
         "control_mentions": []
       },
       {
+        "file": "test_system_capabilities_and_cors.py",
+        "rel_path": "backend/tests/test_system_capabilities_and_cors.py",
+        "total_tests": 2,
+        "classes": [],
+        "standalone_tests": [
+          {
+            "name": "test_cors_preflight_allows_tenant_headers_and_frontend_ports",
+            "qualified_name": "test_cors_preflight_allows_tenant_headers_and_frontend_ports",
+            "line": 14,
+            "is_async": false
+          },
+          {
+            "name": "test_system_capabilities_endpoint_auth_and_shape",
+            "qualified_name": "test_system_capabilities_endpoint_auth_and_shape",
+            "line": 37,
+            "is_async": false
+          }
+        ],
+        "fixtures": [],
+        "imported_modules": [
+          "__future__",
+          "app.core",
+          "app.db",
+          "app.db.session",
+          "app.main",
+          "fastapi.testclient",
+          "uuid"
+        ],
+        "control_mentions": []
+      },
+      {
         "file": "test_target_classifier.py",
         "rel_path": "backend/tests/test_target_classifier.py",
         "total_tests": 11,
@@ -40650,10 +40681,10 @@
       "rel_path": "README.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 11758,
-      "line_count": 211,
+      "size_bytes": 14834,
+      "line_count": 241,
       "is_binary": false,
-      "sha256": "d844de2fcd5c905e1d3ced7c198d110d49105cb5b4bfac505dd1a962c94ce4fb"
+      "sha256": "067e0621ab7c8d05b398c69362e7aad4e69380d8aff6ace8b2b3f6bfa9423f3a"
     },
     {
       "rel_path": "SECURITY.md",
@@ -43080,10 +43111,10 @@
       "rel_path": "backend/app/core/config.py",
       "category": "Backend Core (Security / Gates / Config)",
       "language": "Python",
-      "size_bytes": 33612,
-      "line_count": 524,
+      "size_bytes": 33857,
+      "line_count": 534,
       "is_binary": false,
-      "sha256": "e0be2aa8a8ccdfcc2bec249dba08e399ca0c45079b53f72ade506224ccdca81a"
+      "sha256": "d6e2e6c00f614ce231a484fe6349f97eeadf7b6261ac5ba68a75646824af6954"
     },
     {
       "rel_path": "backend/app/core/deployment.py",
@@ -43296,10 +43327,10 @@
       "rel_path": "backend/app/main.py",
       "category": "Root Python Scripts",
       "language": "Python",
-      "size_bytes": 22866,
-      "line_count": 470,
+      "size_bytes": 26448,
+      "line_count": 559,
       "is_binary": false,
-      "sha256": "881072184be60fe512eb69599a7f865a3cba71154dc1b455c01c5358989bbb8d"
+      "sha256": "d218aabafc6823a0fb9872faba45db569610c58ff00bbdca866ec702ef2b8f66"
     },
     {
       "rel_path": "backend/app/nexus/__init__.py",
@@ -149601,6 +149632,15 @@
       "sha256": "e63295d898097c0acab8f99506ead6575f3d6481ac207dc5f830f81f3014cb3f"
     },
     {
+      "rel_path": "backend/tests/test_system_capabilities_and_cors.py",
+      "category": "Backend Tests & Test Fixtures",
+      "language": "Python",
+      "size_bytes": 2381,
+      "line_count": 70,
+      "is_binary": false,
+      "sha256": "0c7ee090d625fd2defa2110db032809964e1cf1e1cf97706a40fd307b3e7e5ec"
+    },
+    {
       "rel_path": "backend/tests/test_target_classifier.py",
       "category": "Backend Tests & Test Fixtures",
       "language": "Python",
@@ -150889,12 +150929,12 @@
     },
     {
       "rel_path": "cyberai-frontend/index.html",
-      "category": "Frontend Assets / Styling",
+      "category": "Frontend Config / Manifests",
       "language": "HTML",
       "size_bytes": 931,
       "line_count": 17,
       "is_binary": false,
-      "sha256": "57c1ec2c0dabe6d641cffb9672b5475164e15d365cb3c76254ae766bc266906f"
+      "sha256": "3ccb11765303d81c2712ae751eafecddd9f26533c87b923b27d02dd141113f0b"
     },
     {
       "rel_path": "cyberai-frontend/nginx.conf",
@@ -151350,10 +151390,10 @@
       "rel_path": "cyberai-frontend/src/components/AutomationEngine.tsx",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript (React)",
-      "size_bytes": 13093,
-      "line_count": 247,
+      "size_bytes": 13520,
+      "line_count": 265,
       "is_binary": false,
-      "sha256": "f28a4a769f035d68142acaea2f1f348ad60d8da4b12f2ab179c305e05f700563"
+      "sha256": "953648c4e03e8d7f3d4964b990d40659600427da735a6e79e75dbacf8ae67147"
     },
     {
       "rel_path": "cyberai-frontend/src/components/BlacklistTable.tsx",
@@ -151431,10 +151471,10 @@
       "rel_path": "cyberai-frontend/src/components/CommandCenter.tsx",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript (React)",
-      "size_bytes": 16790,
+      "size_bytes": 16859,
       "line_count": 445,
       "is_binary": false,
-      "sha256": "d1f3725221b1e5d6912ac92018aa2d66ff1e05032469415a53e9f4752853ccee"
+      "sha256": "c3422e93a63d50246032db42c4d706fc7c9c19ab9cdc1484f6e9017735583a9d"
     },
     {
       "rel_path": "cyberai-frontend/src/components/CommandPalette.tsx",
@@ -151449,10 +151489,10 @@
       "rel_path": "cyberai-frontend/src/components/ConfigModal.tsx",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript (React)",
-      "size_bytes": 53716,
-      "line_count": 1215,
+      "size_bytes": 53609,
+      "line_count": 1214,
       "is_binary": false,
-      "sha256": "78d463f46b6003fb2e29ff9d3f48d59ac52eaef3ec1c33e435e032a7c25adc84"
+      "sha256": "3a1547b250d9e78765080f4f39e2ad26cac5fe5c147bde10c30dd10028a5e444"
     },
     {
       "rel_path": "cyberai-frontend/src/components/ConfirmDialog.tsx",
@@ -151611,10 +151651,10 @@
       "rel_path": "cyberai-frontend/src/components/LoginScreen.tsx",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript (React)",
-      "size_bytes": 4642,
-      "line_count": 104,
+      "size_bytes": 4690,
+      "line_count": 106,
       "is_binary": false,
-      "sha256": "9f4a5506191f9b8121d565f19a6e76f6b5ac52f0e03a63047dab0ab9a29c2ca1"
+      "sha256": "0fb714eb9582e81d3590c6faa6e0861ed53e4eb5bdf7031a844ef20ee581277c"
     },
     {
       "rel_path": "cyberai-frontend/src/components/MissionCenterPanel.tsx",
@@ -151800,10 +151840,10 @@
       "rel_path": "cyberai-frontend/src/components/SocDashboard.tsx",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript (React)",
-      "size_bytes": 34272,
-      "line_count": 730,
+      "size_bytes": 35071,
+      "line_count": 743,
       "is_binary": false,
-      "sha256": "a74dcdd1239b283f3451800b8ffe7db9af1f359e844c30ffb73174dab5e9580d"
+      "sha256": "ed8aa5549ea2a09573ac12e05467535337aabc5a508c94e266eebc2c769d7ff0"
     },
     {
       "rel_path": "cyberai-frontend/src/components/SocMetrics.tsx",
@@ -151935,10 +151975,10 @@
       "rel_path": "cyberai-frontend/src/hooks/useApi.ts",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript",
-      "size_bytes": 24876,
-      "line_count": 725,
+      "size_bytes": 24957,
+      "line_count": 726,
       "is_binary": false,
-      "sha256": "db9e904b0a0061790cbb06c44ad7658c852a56eeb9d876c5948ab17dd422ae2c"
+      "sha256": "7e5a6a6c9bd22456a71f0704fb99b250603817fd195d3efe06b40c2ebe8b560f"
     },
     {
       "rel_path": "cyberai-frontend/src/hooks/useMissionState.ts",
@@ -151971,19 +152011,19 @@
       "rel_path": "cyberai-frontend/src/main.tsx",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript (React)",
-      "size_bytes": 1897,
-      "line_count": 61,
+      "size_bytes": 2065,
+      "line_count": 66,
       "is_binary": false,
-      "sha256": "d0f3a6d1961dc4685fe66a18d2cbbc99d760d93deae9eb482fffe0eedfa5b64c"
+      "sha256": "596e856f927c17e66c7170a1512607e80856d64773896a8af39bf59e4356c7e9"
     },
     {
       "rel_path": "cyberai-frontend/src/services/api.ts",
       "category": "Frontend Code (React/TS/JS)",
       "language": "TypeScript",
-      "size_bytes": 76872,
-      "line_count": 2255,
+      "size_bytes": 75740,
+      "line_count": 2221,
       "is_binary": false,
-      "sha256": "963bf630fe6adeccf1eb1d31f504ef3b3dde4cd7331d8567b0932bc610f4633f"
+      "sha256": "ad660a9a6675fe82960995fb0d32706ead9b8294535cdeb3e79d74427d70d821"
     },
     {
       "rel_path": "cyberai-frontend/src/test/setup.js",
@@ -152124,10 +152164,10 @@
       "rel_path": "cyberai-frontend/vite.config.js",
       "category": "Frontend Config / Manifests",
       "language": "JavaScript",
-      "size_bytes": 604,
-      "line_count": 30,
+      "size_bytes": 683,
+      "line_count": 32,
       "is_binary": false,
-      "sha256": "357570adc245155913491c1c2d23961307bce4badb1b26e5ed21fe2159b9d23a"
+      "sha256": "91993463a0140346d4d71f85c9b4d18363aa01a5999b0f5176bdc3bca29a1ebc"
     },
     {
       "rel_path": "cyberai.db",
@@ -152250,10 +152290,10 @@
       "rel_path": "docs/RELEASE_ACCEPTANCE_REGISTRY.json",
       "category": "System Documentation (docs/)",
       "language": "JSON Data",
-      "size_bytes": 29218,
+      "size_bytes": 29215,
       "line_count": 757,
       "is_binary": false,
-      "sha256": "da4571b2b1bc5d40b4460bd2c9b19a3873e941369996a5eb2303886a6e20207e"
+      "sha256": "3d7b6a537c16d7566d5fb394ebbf83b452d6665f4ed59801f1e69f7068e50b42"
     },
     {
       "rel_path": "docs/RELEASE_ACCEPTANCE_REPORT.md",
@@ -153174,6 +153214,15 @@
       "sha256": "509fc4e4903b6c6de36b30fc8d573e81d762a98e5b00167887077be29edfb28c"
     },
     {
+      "rel_path": "scripts/e2e_browser_audit.py",
+      "category": "Maintenance Scripts (scripts/)",
+      "language": "Python",
+      "size_bytes": 21914,
+      "line_count": 535,
+      "is_binary": false,
+      "sha256": "2d7435ef417d747a5ecb2545b52bdf919a75614c4b87bb65b14e4ea7b65fc535"
+    },
+    {
       "rel_path": "scripts/living_doc.py",
       "category": "Maintenance Scripts (scripts/)",
       "language": "Python",
@@ -153249,10 +153298,10 @@
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45469933,
-      "line_count": 547608,
+      "size_bytes": 45527309,
+      "line_count": 548358,
       "is_binary": false,
-      "sha256": "3f82085b7312e7df0c0ad323bc9b6ed5ec0a782d520e483ce0f98568b323b19c"
+      "sha256": "febe5eb2a8b6e480a0cc15bbf44999c41fb79c726e9b5c5e919dfc24d2471efa"
     },
     {
       "rel_path": "sitayeb.txt",

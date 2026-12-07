@@ -2,17 +2,17 @@
   "requirement_id": "REQ-NET-01",
   "verification_level": "unit",
   "verification_command": "python3 -m unittest backend/tests/test_usq3_docker_failure.py backend/tests/test_p4a_network_state_policy.py",
-  "executed_at": "2026-12-07T13:07:13.940094+00:00",
-  "source_revision": "34f4ec24964a2ec920fe5e96fb132e423dbf1fa6",
+  "executed_at": "2026-12-07T13:39:34.357158+00:00",
+  "source_revision": "a2596b5275a2bcf9865e12df70cba1ea3b75fe7d",
   "source_fingerprints": {
     "backend/app/core/exec_gate.py": "f901ee9f82cef79d7339dff12b3823e0f4e09596c6af055c90e51c02c0ae270b"
   },
-  "duration_sec": 1.254,
+  "duration_sec": 1.468,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 4,
   "assertions_verified": true,
-  "output_summary": "Ran 4 tests in 0.792s | OK | <sys>:0: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fc829cdcd60>",
+  "output_summary": "Ran 4 tests in 0.925s | OK | <sys>:0: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f29f7e5cd60>",
   "environment": {
     "os": "Linux",
     "python": "3.13"

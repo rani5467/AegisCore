@@ -847,8 +847,8 @@ export default function ConfigModal({
                             updates.hexstrikePrimaryModel = 'openrouter/nvidia/nemotron-3.5-lightning:free';
                           }
                         } else if (mode.id === 'gemini') {
-                          updates.hexstrikePrimaryModel = 'gemini/gemini-3.8-flash';
-                          updates.geminiModel = 'gemini-3.8-flash';
+                          updates.hexstrikePrimaryModel = 'gemini/gemini-2.5-flash';
+                          updates.geminiModel = 'gemini-2.5-flash';
                         } else if (mode.id === 'deepseek') {
                           updates.hexstrikePrimaryModel = 'deepseek/deepseek-chat';
                         }
@@ -947,11 +947,10 @@ export default function ConfigModal({
                         <>
                           {local.hexstrikeMode === 'gemini' && (
                             <>
-                              <option value="gemini/gemini-3.8-flash">Gemini 3.8 Flash (Active &amp; Fastest)</option>
-                              <option value="gemini/gemini-3.1-pro-preview">Gemini 3.1 Pro (Flagship)</option>
-                              <option value="gemini/gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite</option>
-                              <option value="gemini/gemini-3-pro-preview">Gemini 3.0 Pro (Stable)</option>
-                              <option value="gemini/gemini-1.5-flash-latest">Gemini 1.5 Flash (Compatibility)</option>
+                              <option value="gemini/gemini-2.5-flash">Gemini 2.5 Flash (Fast &amp; Stable)</option>
+                              <option value="gemini/gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite (Preview)</option>
+                              <option value="gemini/gemini-2.5-pro">Gemini 2.5 Pro (Flagship Reasoning)</option>
+                              <option value="gemini/gemini-3.1-pro-preview">Gemini 3.1 Pro (Preview)</option>
                             </>
                           )}
                           {local.hexstrikeMode === 'deepseek' && (

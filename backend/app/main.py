@@ -1,7 +1,7 @@
 import os
 import logging
 from pathlib import Path
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -375,6 +375,95 @@ async def health_check():
         "engine": "NEXUS v4.1",
         # P0-5: the effective deployment mode must be observable, not silent
         "mode": _unrestricted_status(getattr(config, "HEXSTRIKE_UNRESTRICTED_MODE", False)),
+    }
+
+
+@app.get("/api/v1/system/capabilities")
+async def get_system_capabilities(user=Depends(auth.get_current_user)):
+    """Report live host binary, browser sidecar, and LLM provider readiness across domains."""
+    import shutil
+
+    ghidra_install = Path(os.environ.get("GHIDRA_INSTALL_DIR", "/usr/share/ghidra"))
+    ghidra_headless = (
+        shutil.which("analyzeHeadless") is not None
+        or (ghidra_install / "support" / "analyzeHeadless").is_file()
+    )
+    binaries = {
+        "nmap": shutil.which("nmap") is not None,
+        "sqlmap": shutil.which("sqlmap") is not None,
+        "nuclei": shutil.which("nuclei") is not None,
+        "nikto": shutil.which("nikto") is not None,
+        "gobuster": shutil.which("gobuster") is not None,
+        "ffuf": shutil.which("ffuf") is not None,
+        "hydra": shutil.which("hydra") is not None,
+        "john": shutil.which("john") is not None,
+        "hashcat": shutil.which("hashcat") is not None,
+        "tshark": shutil.which("tshark") is not None,
+        "suricata": shutil.which("suricata") is not None,
+        "iptables": shutil.which("iptables") is not None,
+        "aircrack_ng": shutil.which("aircrack-ng") is not None,
+        "sherlock": shutil.which("sherlock") is not None,
+        "theharvester": shutil.which("theHarvester") is not None,
+        "docker": shutil.which("docker") is not None,
+        "chromium": (
+            shutil.which("chromium")
+            or shutil.which("chromium-browser")
+            or shutil.which("google-chrome")
+        ) is not None,
+        "binutils": all(shutil.which(b) is not None for b in ("objdump", "readelf", "nm")),
+        "ghidra_headless": ghidra_headless,
+    }
+    sidecar_url = os.environ.get("AEGISCORE_BROWSER_SIDECAR_URL") or getattr(
+        config, "AEGISCORE_BROWSER_SIDECAR_URL", ""
+    )
+    llm_configured = {
+        "gemini": bool(getattr(config, "GEMINI_API_KEY", "")),
+        "openrouter": bool(
+            getattr(config, "OPENROUTER_API_KEY", "")
+            or getattr(config, "HEXSTRIKE_CLOUD_API_KEY", "")
+        ),
+        "anthropic": bool(getattr(config, "ANTHROPIC_API_KEY", "")),
+        "openai": bool(os.environ.get("OPENAI_API_KEY", "")),
+        "deepseek": bool(getattr(config, "DEEPSEEK_API_KEY", "")),
+    }
+    domains = {
+        "core_nexus": {
+            "status": "ready" if any(llm_configured.values()) else "degraded_deterministic_only"
+        },
+        "recon_and_web": {
+            "status": (
+                "ready"
+                if binaries["nmap"] and (binaries["nuclei"] or binaries["ffuf"])
+                else "degraded_missing_binary"
+            )
+        },
+        "reverse_engineering": {
+            "status": (
+                "ready"
+                if binaries["ghidra_headless"]
+                else ("degraded_binutils_only" if binaries["binutils"] else "unavailable")
+            )
+        },
+        "browser_probe": {
+            "status": "ready" if (sidecar_url or binaries["chromium"]) else "unavailable",
+            "sidecar_configured": bool(sidecar_url),
+        },
+        "blue_team_containment": {
+            "status": (
+                "ready"
+                if binaries["suricata"] and binaries["iptables"]
+                else "degraded_missing_binary"
+            )
+        },
+        "wireless_iot": {
+            "status": "ready" if binaries["aircrack_ng"] else "degraded_missing_binary"
+        },
+    }
+    return {
+        "status": "operational",
+        "binaries": binaries,
+        "llm_configured": llm_configured,
+        "domains": domains,
     }
 
 # ──────────────────────────────────────────────────────────────────────────────

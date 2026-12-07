@@ -54,6 +54,8 @@ export default function LoginScreen({ onLogin, onSkip, authExpired = false }: Lo
         )}
 
         <input
+          type="text"
+          name="username"
           value={username}
           onChange={e => setUsername(e.target.value)}
           placeholder="Username"

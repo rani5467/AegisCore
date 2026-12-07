@@ -24,6 +24,20 @@ export default function AutomationEngine({ backendOnline }: { backendOnline: boo
   const [schedFreq, setSchedFreq] = useState('manual');
   const [schedTarget, setSchedTarget] = useState('');
 
+  const normalizeList = (raw: any, key: string): any[] => {
+    let val = raw;
+    if (typeof val === 'string') {
+      try {
+        val = JSON.parse(val);
+      } catch {
+        return [];
+      }
+    }
+    if (Array.isArray(val)) return val;
+    if (val && typeof val === 'object' && Array.isArray(val[key])) return val[key];
+    return [];
+  };
+
   useEffect(() => {
     loadWorkflows();
     loadSchedules();
@@ -32,15 +46,19 @@ export default function AutomationEngine({ backendOnline }: { backendOnline: boo
   const loadWorkflows = async () => {
     try {
       const res = await automationListWorkflows();
-      if (res?.workflows) setWorkflows(res.workflows);
-    } catch {}
+      setWorkflows(normalizeList(res?.workflows, 'workflows'));
+    } catch {
+      setWorkflows([]);
+    }
   };
 
   const loadSchedules = async () => {
     try {
       const res = await automationListSchedules();
-      if (res?.tasks) setSchedules(res.tasks);
-    } catch {}
+      setSchedules(normalizeList(res?.tasks, 'tasks'));
+    } catch {
+      setSchedules([]);
+    }
   };
 
   const doRun = useCallback(async () => {
