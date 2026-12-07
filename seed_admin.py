@@ -6,7 +6,16 @@ A password argument is REQUIRED — the weak default is no longer allowed.
 """
 import sys
 import os
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "backend"))
+
+_ROOT = os.path.dirname(os.path.abspath(__file__))
+_VENV_PY = os.path.join(_ROOT, ".venv", "bin", "python")
+if sys.prefix == sys.base_prefix and os.path.isfile(_VENV_PY):
+    try:
+        import sqlalchemy  # noqa: F401
+    except ImportError:
+        os.execv(_VENV_PY, [_VENV_PY] + sys.argv)
+
+sys.path.insert(0, os.path.join(_ROOT, "backend"))
 
 from app.db.session import SessionLocal, engine, Base
 from app.db import models

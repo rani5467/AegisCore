@@ -199,12 +199,19 @@ log_ok "Database migrations applied"
 # --- systemd Service ---
 log_step "Auto-Start (systemd)"
 if [ "$EUID" -eq 0 ] && check_cmd systemctl; then
-    cp deploy/cyberai.service /etc/systemd/system/
+    SERVICE_USER="${AEGISCORE_SERVICE_USER:-${SUDO_USER:-$(id -un)}}"
+    RESOLVED_PYTHON="$(command -v "$PYTHON_BIN" 2>/dev/null || echo "$PYTHON_BIN")"
+    sed \
+      -e "s|__SERVICE_USER__|$SERVICE_USER|g" \
+      -e "s|__REPO_ROOT__|$SCRIPT_DIR|g" \
+      -e "s|__PYTHON_BIN__|$RESOLVED_PYTHON|g" \
+      deploy/cyberai.service > /etc/systemd/system/cyberai.service
+    chmod 644 /etc/systemd/system/cyberai.service
     systemctl daemon-reload
     systemctl enable cyberai.service
-    log_ok "Service installed — starts on boot"
+    log_ok "Service installed for user '$SERVICE_USER' ($RESOLVED_PYTHON) — starts on boot"
 else
-    log_info "Skipping systemd boot service (run manually with $PYTHON_BIN backend/run.py, or install later with sudo)"
+    log_info "Skipping systemd boot service (run manually with $PYTHON_BIN backend/run.py, or run: bash deploy/install-service.sh)"
 fi
 
 # --- CLI ---

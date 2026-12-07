@@ -2,14 +2,14 @@
   "manifest_schema_version": "2.0.0",
   "analyzer_name": "AegisCore Living Documentation Engine",
   "analyzer_version": "1.1.0",
-  "timestamp": "2026-12-07T18:04:30.161270+00:00",
-  "elapsed_seconds": 5.04,
+  "timestamp": "2026-12-07T18:28:39.807056+00:00",
+  "elapsed_seconds": 6.05,
   "repository_root": "/home/kam/Desktop/files (6)",
   "git_provenance": {
-    "head_commit": "8392eaac31896ef3b6561454b2efea870850a016",
+    "head_commit": "631356a20706e4f7bd7a59e9f9b6e2f4131870b5",
     "branch": "main",
     "working_tree_clean": false,
-    "modified_count": 4,
+    "modified_count": 3,
     "untracked_count": 0,
     "deleted_count": 0
   },
@@ -22,9 +22,9 @@
   ],
   "semantic_understanding_notice": "NOTICE: Structural indexing, file cataloging, and AST extraction provide architectural navigation and static inventory. They do not constitute semantic understanding, complete call-graph verification, or proof of runtime application security.",
   "summary": {
-    "total_files": 12792,
-    "total_lines": 2118887,
-    "total_bytes": 1886296785,
+    "total_files": 12797,
+    "total_lines": 2119824,
+    "total_bytes": 1886532557,
     "python_modules_parsed": 1628,
     "classes_discovered": 1137,
     "functions_discovered": 10928,
@@ -40,9 +40,9 @@
   "scan_errors": [],
   "language_breakdown": {
     "Binary Data": {
-      "count": 7116,
+      "count": 7120,
       "lines": 0,
-      "bytes": 344284924
+      "bytes": 344453024
     },
     "CSS": {
       "count": 4,
@@ -86,13 +86,13 @@
     },
     "Log File": {
       "count": 8,
-      "lines": 551379,
-      "bytes": 45726610
+      "lines": 552267,
+      "bytes": 45789889
     },
     "Markdown": {
-      "count": 2577,
-      "lines": 348121,
-      "bytes": 14040903
+      "count": 2578,
+      "lines": 348140,
+      "bytes": 14041382
     },
     "No Extension": {
       "count": 774,
@@ -141,8 +141,8 @@
     },
     "Other (.jsonl)": {
       "count": 50,
-      "lines": 131537,
-      "bytes": 108109065
+      "lines": 131541,
+      "bytes": 108111920
     },
     "Other (.key)": {
       "count": 1,
@@ -241,8 +241,8 @@
     },
     "Python": {
       "count": 1628,
-      "lines": 443297,
-      "bytes": 18055695
+      "lines": 443316,
+      "bytes": 18056328
     },
     "Shell / CLI": {
       "count": 1,
@@ -251,8 +251,8 @@
     },
     "Shell Script": {
       "count": 9,
-      "lines": 599,
-      "bytes": 20105
+      "lines": 606,
+      "bytes": 20531
     },
     "TypeScript": {
       "count": 17,
@@ -327,9 +327,9 @@
       "bytes": 2234615
     },
     "Historical Mission Reports (reports/)": {
-      "count": 10,
-      "lines": 670,
-      "bytes": 41658
+      "count": 11,
+      "lines": 688,
+      "bytes": 42049
     },
     "Maintenance Scripts (scripts/)": {
       "count": 10,
@@ -338,8 +338,8 @@
     },
     "Other / Miscellaneous": {
       "count": 478,
-      "lines": 1124450,
-      "bytes": 1257279113
+      "lines": 1125342,
+      "bytes": 1257345247
     },
     "Root Configuration & Environment": {
       "count": 2,
@@ -348,18 +348,18 @@
     },
     "Root Documentation (README, Arch)": {
       "count": 127,
-      "lines": 35599,
-      "bytes": 2386143
+      "lines": 35600,
+      "bytes": 2386231
     },
     "Root Python Scripts": {
       "count": 70,
-      "lines": 12142,
-      "bytes": 581879
+      "lines": 12161,
+      "bytes": 582512
     },
     "Root Shell Scripts / CLI": {
       "count": 6,
-      "lines": 428,
-      "bytes": 13855
+      "lines": 435,
+      "bytes": 14281
     },
     "Skills Library (Doc / Data / Rules)": {
       "count": 3146,
@@ -377,9 +377,9 @@
       "bytes": 1726230
     },
     "Vector DB Embeddings (ChromaDB .bin)": {
-      "count": 7118,
+      "count": 7122,
       "lines": 0,
-      "bytes": 583073532
+      "bytes": 583241632
     }
   },
   "routes": {
@@ -83490,10 +83490,10 @@
       "rel_path": "backend/logs/ai_traces.jsonl",
       "category": "Other / Miscellaneous",
       "language": "Other (.jsonl)",
-      "size_bytes": 5585294,
-      "line_count": 10712,
+      "size_bytes": 5588149,
+      "line_count": 10716,
       "is_binary": false,
-      "sha256": "f0f07307d08518e138b9774841756914f4c2e5abdf0966f1db7cf1f615ba9c8f"
+      "sha256": "6aad90f632494ea1e9d6862a3298cd370a83f510dab9c7281a80f69a98addf20"
     },
     {
       "rel_path": "backend/logs/server.log",
@@ -136452,6 +136452,42 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "rel_path": "backend/nexus_memory/d244480a-bb8b-462c-a563-32b1a3402f4d/data_level0.bin",
+      "category": "Vector DB Embeddings (ChromaDB .bin)",
+      "language": "Binary Data",
+      "size_bytes": 167600,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "ea9ac6972cb4666769a17755f17c5727f676f11a742e9553bf3a21119ab54394"
+    },
+    {
+      "rel_path": "backend/nexus_memory/d244480a-bb8b-462c-a563-32b1a3402f4d/header.bin",
+      "category": "Vector DB Embeddings (ChromaDB .bin)",
+      "language": "Binary Data",
+      "size_bytes": 100,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "a0e81c3b22454233bc12d0762f06dcca48261a75231cf87c79b75e69a6c00150"
+    },
+    {
+      "rel_path": "backend/nexus_memory/d244480a-bb8b-462c-a563-32b1a3402f4d/length.bin",
+      "category": "Vector DB Embeddings (ChromaDB .bin)",
+      "language": "Binary Data",
+      "size_bytes": 400,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "50f0d8e33c16a167bd339257222cbc224f76d6c45de11ba613f83cd9496c9f3b"
+    },
+    {
+      "rel_path": "backend/nexus_memory/d244480a-bb8b-462c-a563-32b1a3402f4d/link_lists.bin",
+      "category": "Vector DB Embeddings (ChromaDB .bin)",
+      "language": "Binary Data",
+      "size_bytes": 0,
+      "line_count": 0,
+      "is_binary": true,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
       "rel_path": "backend/nexus_memory/d25daea8-dfed-4c06-a054-87daf1619a8c/data_level0.bin",
       "category": "Vector DB Embeddings (ChromaDB .bin)",
       "language": "Binary (Embeddings/Data)",
@@ -147993,10 +148029,10 @@
       "rel_path": "backend/run.py",
       "category": "Root Python Scripts",
       "language": "Python",
-      "size_bytes": 2137,
-      "line_count": 54,
+      "size_bytes": 2494,
+      "line_count": 64,
       "is_binary": false,
-      "sha256": "2ff5df873915c5315b514ffa8dedbb298b653721c71c348fd107647f8a5d113c"
+      "sha256": "6cae11c7857f563d667e016403d270aa3eb202fba62bf6b9bc4fe9f5a3d93cda"
     },
     {
       "rel_path": "backend/scripts/re_vulnerability_triage.py",
@@ -153213,10 +153249,10 @@
       "rel_path": "evidence_logs/tenants/00000000-0000-4000-8000-__00000000-0000-4000-8000-__8b07dbc97d6f9d3e/evidence_log.md",
       "category": "Root Documentation (README, Arch)",
       "language": "Markdown",
-      "size_bytes": 3803,
-      "line_count": 19,
+      "size_bytes": 3891,
+      "line_count": 20,
       "is_binary": false,
-      "sha256": "da5956923bc75c18e6b5cdb1fe8f282db7e8daad77978f553a64ae08a99afb5a"
+      "sha256": "5e00a385f63a084775e4dcb016f1843997e70677b00e7f3bbf14c8c76c689ab3"
     },
     {
       "rel_path": "evidence_logs/tenants/53ec5318-753a-418c-80a5-__a83b55fa-e3dc-4988-8a25-__61a14ab9b6b4e014/evidence_log.md",
@@ -153249,10 +153285,10 @@
       "rel_path": "install.sh",
       "category": "Root Shell Scripts / CLI",
       "language": "Shell Script",
-      "size_bytes": 7978,
-      "line_count": 223,
+      "size_bytes": 8404,
+      "line_count": 230,
       "is_binary": false,
-      "sha256": "9b1debb998e45c893a686b0ae073fe3efb2deeedfc3208130bf5647351a70034"
+      "sha256": "845c2d6113f45482689d526a2627f5c353823f5e9b6c84f61b4d2fc76a66ebef"
     },
     {
       "rel_path": "opencode.json",
@@ -153379,6 +153415,15 @@
       "line_count": 23,
       "is_binary": false,
       "sha256": "a80f11eefb05df7de79c26fb6c62416e13ee03ac6e0ecd42dd87f94e6af64d43"
+    },
+    {
+      "rel_path": "reports/tenants/00000000-0000-4000-8000-__00000000-0000-4000-8000-__8b07dbc97d6f9d3e/report_20261207_181305_cb663d.md",
+      "category": "Historical Mission Reports (reports/)",
+      "language": "Markdown",
+      "size_bytes": 391,
+      "line_count": 18,
+      "is_binary": false,
+      "sha256": "adb3174ee98e2a609a5567c5840eefba2031fe29aa0a559765494cf2b79cf7c4"
     },
     {
       "rel_path": "requirements.txt",
@@ -153717,19 +153762,19 @@
       "rel_path": "seed_admin.py",
       "category": "Root Python Scripts",
       "language": "Python",
-      "size_bytes": 1936,
-      "line_count": 51,
+      "size_bytes": 2212,
+      "line_count": 60,
       "is_binary": false,
-      "sha256": "031d088c5a0ebfcb994f0c020ae97bc5fd8cb3e0716129db664ad99c338c1d98"
+      "sha256": "43850abb7b629e194635d8f3b2c3055d47dd2daf07bb1d857d1698fb831de17c"
     },
     {
       "rel_path": "server.log",
       "category": "Other / Miscellaneous",
       "language": "Log File",
-      "size_bytes": 45623031,
-      "line_count": 549615,
+      "size_bytes": 45686310,
+      "line_count": 550503,
       "is_binary": false,
-      "sha256": "5fe4388a41691241cfeea0f73fd3b2a76f1f92ef3bd9568e0a3a75a6c82e0cc6"
+      "sha256": "70fa5a32364104d46c1e286a047c5eb0d08511722862c128842d48e6fc9399e4"
     },
     {
       "rel_path": "sitayeb.txt",

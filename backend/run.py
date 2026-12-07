@@ -4,6 +4,16 @@ import socket
 import subprocess
 import sys
 import time
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_VENV_PY = os.path.join(_REPO_ROOT, ".venv", "bin", "python")
+if sys.prefix == sys.base_prefix and os.path.isfile(_VENV_PY):
+    try:
+        import uvicorn  # noqa: F401
+        import fastapi  # noqa: F401
+    except ImportError:
+        os.execv(_VENV_PY, [_VENV_PY] + sys.argv)
+
 import uvicorn
 from app.core import config
 
