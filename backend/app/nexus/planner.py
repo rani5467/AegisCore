@@ -2667,6 +2667,7 @@ class Planner:
             _tool_window = min(_nominal_timeout, _avail_window)
             exec_request.timeout = int(max(1, _tool_window))
             _hb = asyncio.create_task(_step_heartbeat())
+            _t_exec_wall_start = time.monotonic()
             try:
                 result = await asyncio.wait_for(
                     exec_gate(exec_request, callback=_tool_stream_cb),
@@ -2682,7 +2683,10 @@ class Planner:
                 }
             finally:
                 _hb.cancel()
+            _exec_wall_secs = round(max(0.0, time.monotonic() - _t_exec_wall_start), 3)
             result = result or {}
+            if not any(result.get(k) for k in ("execution_time", "duration_seconds", "elapsed_seconds", "duration")) and _exec_wall_secs > 0:
+                result["duration_seconds"] = _exec_wall_secs
             outcome = outcome_from_result(result, argv=argv,
                                           target=state.target or "",
                                           risk_class="unknown", source="planner")
@@ -2835,7 +2839,15 @@ class Planner:
                         state, "js_bundles_mined", []):
                     state.js_bundles_mined.append(url)
 
-        exec_time = float(result.get("execution_time") or result.get("duration") or 0.0)
+        exec_time = float(
+            result.get("execution_time")
+            or result.get("duration_seconds")
+            or result.get("elapsed_seconds")
+            or result.get("duration")
+            or 0.0
+        )
+        if step.outcome is not None and "duration_seconds" not in step.outcome and exec_time > 0:
+            step.outcome["duration_seconds"] = round(exec_time, 3)
         # P17: vault capture from successful auth-style responses (same-host
         # session material; excluded from all serialization).
         try:
@@ -2918,8 +2930,10 @@ class Planner:
                     from app.nexus.router import ProviderTemporaryFailure
                     obs_msg = str(obs_exc).lower()
                     if (
-                        isinstance(obs_exc, ProviderTemporaryFailure)
+                        isinstance(obs_exc, (ProviderTemporaryFailure, TimeoutError, asyncio.TimeoutError))
                         or "currently in cooldown" in obs_msg
+                        or "timed out" in obs_msg
+                        or "timeout" in obs_msg
                         or "serviceunavailable" in obs_msg
                         or "unavailable" in obs_msg
                         or "503" in obs_msg
@@ -4256,6 +4270,22 @@ class Planner:
                         )
                         return False
 
+                # 2b. Guided benchmark that already finished all planned steps finalizes cleanly
+                # instead of appending redundant fallback work items or looping on cooldown.
+                if (
+                    getattr(state, "benchmark_profile", "") == "juice_shop_10m"
+                    and state.steps
+                    and state.current_step >= len(state.steps)
+                ):
+                    logger.info(
+                        "Guided benchmark completed all %d steps; finalizing despite reflection provider cooldown (%s).",
+                        len(state.steps),
+                        primary_failure,
+                    )
+                    state.status = "complete"
+                    state.stopped_reason = "objective_achieved"
+                    return True
+
                 # 3. Check persisted eligible work items (prioritizing specific application endpoints e.g. port 8820 /learn/login_form.php)
                 from app.nexus.work_item import get_eligible_work_items, work_item_to_step, mark_work_item_status
                 eligible_items = get_eligible_work_items(state)
@@ -4309,20 +4339,7 @@ class Planner:
                         state.empty_reflection_streak = 0
                         return False
 
-                # 7. Guided benchmark that finished all planned steps finalizes cleanly instead of failing/blocking
-                if (
-                    getattr(state, "benchmark_profile", "") == "juice_shop_10m"
-                    and state.steps
-                    and state.current_step >= len(state.steps)
-                ):
-                    logger.info(
-                        "Guided benchmark completed all %d steps; finalizing despite reflection provider cooldown (%s).",
-                        len(state.steps),
-                        primary_failure,
-                    )
-                    return True
-
-                # 8. Explicit resumable BLOCKED state when neither provider nor deterministic planner can select an action
+                # 7. Explicit resumable BLOCKED state when neither provider nor deterministic planner can select an action
                 from app.nexus.stop_reason import record_actual_stop
                 state.stopped_reason = "provider_unavailable_resumable"
                 state.terminal_classification = "BLOCKED"

@@ -91,22 +91,42 @@ async def observe(step_id: int, tool: str, command: str, output: str,
     prompt = _build_prompt(tool, output, outcome)
     model = _pick_model()
     effective_strict = is_benchmark_mode() if strict_model is None else bool(strict_model)
+    import asyncio as _aio
+    from app.core import config as _core_cfg
+    _obs_timeout = float(getattr(_core_cfg, "AI_COMPLETION_TIMEOUT", 90.0) or 90.0)
+    if effective_strict:
+        _obs_timeout = min(_obs_timeout, 20.0)
     findings = []
     try:
-        validated = await generate_validated(
-            model, prompt, ObserverFindings,
-            max_retries=1,
-            **optional_strict_kwargs(generate_validated, effective_strict),
+        validated = await _aio.wait_for(
+            generate_validated(
+                model, prompt, ObserverFindings,
+                max_retries=1,
+                **optional_strict_kwargs(generate_validated, effective_strict),
+            ),
+            timeout=_obs_timeout,
         )
         findings = validated.findings
+    except _aio.TimeoutError as exc:
+        raise ProviderTemporaryFailure(
+            f"Observer inference timed out after {_obs_timeout:.1f}s"
+        ) from exc
     except Exception as e:
-        if is_fail_closed_routing_error(e) or isinstance(e, ProviderTemporaryFailure) or "currently in cooldown" in str(e).lower():
+        if (
+            is_fail_closed_routing_error(e)
+            or isinstance(e, (ProviderTemporaryFailure, TimeoutError))
+            or "currently in cooldown" in str(e).lower()
+            or "timed out" in str(e).lower()
+        ):
             raise
-        response = await generate_ai_response(
-            model,
-            prompt,
-            format_type="json",
-            **optional_strict_kwargs(generate_ai_response, effective_strict),
+        response = await _aio.wait_for(
+            generate_ai_response(
+                model,
+                prompt,
+                format_type="json",
+                **optional_strict_kwargs(generate_ai_response, effective_strict),
+            ),
+            timeout=_obs_timeout,
         )
         try:
             findings_data = json.loads(response)

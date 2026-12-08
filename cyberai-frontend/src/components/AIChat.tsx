@@ -723,6 +723,7 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
       </div>
 
       {/* Distinct Assistant Availability / Permission States */}
+      <div className={isFullscreen ? 'max-w-4xl mx-auto w-full shrink-0' : 'shrink-0'}>
       {isOffline && (
         <div
           data-testid="nexus-offline-banner"
@@ -783,13 +784,13 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
       {/* Stage Boundary Telemetry Strip */}
       {stageEvents.length > 0 && (
         <div className="mx-4 mt-2 px-3 py-1.5 rounded-lg bg-black/30 border border-slate-800/70 flex items-center gap-2 overflow-x-auto custom-scrollbar shrink-0">
-          {stageEvents.slice(0, 4).map((se) => (
+          {stageEvents.slice(0, isFullscreen ? 8 : 4).map((se) => (
             <span
               key={se.dedupKey}
               className={`px-2 py-0.5 rounded border text-[9px] font-mono whitespace-nowrap ${STAGE_STYLE_MAP[se.category] || STAGE_STYLE_MAP.status}`}
               title={se.summary}
             >
-              {se.stageLabel}: {se.summary.slice(0, 32)}
+              {se.stageLabel}: {se.summary.slice(0, isFullscreen ? 48 : 32)}
             </span>
           ))}
         </div>
@@ -841,6 +842,7 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
           </div>
         </div>
       )}
+      </div>
 
       <div onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar relative">
         <div className={isFullscreen ? 'max-w-4xl mx-auto w-full space-y-6' : 'space-y-6'}>
@@ -857,7 +859,7 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
                 transition={{ duration: 0.25, ease: 'easeOut' }}
                 className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
               >
-                <div className="flex items-center justify-between w-full max-w-[95%] mb-1 px-1">
+                <div className={`flex items-center gap-3 max-w-[95%] mb-1 px-1 ${m.role === 'user' ? 'justify-end' : 'justify-between w-full'}`}>
                   <div className="flex items-center gap-2">
                     {m.role === 'ai' && <Brain className="w-3 h-3 text-purple-400" />}
                     <span className="text-[10px] font-bold text-text-dim uppercase tracking-widest">
@@ -884,14 +886,14 @@ const AIChat: React.FC<AIChatProps> = ({ call, model, config, backendOnline, wsC
                 </div>
 
                 <div
-                  className={`max-w-[95%] p-5 rounded-2xl text-[15px] leading-relaxed relative group ${
+                  className={`max-w-[95%] min-w-0 p-5 rounded-2xl text-[15px] leading-relaxed relative group ${
                     m.role === 'user'
                       ? 'bg-nexus-blue text-white shadow-lg shadow-nexus-blue/10'
                       : 'bg-panel/60 border border-slate-800/80 text-text-main shadow-xl hover:shadow-0'
                   }`}
                   style={m.role === 'ai' ? { boxShadow: '0 0 20px rgba(155,89,255,0.06), 0 4px 20px rgba(0,0,0,0.2)' } : {}}
                 >
-                  <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(m.text) }} />
+                  <div className="overflow-x-auto max-w-full custom-scrollbar" dangerouslySetInnerHTML={{ __html: sanitizeHtml(m.text) }} />
 
                   {isReportCard && (
                     <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-end gap-2">

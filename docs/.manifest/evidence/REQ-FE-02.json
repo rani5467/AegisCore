@@ -2,14 +2,14 @@
   "requirement_id": "REQ-FE-02",
   "verification_level": "integration",
   "verification_command": "cd cyberai-frontend && npm test -- --run",
-  "executed_at": "2026-12-07T19:30:38.462714+00:00",
-  "source_revision": "2a7a0befdbdb6230e521b6ad4c573b5c7d7ed1ed",
+  "executed_at": "2026-12-08T09:54:40.274100+00:00",
+  "source_revision": "44221d14cf2221d148e3a918dea2e2d8a347f73d",
   "source_fingerprints": {
     "cyberai-frontend/src/App.tsx": "de2bd36df6b19d1091695a733fb7fa73b113eac70b0a073dc0b2519e5b485709",
     "cyberai-frontend/src/__tests__/e2eFlows.test.jsx": "18da2bd1d81bd4034cc0175e23fdfd276eda14c0fa6294b1e9643a047abd36b3",
     "cyberai-frontend/src/__tests__/missionReducer.test.js": "7b6fe87e0dc2ba151830a5e666b46c9d49b6897b797f596825b720554a40dfba"
   },
-  "duration_sec": 92.442,
+  "duration_sec": 50.977,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 36,

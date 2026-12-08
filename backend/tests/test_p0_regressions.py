@@ -353,15 +353,31 @@ def test_guided_benchmark_reflect_finishes_cleanly_on_cooldown():
         raise RuntimeError("Requested strict model 'gemini/gemini-3.1-flash-lite-preview' is currently in cooldown.")
 
     with patch("app.nexus.planner.generate_validated", new=_raise_cooldown), \
-         patch("app.nexus.planner._pending_validation", return_value=None), \
-         patch("app.nexus.planner.pending_validation_candidates", return_value=[]), \
-         patch("app.nexus.planner.cheap_validation_probe", return_value=None), \
-         patch("app.nexus.work_item.get_eligible_work_items", return_value=[]), \
-         patch("app.nexus.service_inventory.has_unassessed_services", return_value=False), \
+         patch("app.nexus.work_item.get_eligible_work_items", return_value=[{"id": "wi-login", "hypothesis": "auth_bypass", "target": "127.0.0.1:3000", "port": 3000, "application_path": "/login"}]), \
          patch("app.api.ws.broadcast", new=AsyncMock()):
         res = asyncio.run(p.reflect(state))
 
     assert res is True
-    assert state.status != "blocked"
+    assert state.status == "complete"
+    assert state.stopped_reason == "objective_achieved"
+    assert len(state.steps) == 1
+
+
+def test_observer_timeout_raises_temporary_failure_without_fallback_call():
+    from app.nexus import observer as observer_mod
+    from app.nexus.router import ProviderTemporaryFailure
+
+    async def _hang(*a, **kw):
+        raise asyncio.TimeoutError("simulated slow model")
+
+    fallback_mock = AsyncMock()
+    with patch("app.nexus.observer.generate_validated", new=_hang), \
+         patch("app.nexus.observer.generate_ai_response", new=fallback_mock):
+        try:
+            asyncio.run(observer_mod.observe(1, "browser_observe", "browser_observe http://127.0.0.1:3000", "HTML output", strict_model=True))
+            assert False, "Expected ProviderTemporaryFailure"
+        except ProviderTemporaryFailure:
+            pass
+    assert fallback_mock.call_count == 0
 
 

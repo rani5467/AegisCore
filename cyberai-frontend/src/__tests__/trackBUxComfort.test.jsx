@@ -212,9 +212,10 @@ describe('Track B — Domain Navigation, Command Palette, Drawer & Onboarding UX
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('ai-agent-panel').getAttribute('data-fullscreen')).toBe('false');
 
-    // Ctrl+Shift+F enters Full Screen AI and renders settings shortcut
+    // Ctrl+Shift+F enters Full Screen AI, surfaces active model pill, and renders settings shortcut
     fireEvent.keyDown(window, { key: 'F', ctrlKey: true, shiftKey: true });
     expect(screen.getByTestId('ai-agent-panel').getAttribute('data-fullscreen')).toBe('true');
+    expect(screen.getByTestId('fullscreen-active-model').textContent).toContain('gemini');
     fireEvent.click(screen.getByRole('button', { name: 'Open Settings from Full Screen' }));
     expect(onOpenModal).toHaveBeenCalledTimes(1);
 

@@ -154,6 +154,10 @@ export default function CommandCenter({
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (agentFullscreen) return;
       e.preventDefault();
+      const prevUserSelect = document.body.style.userSelect;
+      const prevCursor = document.body.style.cursor;
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'col-resize';
       resizingRef.current = { startX: e.clientX, startW: agentWidth };
       const onMove = (ev: MouseEvent) => {
         if (!resizingRef.current) return;
@@ -162,6 +166,8 @@ export default function CommandCenter({
         setAgentWidth(nextW);
       };
       const onUp = () => {
+        document.body.style.userSelect = prevUserSelect;
+        document.body.style.cursor = prevCursor;
         if (resizingRef.current) {
           setAgentWidth((w) => {
             try {
@@ -455,11 +461,13 @@ export default function CommandCenter({
               aria-label="Resize AI Drawer"
               title="Drag to resize AI Assistant width"
               onMouseDown={startResizeDrawer}
-              className="hidden md:block absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-cyan-400/40 active:bg-cyan-400/70 transition-colors z-20"
-            />
+              className="hidden md:flex items-center justify-center group absolute left-0 top-0 bottom-0 w-2 cursor-col-resize hover:bg-cyan-400/20 active:bg-cyan-400/40 transition-colors z-20"
+            >
+              <span className="pointer-events-none w-0.5 h-10 rounded-full bg-slate-600/50 group-hover:bg-cyan-300 transition-colors" />
+            </div>
           )}
           <div className="px-4 py-3 border-b border-white/5 flex flex-wrap justify-between items-center shrink-0 bg-ink/40 gap-2">
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
               <h3 className="font-bold flex items-center gap-2 text-xs uppercase tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-400 truncate">
                 <Zap className="w-4 h-4 text-cyan-400 animate-neural-pulse shrink-0" />
                 Neural Brain: AegisCore
@@ -467,6 +475,15 @@ export default function CommandCenter({
               {agentFullscreen && activeContext?.organization_id && (
                 <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-panel/70 border border-slate-700/70 text-[10px] font-mono text-slate-300">
                   Scope: {activeContext.scope || activeContext.organization_id}
+                </span>
+              )}
+              {agentFullscreen && (config?.hexstrikePrimaryModel || config?.geminiModel || config?.hexstrikeMode) && (
+                <span
+                  data-testid="fullscreen-active-model"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-[10px] font-mono text-cyan-200 max-w-[260px] truncate"
+                  title={config?.hexstrikePrimaryModel || config?.geminiModel || config?.hexstrikeMode}
+                >
+                  Model: {config?.hexstrikePrimaryModel || config?.geminiModel || config?.hexstrikeMode}
                 </span>
               )}
               {agentFullscreen && config?.hexstrikeMode && (
