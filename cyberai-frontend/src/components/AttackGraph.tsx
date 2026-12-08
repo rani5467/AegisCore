@@ -11,8 +11,8 @@ import {
   type NodeProps,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Cpu, Target, AlertTriangle, Shield, Link2 } from 'lucide-react'
-import { getGraphAttack, getGraphChains } from '../services/api'
+import { Cpu, Target, AlertTriangle, Shield, Link2, Download } from 'lucide-react'
+import { getGraphAttack, getGraphChains, getGraphSarif, getGraphTools } from '../services/api'
 import { getApiErrorMessage } from '../utils/apiError'
 
 const PHASE_COLORS: Record<string, string> = {
@@ -168,11 +168,41 @@ export default function AttackGraph({ call }: Props) {
   const viewRef = useRef<'techniques' | 'chains'>('chains')
   viewRef.current = view
   const [loading, setLoading] = useState(true)
+  const [sarifExporting, setSarifExporting] = useState(false)
+  const [mcpToolCount, setMcpToolCount] = useState<number | null>(null)
   const [chainError, setChainError] = useState<string | null>(null)
   const [techniqueError, setTechniqueError] = useState<string | null>(null)
 
   const [nodes, setNodes, onNodesChange] = useNodesState<any>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<any>([])
+
+  useEffect(() => {
+    getGraphTools?.(call)
+      .then((res) => {
+        if (typeof res?.total === 'number') setMcpToolCount(res.total)
+      })
+      .catch(() => {})
+  }, [call])
+
+  const exportSarifFile = async () => {
+    setSarifExporting(true)
+    try {
+      const sarif = await getGraphSarif(call)
+      const blob = new Blob([JSON.stringify(sarif, null, 2)], { type: 'application/sarif+json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `aegiscore-results-${new Date().toISOString().slice(0, 10)}.sarif`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      setTimeout(() => URL.revokeObjectURL(url), 10000)
+    } catch (err) {
+      setChainError(getApiErrorMessage(err, 'SARIF export failed'))
+    } finally {
+      setSarifExporting(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -288,9 +318,27 @@ export default function AttackGraph({ call }: Props) {
     <div className="h-full min-h-[600px] flex flex-col">
       {/* Header */}
       <div className="p-4 border-b border-slate-800/50 shrink-0">
-        <h2 className="text-sm font-black uppercase tracking-widest flex items-center gap-2">
-          <Target className="w-4 h-4 text-nexus-blue" /> Attack Graph
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-black uppercase tracking-widest flex items-center gap-2">
+            <Target className="w-4 h-4 text-nexus-blue" /> Attack Graph
+          </h2>
+          <div className="flex items-center gap-2">
+            {mcpToolCount !== null && (
+              <span className="px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700 text-[10px] font-mono text-slate-300">
+                MCP Tools: {mcpToolCount}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => void exportSarifFile()}
+              disabled={sarifExporting}
+              className="px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 disabled:opacity-50"
+            >
+              <Download className="w-3 h-3" />
+              {sarifExporting ? 'Exporting...' : 'Export SARIF'}
+            </button>
+          </div>
+        </div>
         <div className="flex gap-2 mt-3">
           <button
             onClick={showChains}

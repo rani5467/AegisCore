@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Globe, Zap, Shield, Search, Terminal, Activity, FileSearch, Code, Bug, Power } from 'lucide-react';
-import { runFfuf, runNikto, runSqlmap } from '../services/api';
+import { runFfuf, runGobuster, runNikto, runSqlmap, runWhatweb } from '../services/api';
 import { getApiErrorMessage, notifyFeedback } from '../utils/apiError';
 
 interface WebAttacksProps {
@@ -26,7 +26,7 @@ export default function WebAttacks({ call, backendOnline }: WebAttacksProps) {
   const addLine = (cls: string, text: string) => setTermLines(prev => [...prev, { cls, text }]);
 
   const runTool = async (
-    tool: 'ffuf' | 'nikto' | 'sqlmap',
+    tool: 'ffuf' | 'gobuster' | 'nikto' | 'sqlmap' | 'whatweb',
     extraArgs: Record<string, any> = {},
   ) => {
     const t = target.trim() || '127.0.0.1';
@@ -40,10 +40,14 @@ export default function WebAttacks({ call, backendOnline }: WebAttacksProps) {
       let res: any;
       if (tool === 'ffuf') {
         res = await runFfuf({ target: t, ...extraArgs }, call);
+      } else if (tool === 'gobuster') {
+        res = await runGobuster(t);
       } else if (tool === 'nikto') {
         res = await runNikto({ target: t, ...extraArgs }, call);
       } else if (tool === 'sqlmap') {
         res = await runSqlmap({ target: t, ...extraArgs }, call);
+      } else if (tool === 'whatweb') {
+        res = await runWhatweb(t);
       }
 
       if (typeof res?.output === 'string' && res.output.trim()) {
@@ -124,15 +128,31 @@ export default function WebAttacks({ call, backendOnline }: WebAttacksProps) {
                  </div>
 
                  {mode === 'fuzz' ? (
-                   <button
-                      onClick={() => runTool('ffuf', { wordlist: '/usr/share/seclists/Discovery/Web-Content/common.txt' })}
-                      disabled={busy || !backendOnline}
-                      className="w-full py-4 bg-nexus-blue/20 hover:bg-nexus-blue/30 text-nexus-blue border border-nexus-blue/40 rounded-xl font-black text-xs uppercase tracking-[0.2em] shadow-lg shadow-nexus-blue/10 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
-                   >
-                     <Zap className="w-4 h-4" /> Start FFUF Fuzzing
-                   </button>
+                   <div className="grid grid-cols-1 gap-2">
+                     <button
+                        onClick={() => runTool('ffuf', { wordlist: '/usr/share/seclists/Discovery/Web-Content/common.txt' })}
+                        disabled={busy || !backendOnline}
+                        className="w-full py-3.5 bg-nexus-blue/20 hover:bg-nexus-blue/30 text-nexus-blue border border-nexus-blue/40 rounded-xl font-black text-xs uppercase tracking-[0.2em] shadow-lg shadow-nexus-blue/10 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+                     >
+                       <Zap className="w-4 h-4" /> Start FFUF Fuzzing
+                     </button>
+                     <button
+                        onClick={() => runTool('gobuster')}
+                        disabled={busy || !backendOnline}
+                        className="w-full py-3 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                     >
+                       <FileSearch className="w-3.5 h-3.5" /> Run Gobuster Dir Scan
+                     </button>
+                   </div>
                  ) : (
                    <div className="grid grid-cols-1 gap-2">
+                     <button
+                        onClick={() => runTool('whatweb')}
+                        disabled={busy || !backendOnline}
+                        className="w-full py-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all opacity-90 hover:opacity-100 disabled:opacity-50"
+                     >
+                        <Globe className="w-3.5 h-3.5" /> Fingerprint (WhatWeb)
+                     </button>
                      <button
                         onClick={() => runTool('nikto')}
                         disabled={busy || !backendOnline}

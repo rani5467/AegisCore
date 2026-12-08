@@ -338,6 +338,13 @@ export default function StrixTools({ backendOnline }: { backendOnline: boolean }
             </span>
             <span>•</span>
             <span className="text-slate-500 font-mono text-[10px]">v2.4 Enterprise</span>
+            <span>•</span>
+            <span
+              className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-mono flex items-center gap-1"
+              title="Arbitrary raw Python execution sessions are intentionally disabled by ExecGate security policy."
+            >
+              <Lock className="w-3 h-3" /> ExecGate Locked (No Raw Python)
+            </span>
           </div>
         </div>
 

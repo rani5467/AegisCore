@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { getApiErrorMessage } from '../utils/apiError';
-import { getIntegrationsStatus, getNetworkDevices, triggerNetworkScan } from '../services/api';
+import {
+  getIntegrationsStatus,
+  getNetworkDevices,
+  testWazohConnection,
+  testZabbixConnection,
+  triggerNetworkScan,
+} from '../services/api';
 import { useTenant } from '../context/TenantContext';
 import { Permission, hasPermission } from '../utils/permissions';
 import WorkspaceWhitelistPanel from './WorkspaceWhitelistPanel';
@@ -86,6 +92,21 @@ export default function NetworkMap({ call, backendOnline = true, onAsk }: Networ
   const [integrations, setIntegrations] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [integrationNote, setIntegrationNote] = useState<{ wazoh?: string; zabbix?: string }>({});
+
+  const runIntegrationTest = async (kind: 'wazoh' | 'zabbix') => {
+    setIntegrationNote((prev) => ({ ...prev, [kind]: 'Testing...' }));
+    try {
+      const res = kind === 'wazoh' ? await testWazohConnection() : await testZabbixConnection();
+      setIntegrationNote((prev) => ({
+        ...prev,
+        [kind]: res?.message || (res?.connected ? 'Connected' : 'Unreachable'),
+      }));
+      void fetchIntegrations();
+    } catch (e) {
+      setIntegrationNote((prev) => ({ ...prev, [kind]: getApiErrorMessage(e, 'Connection test failed') }));
+    }
+  };
   const [countdown, setCountdown] = useState(60);
   const [activeTab, setActiveTab] = useState<FilterTab>('ALL');
   const [viewMode, setViewMode] = useState<ViewMode>('GRID');
@@ -431,21 +452,43 @@ export default function NetworkMap({ call, backendOnline = true, onAsk }: Networ
         </div>
 
         <div className="bg-[#0d1b2a] border border-blue-900/40 rounded-lg p-3 min-w-0">
-          <div className="text-[10px] sm:text-[11px] text-blue-400 font-mono uppercase">Wazoh SIEM / EDR</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[10px] sm:text-[11px] text-blue-400 font-mono uppercase">Wazoh SIEM / EDR</div>
+            <button
+              type="button"
+              onClick={() => void runIntegrationTest('wazoh')}
+              className="px-2 py-0.5 rounded bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-[9px] font-mono text-blue-200 uppercase"
+            >
+              Test
+            </button>
+          </div>
           <div className="text-xs font-bold font-mono text-blue-300 mt-1 flex items-center gap-1.5 flex-wrap">
             <span className={`w-2 h-2 rounded-full shrink-0 ${integrations?.wazoh?.connected ? 'bg-emerald-400' : 'bg-slate-500'}`}></span>
             <span className="break-words">{integrations?.wazoh?.status === 'connected' ? 'CONNECTED' : 'STANDALONE MODE'}</span>
           </div>
-          <div className="text-[10px] text-slate-400 font-mono break-words">Modular agent integration</div>
+          <div className="text-[10px] text-slate-400 font-mono break-words">
+            {integrationNote.wazoh || 'Modular agent integration'}
+          </div>
         </div>
 
         <div className="bg-[#0d1b2a] border border-blue-900/40 rounded-lg p-3 min-w-0">
-          <div className="text-[10px] sm:text-[11px] text-blue-400 font-mono uppercase">Zabbix Monitoring</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[10px] sm:text-[11px] text-blue-400 font-mono uppercase">Zabbix Monitoring</div>
+            <button
+              type="button"
+              onClick={() => void runIntegrationTest('zabbix')}
+              className="px-2 py-0.5 rounded bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-[9px] font-mono text-blue-200 uppercase"
+            >
+              Test
+            </button>
+          </div>
           <div className="text-xs font-bold font-mono text-blue-300 mt-1 flex items-center gap-1.5 flex-wrap">
             <span className={`w-2 h-2 rounded-full shrink-0 ${integrations?.zabbix?.connected ? 'bg-emerald-400' : 'bg-slate-500'}`}></span>
             <span className="break-words">{integrations?.zabbix?.status === 'connected' ? 'CONNECTED' : 'STANDALONE MODE'}</span>
           </div>
-          <div className="text-[10px] text-slate-400 font-mono break-words">Modular trigger integration</div>
+          <div className="text-[10px] text-slate-400 font-mono break-words">
+            {integrationNote.zabbix || 'Modular trigger integration'}
+          </div>
         </div>
       </div>
 

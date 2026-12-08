@@ -983,6 +983,14 @@ export async function generateReport(type = 'pentest', target = '192.168.1.0/24'
   });
 }
 
+export async function generatePdfReport(type = 'pentest', target = '127.0.0.1', findings: any[] = [], chat_history: any[] = []): Promise<Blob> {
+  return authFetch(`${API_PREFIX}/dashboard/report/generate-pdf`, {
+    method: 'POST',
+    body: JSON.stringify({ type, target, findings, chat_history }),
+    responseType: 'blob',
+  });
+}
+
 export async function getCurrentConfig(): Promise<any> {
   return authFetch(`${API_PREFIX}/config/current`);
 }
@@ -1995,7 +2003,9 @@ export async function listReports(): Promise<any> {
 }
 
 export async function downloadReportFile(filename: string): Promise<Blob> {
-  return authFetch(`${API_PREFIX}/report/download/${encodeURIComponent(filename)}`);
+  return authFetch(`${API_PREFIX}/report/download/${encodeURIComponent(filename)}`, {
+    responseType: 'blob',
+  });
 }
 
 // ── Phase 8: Workflow Automation ───────────────────────────
@@ -2217,5 +2227,171 @@ export async function listUploadedFiles(): Promise<{ files: any[] }> {
 }
 
 export async function downloadUploadedFile(filename: string): Promise<Blob> {
-  return authFetch(`${API_PREFIX}/upload/download/${encodeURIComponent(filename)}`);
+  return authFetch(`${API_PREFIX}/upload/download/${encodeURIComponent(filename)}`, {
+    responseType: 'blob',
+  });
+}
+
+// ── Benchmark Evaluation & Stability History ───────────────────
+
+export async function getBenchmarkManifest(): Promise<any> {
+  return authFetch(`${API_PREFIX}/benchmark/manifest`);
+}
+
+export async function importBenchmarkRun(payload: {
+  run_id?: string;
+  observations?: any[];
+  tool_call_count?: number;
+  elapsed_seconds?: number;
+}): Promise<any> {
+  return authFetch(`${API_PREFIX}/benchmark/import`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function compareBenchmarkRuns(runs?: any[]): Promise<any> {
+  return authFetch(`${API_PREFIX}/benchmark/compare`, {
+    method: 'POST',
+    body: JSON.stringify(runs ? { runs } : {}),
+  });
+}
+
+export async function getBenchmarkHistory(): Promise<any[]> {
+  return authFetch(`${API_PREFIX}/benchmark/history`);
+}
+
+// ── CVE Deep Intelligence (vuln-intel) ─────────────────────────
+
+export async function getVulnIntelCves(hours = 24, severity = 'HIGH,CRITICAL'): Promise<any> {
+  const qs = formatQueryString({ hours, severity });
+  return authFetch(`${API_PREFIX}/vuln-intel/cves${qs}`);
+}
+
+export async function analyzeVulnIntelCve(cveId: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/vuln-intel/cves/${encodeURIComponent(cveId)}/analyze`);
+}
+
+export async function getVulnIntelExploits(cveId: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/vuln-intel/cves/${encodeURIComponent(cveId)}/exploits`);
+}
+
+export async function getVulnIntelFull(cveId: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/vuln-intel/cves/${encodeURIComponent(cveId)}/full`);
+}
+
+// ── Blue Team Log Analysis, Suricata & Enterprise Integrations ─
+
+export async function analyzeBlueLog(log: string, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/analyze-log`, 'POST', { log });
+}
+
+export async function generateSuricataRule(type: string, target = 'any', caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/suricata-rule`, 'POST', { type, target });
+}
+
+export async function monitorBlueThreat(log: string, caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/blue/monitor`, 'POST', { log });
+}
+
+export async function testWazohConnection(): Promise<any> {
+  return authFetch(`${API_PREFIX}/integrations/wazoh/test`, { method: 'POST' });
+}
+
+export async function testZabbixConnection(): Promise<any> {
+  return authFetch(`${API_PREFIX}/integrations/zabbix/test`, { method: 'POST' });
+}
+
+// ── Graph SARIF & MCP Tool Discovery ───────────────────────────
+
+export async function getGraphSarif(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/graph/sarif`, 'GET');
+}
+
+export async function getGraphTools(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/graph/tools`, 'GET');
+}
+
+// ── Extended OSINT, Red Tool Check & Admin Missions ────────────
+
+export async function osintSubdomains(domain: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/osint/subdomains`, {
+    method: 'POST',
+    body: JSON.stringify({ domain }),
+  });
+}
+
+export async function osintWaf(domain: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/osint/waf`, {
+    method: 'POST',
+    body: JSON.stringify({ domain }),
+  });
+}
+
+export async function osintIdentities(username: string, site?: string, timeout = 15): Promise<any> {
+  return authFetch(`${API_PREFIX}/osint/identities`, {
+    method: 'POST',
+    body: JSON.stringify({ username, ...(site ? { site } : {}), timeout }),
+  });
+}
+
+export async function osintBrowse(url: string, timeoutMs = 15000): Promise<any> {
+  return authFetch(`${API_PREFIX}/osint/browse`, {
+    method: 'POST',
+    body: JSON.stringify({ url, timeout_ms: timeoutMs }),
+  });
+}
+
+export async function osintMission(domain: string, username?: string, includeBrowser = true, browserTimeoutMs = 12000): Promise<any> {
+  return authFetch(`${API_PREFIX}/osint/mission`, {
+    method: 'POST',
+    body: JSON.stringify({
+      domain,
+      ...(username ? { username } : {}),
+      include_browser: includeBrowser,
+      browser_timeout_ms: browserTimeoutMs,
+    }),
+  });
+}
+
+export async function checkRedTool(tool: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/red/tools/check`, {
+    method: 'POST',
+    body: JSON.stringify({ tool }),
+  });
+}
+
+export async function getAllMissions(caller?: ApiCaller): Promise<any> {
+  return invokeEndpoint(caller, `${API_PREFIX}/missions/all`, 'GET');
+}
+
+// ── Workspace Notes CRUD ───────────────────────────────────────
+
+export async function listNotes(params?: { category?: string; tags?: string; search?: string; include_content?: boolean }): Promise<any> {
+  const qs = formatQueryString(params);
+  return authFetch(`${API_PREFIX}/notes/${qs}`);
+}
+
+export async function getNote(noteId: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/notes/${encodeURIComponent(noteId)}`);
+}
+
+export async function createNote(payload: { title: string; content: string; category?: string; tags?: string[] }): Promise<any> {
+  return authFetch(`${API_PREFIX}/notes/`, {
+    method: 'POST',
+    body: JSON.stringify({ category: 'general', tags: [], ...payload }),
+  });
+}
+
+export async function updateNote(noteId: string, payload: { title?: string; content?: string; tags?: string[] }): Promise<any> {
+  return authFetch(`${API_PREFIX}/notes/${encodeURIComponent(noteId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteNote(noteId: string): Promise<any> {
+  return authFetch(`${API_PREFIX}/notes/${encodeURIComponent(noteId)}`, {
+    method: 'DELETE',
+  });
 }

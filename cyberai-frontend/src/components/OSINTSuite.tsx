@@ -1,6 +1,17 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { Globe, Search, List, Users, FileText, ChevronRight, ChevronDown, CheckCircle2, XCircle, Zap, ExternalLink } from 'lucide-react';
-import { osintLookup, osintFull, osintSources, osintCheckSource, osintCrtsh } from '../services/api';
+import { Globe, Search, List, Users, FileText, ChevronRight, ChevronDown, CheckCircle2, XCircle, Zap, ExternalLink, Shield } from 'lucide-react';
+import {
+  osintBrowse,
+  osintCheckSource,
+  osintCrtsh,
+  osintFull,
+  osintIdentities,
+  osintLookup,
+  osintMission,
+  osintSources,
+  osintSubdomains,
+  osintWaf,
+} from '../services/api';
 
 const SOURCE_ICONS: Record<string, string> = {
   shodan: '🌐', censys: '🔍', hibp: '🛡️', crtsh: '📜', hunterio: '📧', builtwith: '🏗️',
@@ -10,6 +21,7 @@ export default function OSINTSuite({ backendOnline }: { backendOnline: boolean }
   const [sources, setSources] = useState<Record<string, any>>({});
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState('');
+  const [username, setUsername] = useState('');
   const [selectedSource, setSelectedSource] = useState('shodan');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<any>(null);
@@ -67,6 +79,78 @@ export default function OSINTSuite({ backendOnline }: { backendOnline: boolean }
     setBusy(false);
   }, [domain]);
 
+  const doSubdomains = useCallback(async () => {
+    if (!domain) return;
+    setBusy(true);
+    setOutput(`[~] Enumerating subdomains via subfinder for ${domain}...`);
+    try {
+      const res = await osintSubdomains(domain);
+      setResult(res);
+      setOutput(`[+] Discovered ${res?.count ?? 0} subdomains.`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [domain]);
+
+  const doWaf = useCallback(async () => {
+    if (!domain) return;
+    setBusy(true);
+    setOutput(`[~] Detecting perimeter WAF via wafw00f for ${domain}...`);
+    try {
+      const res = await osintWaf(domain);
+      setResult(res);
+      setOutput(`[+] WAF check finished.`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [domain]);
+
+  const doBrowse = useCallback(async () => {
+    const raw = domain.trim();
+    if (!raw) return;
+    const url = raw.startsWith('http') ? raw : `http://${raw}`;
+    setBusy(true);
+    setOutput(`[~] Headless crawling ${url} for DOM links and APIs...`);
+    try {
+      const res = await osintBrowse(url);
+      setResult(res);
+      setOutput(`[+] Target browse finished.`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [domain]);
+
+  const doIdentities = useCallback(async () => {
+    if (!username.trim()) return;
+    setBusy(true);
+    setOutput(`[~] Hunting identities across platforms for "${username.trim()}"...`);
+    try {
+      const res = await osintIdentities(username.trim());
+      setResult(res);
+      setOutput(`[+] Found ${res?.count ?? 0} profile matches.`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [username]);
+
+  const doMission = useCallback(async () => {
+    if (!domain.trim()) return;
+    setBusy(true);
+    setOutput(`[~] Running autonomous OSINT mission for ${domain.trim()}...`);
+    try {
+      const res = await osintMission(domain.trim(), username.trim() || undefined);
+      setResult(res);
+      setOutput(`[+] Autonomous OSINT mission complete.`);
+    } catch (e: any) {
+      setOutput(`[!] Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [domain, username]);
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex justify-between items-center mb-6">
@@ -123,17 +207,41 @@ export default function OSINTSuite({ backendOnline }: { backendOnline: boolean }
             </div>
 
             <div className="bg-panel/20 backdrop-blur-md border border-slate-800/50 p-4 rounded-2xl">
-              <h4 className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-3">Domain Sweep</h4>
+              <h4 className="text-[10px] font-bold text-text-dim uppercase tracking-widest mb-3">Domain Sweep &amp; Reconnaissance</h4>
               <div className="space-y-2">
                 <input className="w-full bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono"
-                  placeholder="example.com" value={domain} onChange={e => setDomain(e.target.value)} />
-                <button onClick={doFull} disabled={busy || !backendOnline || !domain}
-                  className="w-full py-2.5 bg-purple-400/20 border border-purple-400/30 rounded-xl text-[10px] font-bold text-purple-300 uppercase tracking-widest">
-                  Full OSINT Sweep
-                </button>
-                <button onClick={doCrtsh} disabled={busy || !backendOnline || !domain}
-                  className="w-full py-2.5 bg-cyan-400/20 border border-cyan-400/30 rounded-xl text-[10px] font-bold text-cyan-300 uppercase tracking-widest">
-                  crt.sh Subdomains
+                  placeholder="example.com or http://127.0.0.1:3000" value={domain} onChange={e => setDomain(e.target.value)} />
+                <input className="w-full bg-ink/50 border border-slate-800 text-white p-2.5 rounded-xl text-xs font-mono"
+                  placeholder="Optional username for Identity Hunt" value={username} onChange={e => setUsername(e.target.value)} />
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={doFull} disabled={busy || !backendOnline || !domain}
+                    className="py-2 px-2 bg-purple-400/20 border border-purple-400/30 rounded-xl text-[10px] font-bold text-purple-300 uppercase tracking-wider disabled:opacity-50">
+                    Full Sweep
+                  </button>
+                  <button onClick={doCrtsh} disabled={busy || !backendOnline || !domain}
+                    className="py-2 px-2 bg-cyan-400/20 border border-cyan-400/30 rounded-xl text-[10px] font-bold text-cyan-300 uppercase tracking-wider disabled:opacity-50">
+                    crt.sh
+                  </button>
+                  <button onClick={doSubdomains} disabled={busy || !backendOnline || !domain}
+                    className="py-2 px-2 bg-emerald-400/15 border border-emerald-400/30 rounded-xl text-[10px] font-bold text-emerald-200 uppercase tracking-wider disabled:opacity-50">
+                    Subfinder
+                  </button>
+                  <button onClick={doWaf} disabled={busy || !backendOnline || !domain}
+                    className="py-2 px-2 bg-amber-400/15 border border-amber-400/30 rounded-xl text-[10px] font-bold text-amber-200 uppercase tracking-wider disabled:opacity-50">
+                    WAF Detect
+                  </button>
+                  <button onClick={doBrowse} disabled={busy || !backendOnline || !domain}
+                    className="py-2 px-2 bg-blue-400/15 border border-blue-400/30 rounded-xl text-[10px] font-bold text-blue-200 uppercase tracking-wider disabled:opacity-50">
+                    Headless Browse
+                  </button>
+                  <button onClick={doIdentities} disabled={busy || !backendOnline || !username.trim()}
+                    className="py-2 px-2 bg-pink-400/15 border border-pink-400/30 rounded-xl text-[10px] font-bold text-pink-200 uppercase tracking-wider disabled:opacity-50">
+                    Hunt Username
+                  </button>
+                </div>
+                <button onClick={doMission} disabled={busy || !backendOnline || !domain}
+                  className="w-full py-2.5 bg-gradient-to-r from-purple-500/25 to-cyan-500/25 border border-cyan-400/40 rounded-xl text-[10px] font-black text-white uppercase tracking-widest disabled:opacity-50">
+                  Run Autonomous OSINT Mission
                 </button>
               </div>
             </div>

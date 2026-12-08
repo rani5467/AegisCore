@@ -32,11 +32,18 @@ import {
   normalizeMissionList,
 } from '../utils/nexusHelpers';
 import {
+  compareBenchmarkRuns,
+  createNote,
+  deleteNote,
   getAiSessionReport,
   getAiTokens,
+  getAllMissions,
+  getBenchmarkHistory,
+  getBenchmarkManifest,
   getMission,
   getMissions,
   getMissionStatus,
+  listNotes,
   stopAiMission,
 } from '../services/api';
 
@@ -117,6 +124,19 @@ export default function MissionCenterPanel({
   const [error, setError] = useState<string | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [showAllMissions, setShowAllMissions] = useState(false);
+
+  // Benchmark Evaluation & Comparison State
+  const [benchHistory, setBenchHistory] = useState<any[]>([]);
+  const [benchCompare, setBenchCompare] = useState<any>(null);
+  const [benchManifest, setBenchManifest] = useState<any>(null);
+  const [benchBusy, setBenchBusy] = useState(false);
+
+  // Workspace Notes State
+  const [notes, setNotes] = useState<any[]>([]);
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteContent, setNoteContent] = useState('');
+  const [noteBusy, setNoteBusy] = useState(false);
 
   const reqSeqRef = useRef(0);
   const detailSeqRef = useRef(0);
@@ -150,7 +170,7 @@ export default function MissionCenterPanel({
 
     try {
       const [listRes, statusRes, tokRes] = await Promise.allSettled([
-        getMissions('?limit=50', call),
+        showAllMissions ? getAllMissions(call) : getMissions('?limit=50', call),
         getMissionStatus(call),
         getAiTokens(call),
       ]);
@@ -181,7 +201,71 @@ export default function MissionCenterPanel({
     } finally {
       if (seq === reqSeqRef.current) setLoading(false);
     }
-  }, [call, backendOnline, canReadMission]);
+  }, [call, backendOnline, canReadMission, showAllMissions]);
+
+  const loadBenchmarksAndNotes = useCallback(async () => {
+    if (!backendOnline || !canReadMission) return;
+    try {
+      const [bh, nl] = await Promise.allSettled([
+        getBenchmarkHistory(),
+        listNotes({ include_content: true }),
+      ]);
+      if (bh.status === 'fulfilled' && Array.isArray(bh.value)) setBenchHistory(bh.value);
+      if (nl.status === 'fulfilled') {
+        const list = Array.isArray(nl.value) ? nl.value : Array.isArray(nl.value?.notes) ? nl.value.notes : [];
+        setNotes(list);
+      }
+    } catch { /* non-fatal */ }
+  }, [backendOnline, canReadMission]);
+
+  const runBenchCompare = useCallback(async () => {
+    setBenchBusy(true);
+    try {
+      const res = await compareBenchmarkRuns();
+      setBenchCompare(res);
+    } catch (e: any) {
+      notifyFeedback('error', getApiErrorMessage(e, 'Benchmark comparison unavailable (needs imported runs)'), 'Benchmark Compare');
+    } finally {
+      setBenchBusy(false);
+    }
+  }, []);
+
+  const fetchBenchManifest = useCallback(async () => {
+    setBenchBusy(true);
+    try {
+      const res = await getBenchmarkManifest();
+      setBenchManifest(res);
+    } catch (e: any) {
+      notifyFeedback('error', getApiErrorMessage(e, 'Ground truth manifest requires admin privileges'), 'Benchmark Manifest');
+    } finally {
+      setBenchBusy(false);
+    }
+  }, []);
+
+  const addWorkspaceNote = useCallback(async () => {
+    if (!noteTitle.trim() || !noteContent.trim()) return;
+    setNoteBusy(true);
+    try {
+      await createNote({ title: noteTitle.trim(), content: noteContent.trim(), category: 'mission' });
+      setNoteTitle('');
+      setNoteContent('');
+      void loadBenchmarksAndNotes();
+      notifyFeedback('success', 'Workspace note saved.', 'Operator Notes');
+    } catch (e: any) {
+      notifyFeedback('error', getApiErrorMessage(e, 'Failed to save note'), 'Operator Notes');
+    } finally {
+      setNoteBusy(false);
+    }
+  }, [noteTitle, noteContent, loadBenchmarksAndNotes]);
+
+  const removeWorkspaceNote = useCallback(async (id: string) => {
+    try {
+      await deleteNote(id);
+      setNotes((prev) => prev.filter((n) => (n.id || n.note_id) !== id));
+    } catch (e: any) {
+      notifyFeedback('error', getApiErrorMessage(e, 'Failed to delete note'), 'Operator Notes');
+    }
+  }, []);
 
   const prevWsConnectedRef = useRef<boolean | undefined>(wsConnected);
   useEffect(() => {
@@ -194,8 +278,9 @@ export default function MissionCenterPanel({
   useEffect(() => {
     if (backendOnline && canReadMission && !tenantLoading) {
       void loadMissions();
+      void loadBenchmarksAndNotes();
     }
-  }, [backendOnline, canReadMission, tenantLoading, tenantEpoch, loadMissions]);
+  }, [backendOnline, canReadMission, tenantLoading, tenantEpoch, loadMissions, loadBenchmarksAndNotes]);
 
   const inspectMission = useCallback(async (missionId: string) => {
     if (!backendOnline || !canReadMission) return;
@@ -334,15 +419,30 @@ export default function MissionCenterPanel({
             </button>
           )}
           {canReadMission && (
-            <button
-              type="button"
-              disabled={!backendOnline || loading}
-              onClick={() => void loadMissions()}
-              className="px-3 py-1.5 rounded-xl bg-ink/80 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-40"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
+            <>
+              {canAbortMission && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllMissions((p) => !p)}
+                  className={`px-3 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-colors ${
+                    showAllMissions
+                      ? 'bg-purple-500/20 text-purple-200 border-purple-500/40'
+                      : 'bg-ink/80 text-slate-400 border-slate-700 hover:text-white'
+                  }`}
+                >
+                  {showAllMissions ? 'All Missions' : 'My Scope'}
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!backendOnline || loading}
+                onClick={() => void loadMissions()}
+                className="px-3 py-1.5 rounded-xl bg-ink/80 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-40"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -616,6 +716,108 @@ export default function MissionCenterPanel({
                   )}
                 </div>
               ) : null}
+            </div>
+          </div>
+
+          {/* Benchmark Stability & Workspace Notes */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
+            <div className="bg-deep/40 border border-slate-800/60 rounded-2xl p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-cyan-400" /> Benchmark History ({benchHistory.length})
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={!backendOnline || benchBusy}
+                    onClick={() => void runBenchCompare()}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-[10px] font-bold text-cyan-200 uppercase disabled:opacity-50"
+                  >
+                    Compare Runs
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!backendOnline || benchBusy}
+                    onClick={() => void fetchBenchManifest()}
+                    className="px-2.5 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/30 text-[10px] font-bold text-purple-200 uppercase disabled:opacity-50"
+                  >
+                    Manifest
+                  </button>
+                </div>
+              </div>
+              {benchHistory.length === 0 ? (
+                <div className="text-[11px] font-mono text-slate-500">No offline benchmark imports recorded in this backend session yet.</div>
+              ) : (
+                <div className="space-y-1.5 max-h-36 overflow-y-auto custom-scrollbar">
+                  {benchHistory.map((b: any, i: number) => (
+                    <div key={b?.run_id || i} className="p-2 rounded-lg bg-black/40 border border-slate-800/60 text-[11px] font-mono flex justify-between">
+                      <span className="text-cyan-300">{b?.run_id || `run-${i + 1}`}</span>
+                      <span className="text-slate-300">Score: {b?.score ?? b?.matched_ground_truth ?? 'N/A'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {(benchCompare || benchManifest) && (
+                <pre className="p-2.5 rounded-lg bg-black/50 border border-slate-800 text-[10px] font-mono text-slate-300 max-h-40 overflow-y-auto whitespace-pre-wrap">
+                  {JSON.stringify(benchCompare || benchManifest, null, 2)}
+                </pre>
+              )}
+            </div>
+
+            <div className="bg-deep/40 border border-slate-800/60 rounded-2xl p-5 space-y-3">
+              <div className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-2">
+                <Flag className="w-4 h-4 text-cyber-lime" /> Operator Workspace Notes ({notes.length})
+              </div>
+              <div className="flex flex-col gap-2">
+                <input
+                  type="text"
+                  placeholder="Note title..."
+                  value={noteTitle}
+                  onChange={(e) => setNoteTitle(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg bg-black/50 border border-slate-800 text-xs font-mono text-white outline-none focus:border-cyan-500/40"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Observation, credential path, or target detail..."
+                    value={noteContent}
+                    onChange={(e) => setNoteContent(e.target.value)}
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-black/50 border border-slate-800 text-xs font-mono text-white outline-none focus:border-cyan-500/40"
+                  />
+                  <button
+                    type="button"
+                    disabled={!backendOnline || noteBusy || !noteTitle.trim() || !noteContent.trim()}
+                    onClick={() => void addWorkspaceNote()}
+                    className="px-3 py-1.5 rounded-lg bg-cyber-lime/15 hover:bg-cyber-lime/25 border border-cyber-lime/30 text-[10px] font-black text-cyber-lime uppercase disabled:opacity-40"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+              {notes.length > 0 && (
+                <div className="space-y-1.5 max-h-36 overflow-y-auto custom-scrollbar">
+                  {notes.map((n: any) => {
+                    const nid = n.id || n.note_id;
+                    return (
+                      <div key={nid} className="p-2 rounded-lg bg-black/40 border border-slate-800/60 text-[11px] font-mono flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-white font-bold truncate">{n.title}</div>
+                          {n.content && <div className="text-slate-400 truncate">{n.content}</div>}
+                        </div>
+                        {nid && (
+                          <button
+                            type="button"
+                            onClick={() => void removeWorkspaceNote(String(nid))}
+                            className="text-[10px] text-alert-red hover:underline shrink-0"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

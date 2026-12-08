@@ -1,7 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTenantStorage } from '../hooks/useTenantStorage';
-import { getPayloadStatus, runMsfvenom } from '../services/api';
-import { notifyFeedback } from '../utils/apiError';
+import {
+  generateReverseShell,
+  generateWebShell,
+  getPayloadStatus,
+  listPayloadEncoders,
+  listPayloadTypes,
+  runMsfvenom,
+} from '../services/api';
+import { getApiErrorMessage, notifyFeedback } from '../utils/apiError';
 import {
   Target,
   Sword,
@@ -175,7 +182,11 @@ export default function PayloadGen({
   backendOnline?: boolean;
   onAsk?: (prompt: string) => void;
 }) {
-  const [mode, setMode] = useState<'msf' | 'listener' | 'script'>('msf');
+  const [mode, setMode] = useState<'msf' | 'listener' | 'script' | 'server'>('msf');
+  const [serverTypes, setServerTypes] = useState<string[]>(['python', 'bash', 'nc', 'powershell']);
+  const [serverEncoders, setServerEncoders] = useState<string[]>(['base64', 'url', 'hex']);
+  const [shellLang, setShellLang] = useState('python');
+  const [webShellLang, setWebShellLang] = useState('php');
   const [form, setForm] = useState({
     payload_type: 'linux/x64/shell_reverse_tcp',
     lhost: '192.168.1.5',
@@ -215,6 +226,10 @@ export default function PayloadGen({
 
   useEffect(() => {
     fetchStatus();
+    Promise.allSettled([listPayloadTypes(), listPayloadEncoders()]).then(([tRes, eRes]) => {
+      if (tRes.status === 'fulfilled' && Array.isArray(tRes.value?.types)) setServerTypes(tRes.value.types);
+      if (eRes.status === 'fulfilled' && Array.isArray(eRes.value?.encoders)) setServerEncoders(eRes.value.encoders);
+    });
   }, []);
 
   useEffect(() => {
@@ -431,6 +446,18 @@ export default function PayloadGen({
         >
           <Code className="w-3.5 h-3.5" />
           <span>Script Forge</span>
+        </button>
+
+        <button
+          onClick={() => setMode('server')}
+          className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all ${
+            mode === 'server'
+              ? 'bg-purple-500 text-white shadow-lg shadow-purple-500/20'
+              : 'bg-panel/40 text-slate-400 hover:text-white border border-slate-800'
+          }`}
+        >
+          <Flame className="w-3.5 h-3.5" />
+          <span>Shells API</span>
         </button>
       </div>
 
@@ -753,6 +780,83 @@ export default function PayloadGen({
                     <div className="text-[10px] text-slate-500 leading-tight">{t.desc}</div>
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {mode === 'server' && (
+            <div className="bg-panel/30 backdrop-blur-md border border-slate-800/60 p-6 rounded-2xl shadow-xl space-y-4 animate-in zoom-in-95 duration-200">
+              <h4 className="text-[11px] font-black text-white uppercase tracking-widest flex items-center gap-2 pb-2 border-b border-slate-800">
+                <Flame className="w-4 h-4 text-purple-400" />
+                Server Payload API Synthesis
+              </h4>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Reverse Shell Lang</label>
+                  <select
+                    value={shellLang}
+                    onChange={(e) => setShellLang(e.target.value)}
+                    className="w-full bg-ink/70 border border-slate-800 text-white p-2.5 rounded-xl font-mono text-xs"
+                  >
+                    {serverTypes.map((t: any) => {
+                      const val = typeof t === 'string' ? t : t?.name || String(t);
+                      return <option key={val} value={val}>{val}</option>;
+                    })}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Web Shell Lang</label>
+                  <select
+                    value={webShellLang}
+                    onChange={(e) => setWebShellLang(e.target.value)}
+                    className="w-full bg-ink/70 border border-slate-800 text-white p-2.5 rounded-xl font-mono text-xs"
+                  >
+                    {['php', 'jsp', 'aspx', 'python'].map((w) => (
+                      <option key={w} value={w}>{w}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="text-[10px] font-mono text-slate-400">
+                Available encoders: {serverEncoders.map((e: any) => (typeof e === 'string' ? e : e?.name || String(e))).join(', ')}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const res = await generateReverseShell(form.lhost || '127.0.0.1', Number(form.lport || 4444), shellLang);
+                      setOutput(typeof res === 'string' ? res : JSON.stringify(res, null, 2));
+                    } catch (e: any) {
+                      showToast(getApiErrorMessage(e, 'Reverse shell API failed'), 'error');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="py-2.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-200 text-xs font-black uppercase tracking-wider"
+                >
+                  Gen Reverse Shell
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const res = await generateWebShell(webShellLang);
+                      setOutput(typeof res === 'string' ? res : JSON.stringify(res, null, 2));
+                    } catch (e: any) {
+                      showToast(getApiErrorMessage(e, 'Web shell API failed'), 'error');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs font-black uppercase tracking-wider"
+                >
+                  Gen Web Shell
+                </button>
               </div>
             </div>
           )}

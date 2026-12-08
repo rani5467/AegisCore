@@ -1,6 +1,12 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { FileText, List, Download, ChevronRight, ChevronDown, Copy, Zap, ExternalLink } from 'lucide-react';
-import { genReport, genEvidenceReport, listReports } from '../services/api';
+import {
+  downloadReportFile,
+  genEvidenceReport,
+  generatePdfReport,
+  genReport,
+  listReports,
+} from '../services/api';
 
 export default function ReportGenerator({ backendOnline }: { backendOnline: boolean }) {
   const [findingsJson, setFindingsJson] = useState('[]');
@@ -50,6 +56,44 @@ export default function ReportGenerator({ backendOnline }: { backendOnline: bool
       setOutput(`[!] Error: ${e.message}`);
     }
     setBusy(false);
+  }, []);
+
+  const triggerDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+
+  const doPdfDownload = useCallback(async () => {
+    setBusy(true);
+    setOutput('[~] Rendering PDF executive report...');
+    try {
+      let parsed: any[] = [];
+      try {
+        const j = JSON.parse(findingsJson);
+        if (Array.isArray(j)) parsed = j;
+      } catch { /* ignore */ }
+      const blob = await generatePdfReport('pentest', title || 'Assessment', parsed, []);
+      triggerDownload(blob, `aegiscore-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+      setOutput('[+] PDF report downloaded.');
+    } catch (e: any) {
+      setOutput(`[!] PDF Error: ${e.message}`);
+    }
+    setBusy(false);
+  }, [findingsJson, title]);
+
+  const doDownloadSaved = useCallback(async (filename: string) => {
+    try {
+      const blob = await downloadReportFile(filename);
+      triggerDownload(blob, filename);
+    } catch (e: any) {
+      setOutput(`[!] Download Error: ${e.message}`);
+    }
   }, []);
 
   return (
@@ -107,6 +151,10 @@ export default function ReportGenerator({ backendOnline }: { backendOnline: bool
                   className="w-full py-2.5 bg-purple-500/20 border border-purple-500/30 rounded-xl text-[10px] font-bold text-purple-300 uppercase tracking-widest">
                   Evidence Report
                 </button>
+                <button onClick={() => void doPdfDownload()} disabled={busy || !backendOnline}
+                  className="w-full py-2.5 bg-emerald-500/15 border border-emerald-500/30 rounded-xl text-[10px] font-bold text-emerald-200 uppercase tracking-widest flex items-center justify-center gap-1.5">
+                  <Download className="w-3.5 h-3.5" /> Export PDF Report
+                </button>
               </div>
             </div>
           </div>
@@ -148,7 +196,14 @@ export default function ReportGenerator({ backendOnline }: { backendOnline: bool
                       <FileText className="w-4 h-4 text-cyan-400" />
                       <span className="text-[11px] text-slate-300 font-mono">{r}</span>
                     </div>
-                    <button className="text-slate-600 hover:text-cyber-lime"><ExternalLink className="w-3 h-3" /></button>
+                    <button
+                      type="button"
+                      onClick={() => void doDownloadSaved(r)}
+                      aria-label={`Download ${r}`}
+                      className="px-2 py-1 rounded bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-[10px] font-mono flex items-center gap-1"
+                    >
+                      <Download className="w-3 h-3" /> Download
+                    </button>
                   </div>
                 ))}
               </div>

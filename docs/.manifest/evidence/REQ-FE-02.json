@@ -2,19 +2,19 @@
   "requirement_id": "REQ-FE-02",
   "verification_level": "integration",
   "verification_command": "cd cyberai-frontend && npm test -- --run",
-  "executed_at": "2026-12-08T09:54:40.274100+00:00",
-  "source_revision": "44221d14cf2221d148e3a918dea2e2d8a347f73d",
+  "executed_at": "2026-12-08T11:13:59.502681+00:00",
+  "source_revision": "1755301050128a7a754b951fae22d3a68cc065ad",
   "source_fingerprints": {
     "cyberai-frontend/src/App.tsx": "de2bd36df6b19d1091695a733fb7fa73b113eac70b0a073dc0b2519e5b485709",
     "cyberai-frontend/src/__tests__/e2eFlows.test.jsx": "18da2bd1d81bd4034cc0175e23fdfd276eda14c0fa6294b1e9643a047abd36b3",
     "cyberai-frontend/src/__tests__/missionReducer.test.js": "7b6fe87e0dc2ba151830a5e666b46c9d49b6897b797f596825b720554a40dfba"
   },
-  "duration_sec": 50.977,
+  "duration_sec": 102.379,
   "exit_code": 0,
   "status": "PASSED",
-  "test_count": 36,
+  "test_count": 37,
   "assertions_verified": true,
-  "output_summary": "please check the style of container, or the props width(100%) and height(100%), | or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the | height and width.",
+  "output_summary": "at Timeout._onTimeout (/home/kam/Desktop/files (6)/cyberai-frontend/node_modules/jsdom/lib/jsdom/living/nodes/HTMLHyperlinkElementUtils-impl.js:81:7) | at listOnTimeout (node:internal/timers:585:17) | at processTimers (node:internal/timers:521:7) undefined",
   "environment": {
     "os": "Linux",
     "python": "3.13"

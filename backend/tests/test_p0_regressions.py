@@ -381,3 +381,12 @@ def test_observer_timeout_raises_temporary_failure_without_fallback_call():
     assert fallback_mock.call_count == 0
 
 
+def test_dashboard_report_routes_have_no_duplicate_prefix():
+    from app.main import app
+
+    paths = {getattr(r, "path", "") for r in app.routes}
+    assert "/api/v1/dashboard/report/generate" in paths
+    assert "/api/v1/dashboard/report/generate-pdf" in paths
+    assert "/api/v1/dashboard/dashboard/report/generate" not in paths
+
+

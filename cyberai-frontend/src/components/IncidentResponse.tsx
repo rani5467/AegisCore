@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Activity, RefreshCw, Terminal, History, Shield, Zap, Search, Cpu, FileText } from 'lucide-react';
 import { getApiErrorMessage } from '../utils/apiError';
-import { getIncidentLogs } from '../services/api';
+import {
+  analyzeBlueLog,
+  generateSuricataRule,
+  getIncidentLogs,
+  monitorBlueThreat,
+} from '../services/api';
 
 interface IncidentResponseProps {
   call?: (url: string, method?: string, body?: any) => Promise<any>;
@@ -11,6 +16,43 @@ interface IncidentResponseProps {
 export default function IncidentResponse({ call, backendOnline }: IncidentResponseProps) {
   const [logs, setLogs] = useState('Awaiting system log query...');
   const [busy, setBusy] = useState(false);
+  const [sampleLog, setSampleLog] = useState('');
+  const [logAnalysis, setLogAnalysis] = useState<any>(null);
+  const [suricataType, setSuricataType] = useState('sqli');
+  const [suricataTarget, setSuricataTarget] = useState('any');
+  const [suricataOut, setSuricataOut] = useState<any>(null);
+  const [blueBusy, setBlueBusy] = useState(false);
+  const [blueErr, setBlueErr] = useState<string | null>(null);
+
+  const runLogTriage = async (useMonitor: boolean) => {
+    const payload = sampleLog.trim();
+    if (!payload) return;
+    setBlueBusy(true);
+    setBlueErr(null);
+    try {
+      const res = useMonitor
+        ? await monitorBlueThreat(payload, call)
+        : await analyzeBlueLog(payload, call);
+      setLogAnalysis(res);
+    } catch (e) {
+      setBlueErr(getApiErrorMessage(e, 'Blue-team log triage failed'));
+    } finally {
+      setBlueBusy(false);
+    }
+  };
+
+  const buildSuricata = async () => {
+    setBlueBusy(true);
+    setBlueErr(null);
+    try {
+      const res = await generateSuricataRule(suricataType, suricataTarget || 'any', call);
+      setSuricataOut(res);
+    } catch (e) {
+      setBlueErr(getApiErrorMessage(e, 'Suricata rule generation failed'));
+    } finally {
+      setBlueBusy(false);
+    }
+  };
 
   useEffect(() => {
     fetchLogs();
@@ -78,6 +120,86 @@ export default function IncidentResponse({ call, backendOnline }: IncidentRespon
               <p className="text-[10px] text-text-dim leading-relaxed italic">
                  "Directly triaging /var/log/syslog for lateral movement indicators and service authentication failures."
               </p>
+           </div>
+
+           {/* Log Analyzer & AI Monitor */}
+           <div className="bg-panel/25 border border-slate-800/60 p-4 rounded-2xl space-y-3">
+              <h4 className="text-[10px] font-black text-white uppercase tracking-[0.18em] flex items-center gap-1.5">
+                <Search className="w-3.5 h-3.5 text-cyan-400" /> Log Analyzer &amp; Monitor
+              </h4>
+              <textarea
+                aria-label="Log sample for triage"
+                rows={3}
+                value={sampleLog}
+                onChange={(e) => setSampleLog(e.target.value)}
+                placeholder="Paste suspicious log line (e.g. Failed password or SQLi probe with IP)..."
+                className="w-full rounded-xl bg-black/50 border border-slate-800 p-2.5 text-[11px] font-mono text-slate-200 placeholder:text-slate-600 focus:border-cyan-500/50 outline-none"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={!backendOnline || blueBusy || !sampleLog.trim()}
+                  onClick={() => void runLogTriage(false)}
+                  className="flex-1 py-1.5 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/30 text-[10px] font-bold uppercase tracking-wider disabled:opacity-50"
+                >
+                  Analyze Log
+                </button>
+                <button
+                  type="button"
+                  disabled={!backendOnline || blueBusy || !sampleLog.trim()}
+                  onClick={() => void runLogTriage(true)}
+                  className="flex-1 py-1.5 px-2 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border border-purple-500/30 text-[10px] font-bold uppercase tracking-wider disabled:opacity-50"
+                >
+                  AI Monitor
+                </button>
+              </div>
+              {logAnalysis && (
+                <pre className="p-2 rounded-lg bg-black/60 border border-slate-800 text-[10px] font-mono text-cyber-lime whitespace-pre-wrap max-h-32 overflow-y-auto">
+                  {JSON.stringify(logAnalysis, null, 2)}
+                </pre>
+              )}
+           </div>
+
+           {/* Suricata Rule Generator */}
+           <div className="bg-panel/25 border border-slate-800/60 p-4 rounded-2xl space-y-2.5">
+              <h4 className="text-[10px] font-black text-white uppercase tracking-[0.18em] flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-amber-400" /> Suricata Rule Forge
+              </h4>
+              <div className="flex gap-2">
+                <select
+                  aria-label="Suricata signature type"
+                  value={suricataType}
+                  onChange={(e) => setSuricataType(e.target.value)}
+                  className="px-2 py-1.5 rounded-lg bg-black/50 border border-slate-800 text-[11px] font-mono text-slate-200"
+                >
+                  <option value="sqli">SQLi</option>
+                  <option value="xss">XSS</option>
+                  <option value="scan">Port Scan</option>
+                  <option value="generic">Generic</option>
+                </select>
+                <input
+                  type="text"
+                  aria-label="Suricata target CIDR"
+                  value={suricataTarget}
+                  onChange={(e) => setSuricataTarget(e.target.value)}
+                  placeholder="any"
+                  className="flex-1 min-w-0 px-2 py-1.5 rounded-lg bg-black/50 border border-slate-800 text-[11px] font-mono text-slate-200"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={!backendOnline || blueBusy}
+                onClick={() => void buildSuricata()}
+                className="w-full py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider disabled:opacity-50"
+              >
+                Generate Suricata Rule
+              </button>
+              {blueErr && <div className="text-[10px] font-mono text-alert-red">{blueErr}</div>}
+              {suricataOut && (
+                <div className="p-2 rounded-lg bg-black/60 border border-slate-800 text-[10px] font-mono text-amber-200 break-all space-y-1">
+                  <div>{suricataOut.rule}</div>
+                </div>
+              )}
            </div>
         </div>
 

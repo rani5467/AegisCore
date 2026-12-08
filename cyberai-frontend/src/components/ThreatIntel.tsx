@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
-import { Shield, Search, Zap, AlertTriangle, Globe, Database, Trash2, ShieldCheck, ShieldAlert, Cpu } from 'lucide-react';
+import { Shield, Search, Zap, AlertTriangle, Globe, Database, Trash2, ShieldCheck, ShieldAlert, Cpu, Flame, ExternalLink, Activity } from 'lucide-react';
 import { getApiErrorMessage } from '../utils/apiError';
-import { blockIP as blockIpApi, checkIOC } from '../services/api';
+import {
+  blockIP as blockIpApi,
+  checkIOC,
+  getVulnIntelCves,
+  getVulnIntelFull,
+} from '../services/api';
 
 interface ThreatIntelProps {
   call?: (url: string, method?: string, body?: any) => Promise<any>;
@@ -14,6 +19,41 @@ export default function ThreatIntel({ call, onAsk }: ThreatIntelProps) {
   const [blocked, setBlocked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cveSeverity, setCveSeverity] = useState('HIGH,CRITICAL');
+  const [cveHours, setCveHours] = useState(48);
+  const [cveFeed, setCveFeed] = useState<any[]>([]);
+  const [cveLoading, setCveLoading] = useState(false);
+  const [cveDetail, setCveDetail] = useState<{ id: string; data: any } | null>(null);
+  const [cveAnalyzingId, setCveAnalyzingId] = useState<string | null>(null);
+
+  const loadRecentCves = async () => {
+    setCveLoading(true);
+    setError(null);
+    try {
+      const res = await getVulnIntelCves(cveHours, cveSeverity);
+      const list = Array.isArray(res) ? res : Array.isArray(res?.cves) ? res.cves : Array.isArray(res?.vulnerabilities) ? res.vulnerabilities : [];
+      setCveFeed(list);
+    } catch (e) {
+      setError(getApiErrorMessage(e, 'Failed to fetch live NVD CVE feed'));
+    } finally {
+      setCveLoading(false);
+    }
+  };
+
+  const inspectCveFull = async (cveId: string) => {
+    const clean = cveId.trim().toUpperCase();
+    if (!clean) return;
+    setCveAnalyzingId(clean);
+    setError(null);
+    try {
+      const data = await getVulnIntelFull(clean);
+      setCveDetail({ id: clean, data });
+    } catch (e) {
+      setError(getApiErrorMessage(e, `Failed to analyze ${clean}`));
+    } finally {
+      setCveAnalyzingId(null);
+    }
+  };
 
   const searchIOC = async () => {
     const indicator = iocInput.trim();
@@ -156,6 +196,15 @@ export default function ThreatIntel({ call, onAsk }: ThreatIntelProps) {
              </div>
 
              <div className="flex items-center gap-3">
+                {!r.data.error && /^cve-\d{4}-\d+/i.test(r.indicator.trim()) && (
+                  <button
+                    onClick={() => void inspectCveFull(r.indicator)}
+                    disabled={cveAnalyzingId === r.indicator.trim().toUpperCase()}
+                    className="px-3 py-2 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border border-purple-500/30 text-[10px] font-black uppercase tracking-wider transition-all"
+                  >
+                    {cveAnalyzingId === r.indicator.trim().toUpperCase() ? 'Analyzing...' : 'Deep Exploit Intel'}
+                  </button>
+                )}
                 {!r.data.error && r.indicator.match(/^\d/) && (
                   <button 
                     onClick={() => blockIP(r.indicator)}
@@ -172,6 +221,93 @@ export default function ThreatIntel({ call, onAsk }: ThreatIntelProps) {
              </div>
           </div>
         ))}
+      </div>
+
+      {/* Live NVD CVE Feed & Deep Exploit Analysis */}
+      <div className="bg-panel/25 backdrop-blur-md border border-slate-800/60 p-6 rounded-2xl shadow-xl space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+              <Flame className="w-4 h-4 text-orange-400" /> NVD CVE Feed &amp; Exploit Intelligence
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">Fetch live high/critical NVD disclosures and inspect exploitability &amp; PoC availability.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="CVE severity filter"
+              value={cveSeverity}
+              onChange={(e) => setCveSeverity(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg bg-ink/80 border border-slate-700 text-xs font-mono text-slate-200"
+            >
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="HIGH,CRITICAL">HIGH + CRITICAL</option>
+              <option value="MEDIUM,HIGH,CRITICAL">MEDIUM+</option>
+            </select>
+            <select
+              aria-label="CVE time window"
+              value={cveHours}
+              onChange={(e) => setCveHours(Number(e.target.value))}
+              className="px-2.5 py-1.5 rounded-lg bg-ink/80 border border-slate-700 text-xs font-mono text-slate-200"
+            >
+              <option value={24}>Last 24h</option>
+              <option value={48}>Last 48h</option>
+              <option value={168}>Last 7d</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => void loadRecentCves()}
+              disabled={cveLoading}
+              className="px-4 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 text-orange-200 border border-orange-500/30 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Activity className={`w-3.5 h-3.5 ${cveLoading ? 'animate-spin' : ''}`} />
+              {cveLoading ? 'Loading Feed...' : 'Fetch Live CVEs'}
+            </button>
+          </div>
+        </div>
+
+        {cveDetail && (
+          <div className="p-4 rounded-xl bg-ink/80 border border-purple-500/30 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-mono font-bold text-purple-300">{cveDetail.id} — Full Exploitability &amp; PoC Intel</span>
+              <button type="button" onClick={() => setCveDetail(null)} className="text-[11px] text-slate-400 hover:text-white underline">Close</button>
+            </div>
+            <pre className="text-[11px] font-mono text-slate-200 whitespace-pre-wrap max-h-60 overflow-y-auto custom-scrollbar">
+              {JSON.stringify(cveDetail.data, null, 2)}
+            </pre>
+          </div>
+        )}
+
+        {cveFeed.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-80 overflow-y-auto custom-scrollbar">
+            {cveFeed.slice(0, 20).map((item: any, idx: number) => {
+              const cid = item?.id || item?.cve_id || item?.cve?.id || `CVE-${idx}`;
+              const desc = item?.description || item?.summary || item?.cve?.descriptions?.[0]?.value || 'No description';
+              const sev = item?.severity || item?.cvss_severity || 'HIGH';
+              return (
+                <div key={cid} className="p-3.5 rounded-xl bg-ink/60 border border-slate-800/80 flex flex-col justify-between gap-2">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-mono text-xs font-bold text-cyan-300">{cid}</span>
+                      <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-alert-red/15 text-alert-red border border-alert-red/30">{String(sev)}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 line-clamp-2">{desc}</p>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void inspectCveFull(cid)}
+                      disabled={cveAnalyzingId === cid}
+                      className="px-2.5 py-1 rounded bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border border-purple-500/30 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      {cveAnalyzingId === cid ? 'Analyzing...' : 'Analyze & Exploits'}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
     </div>

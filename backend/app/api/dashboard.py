@@ -86,7 +86,6 @@ async def dashboard_stats(
         "timestamp": datetime.now().isoformat(),
     }
 
-@router.post("/dashboard/report/generate")
 @router.post("/report/generate-pdf")
 @router.post("/report/generate")
 async def generate_report(request: dict, user: models.User = Depends(get_current_user)):

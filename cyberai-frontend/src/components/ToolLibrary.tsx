@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getToolsStatus } from '../services/api';
+import { checkRedTool, getSystemCapabilities, getToolsStatus } from '../services/api';
 import { Search, Star, Terminal as TermIcon, Wrench, Shield, Globe, Eye, Key, Activity, Zap, ChevronDown, ChevronRight, CheckCircle2, XCircle, Copy, Check, ExternalLink, Brain, Filter, Sparkles } from 'lucide-react';
 
 const CATEGORIES = [
@@ -123,6 +123,10 @@ export default function ToolLibrary({ call, backendOnline, onAsk }: ToolLibraryP
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [toolStatus, setToolStatus] = useState<Record<string, { available: boolean; path?: string }>>({});
   const [toolStats, setToolStats] = useState({ total: 0, available: 0 });
+  const [sysCaps, setSysCaps] = useState<any>(null);
+  const [probeBinary, setProbeBinary] = useState('');
+  const [probeResult, setProbeResult] = useState<any>(null);
+  const [probing, setProbing] = useState(false);
   const [activeCustomizer, setActiveCustomizer] = useState<any>(null);
   const [customParam, setCustomParam] = useState('');
   const [copiedName, setCopiedName] = useState<string | null>(null);
@@ -131,7 +135,7 @@ export default function ToolLibrary({ call, backendOnline, onAsk }: ToolLibraryP
     localStorage.setItem('cyberai_fav_tools', JSON.stringify(favorites));
   }, [favorites]);
 
-  // Fetch live tool installation status
+  // Fetch live tool installation status & system capabilities
   useEffect(() => {
     if (backendOnline) {
       getToolsStatus(call).then(res => {
@@ -140,8 +144,25 @@ export default function ToolLibrary({ call, backendOnline, onAsk }: ToolLibraryP
           setToolStats({ total: res.total || 0, available: res.available_count || 0 });
         }
       }).catch(() => {});
+      getSystemCapabilities().then(res => {
+        if (res) setSysCaps(res);
+      }).catch(() => {});
     }
   }, [backendOnline, call]);
+
+  const handleProbeBinary = async () => {
+    const bin = probeBinary.trim();
+    if (!bin) return;
+    setProbing(true);
+    try {
+      const res = await checkRedTool(bin);
+      setProbeResult(res);
+    } catch (e: any) {
+      setProbeResult({ tool: bin, available: false, error: e?.message || 'Check failed' });
+    } finally {
+      setProbing(false);
+    }
+  };
 
   const allTools = CATEGORIES.flatMap(c => c.tools);
 
@@ -233,6 +254,54 @@ export default function ToolLibrary({ call, backendOnline, onAsk }: ToolLibraryP
             </span>
           </div>
         )}
+      </div>
+
+      {/* Live Binary Check & System Capabilities Probe */}
+      <div className="bg-panel/25 border border-slate-800/60 p-4 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-300">
+          <Shield className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <span>Check any ExecGate binary on host:</span>
+          {sysCaps?.platform && (
+            <span className="px-2 py-0.5 rounded bg-ink/80 border border-slate-700 text-[10px] text-slate-400">
+              {String(sysCaps.platform)}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            aria-label="Probe binary name"
+            value={probeBinary}
+            onChange={(e) => setProbeBinary(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void handleProbeBinary()}
+            placeholder="e.g. trivy, prowler, nuclei, gobuster..."
+            className="px-3 py-1.5 rounded-xl bg-ink/70 border border-slate-800 text-xs font-mono text-white outline-none focus:border-cyan-500/50"
+          />
+          <button
+            type="button"
+            disabled={!backendOnline || probing || !probeBinary.trim()}
+            onClick={() => void handleProbeBinary()}
+            className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-200 text-[10px] font-black uppercase tracking-wider disabled:opacity-40"
+          >
+            {probing ? 'Checking...' : 'Check Binary'}
+          </button>
+          {probeResult && (
+            <div className="flex items-center gap-2 text-[11px] font-mono">
+              <span className={probeResult.available ? 'text-cyber-lime' : 'text-amber-300'}>
+                {probeResult.binary || probeResult.tool}: {probeResult.available ? (probeResult.path || 'INSTALLED') : (probeResult.error || 'Not installed')}
+              </span>
+              {probeResult.available && (
+                <button
+                  type="button"
+                  onClick={() => runInTerminal(`${probeResult.binary || probeResult.tool} --help`)}
+                  className="px-2 py-0.5 rounded bg-nexus-blue/20 border border-nexus-blue/40 text-nexus-blue text-[10px] font-bold uppercase"
+                >
+                  Open in Console
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Search & Quick Filters Bar */}
