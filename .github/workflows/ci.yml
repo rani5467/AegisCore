@@ -72,7 +72,17 @@ jobs:
       - name: Install system deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc libpq-dev nmap sshpass iptables ffuf dirb openssh-client iproute2 curl wget iputils-ping binutils file
+          # Keep test-runtime dependencies mandatory. Security binaries are
+          # optional: Ubuntu runner images can omit packages such as nmap,
+          # ffuf, or dirb, and the unit suite mocks them when absent.
+          sudo apt-get install -y --no-install-recommends gcc libpq-dev sshpass iptables openssh-client iproute2 curl wget iputils-ping binutils file
+          for package in nmap ffuf dirb; do
+            if apt-cache show "$package" >/dev/null 2>&1; then
+              sudo apt-get install -y --no-install-recommends "$package"
+            else
+              echo "Optional security tool '$package' is unavailable on this runner; continuing without it."
+            fi
+          done
           if [ ! -e /usr/share/wordlists/dirb/common.txt ] && [ -f /usr/share/dirb/wordlists/common.txt ]; then
             sudo mkdir -p /usr/share/wordlists && sudo ln -sfn /usr/share/dirb/wordlists /usr/share/wordlists/dirb
           fi
