@@ -13,6 +13,10 @@ H. provider rate-limit fallback/cooldown (bounded, never mission-long)
 """
 import time
 import types
+import base64
+import hashlib
+import hmac
+import json
 
 import pytest
 
@@ -220,7 +224,14 @@ MINIFIED_MAIN_JS = (
     '.when("/profile",{templateUrl:"views/profile.html"})'
     '.otherwise({redirectTo:"/"});}]);'
     'var s="/rest/user/whoami";t.get(s);})();'
-)
+    )
+
+
+def _signed_hs256_token(payload, secret):
+    header = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode()).rstrip(b"=").decode()
+    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).rstrip(b"=").decode()
+    signature = base64.urlsafe_b64encode(hmac.new(secret.encode(), f"{header}.{body}".encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+    return f"{header}.{body}.{signature}"
 
 
 class TestJsRouteExtraction:
@@ -328,17 +339,16 @@ class TestAuthProbeTargetBinding:
 
     def test_genuine_login_success_is_bypass_proof(self):
         from app.nexus.validation import validation_result_facts
-        tok = ".".join([
-            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
-            "eyJ1c2VySWQiOjEsImVtYWlsIjoiYUBiLmMifQ",
-            "4f8BqD_example_signature_token",
-        ])
+        secret = "phase7_trusted_auth_bypass_secret_32bytes"
+        tok = _signed_hs256_token({"userId": 1, "email": "a@b.c"}, secret)
         out = ('[local_http_fetch] POST '
                'http://127.0.0.1:3000/rest/user/login -> HTTP 200\n'
                f'{{"authentication":{{"token":"{tok}","umail":"a@b.c"}}}}')
         recs = validation_result_facts(out, "local_http_fetch", "s20",
                                        auth_bypass_probe=True,
-                                       baseline_rejected=True)
+                                       baseline_rejected=True,
+                                       target_url="http://127.0.0.1:3000/rest/user/login",
+                                       trust_config={"secret": secret})
         assert any(r.get("type") == "auth_bypass_confirmed"
                    and "/rest/user/login" in (r.get("target") or "")
                    for r in recs)

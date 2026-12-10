@@ -3,6 +3,11 @@
 Verifies that registered validators establish actual vulnerability behavior,
 not merely successful execution, matching text, reflected input, or ambiguous responses.
 """
+import base64
+import hashlib
+import hmac
+import json
+
 import pytest
 from app.nexus.models import MissionState, MissionStep, EvidenceItem, PotentialFinding, Finding
 from app.nexus.validation import (
@@ -16,6 +21,13 @@ from app.nexus.validation import (
     fact_is_proof_grade,
 )
 from app.nexus.synthesis import synthesize_findings
+
+
+def _signed_hs256_token(payload, secret):
+    header = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode()).rstrip(b"=").decode()
+    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).rstrip(b"=").decode()
+    signature = base64.urlsafe_b64encode(hmac.new(secret.encode(), f"{header}.{body}".encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+    return f"{header}.{body}.{signature}"
 
 
 # ── Test 1: Flag Authenticity ────────────────────────────────────────────────
@@ -251,14 +263,17 @@ class TestAuthenticationBypassVerification:
 
     def test_genuine_auth_bypass_jwt_accepted(self):
         """A genuine authentication bypass returning a valid JWT with baseline rejection is accepted."""
+        secret = "semantic_proof_trusted_auth_secret_32bytes"
+        token = _signed_hs256_token({"userId": 1, "email": "admin@juice-sh.op"}, secret)
         out = (
             'HTTP/1.1 200 OK\n\n'
-            '{"authentication": {"token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOjEsImVtYWlsIjoiYWRtaW5AanVpY2Utc2gub3AifQ.4f8BqD_example_signature_token"}}'
+            f'{{"authentication": {{"token": "{token}"}}}}'
         )
         is_ok, reason, token = verify_auth_bypass_behavior(
             output=out,
             http_status=200,
             baseline_status=401,
+            trust_config={"secret": secret},
         )
         assert is_ok
         assert "authentication bypass verified" in reason
@@ -567,6 +582,15 @@ class TestPositiveAndNegativeRegressions:
             ),
         )
         state.steps.extend([baseline_step, probe_step])
+        secret = "semantic_proof_end_to_end_secret_32bytes"
+        token = _signed_hs256_token({"userId": 1, "role": "admin"}, secret)
+        probe_step.output = (
+            'HTTP/1.1 200 OK\n\n'
+            f'{{"authentication": {{"token": "{token}"}}}}'
+        )
+        state.target_trust_config = {
+            "http://127.0.0.1:3000/rest/user/login": {"secret": secret}
+        }
 
         # 1. Validation result facts creates confirmed auth fact
         facts = validation_result_facts(
