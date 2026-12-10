@@ -196,6 +196,23 @@ class TestJWTVerification:
         assert not ok_c
         assert "cryptographic verification failed" in reason_c
 
+    def test_untrusted_jwt_cannot_be_accepted_as_authenticated_proof(self):
+        """A plausible signature is not proof without a trusted key."""
+        token = _make_jwt(
+            {"alg": "HS256", "typ": "JWT"},
+            {"sub": "admin", "userId": 1},
+            secret="untrusted_secret_padding_min32bytes",
+        )
+        ok, reason, _ = verify_jwt_token(token)
+        assert not ok
+        assert "missing verification key" in reason
+
+        structural_ok, structural_reason, _ = verify_jwt_token(
+            token, require_valid_signature=False,
+        )
+        assert structural_ok
+        assert structural_reason == "structurally valid JWT; signature not cryptographically verified"
+
     def test_target_trust_config_resolved_from_state(self):
         """Cryptographic verification automatically resolves trust config from MissionState."""
         state = MissionState(goal="auth test", target="http://127.0.0.1:3000")
@@ -385,7 +402,13 @@ class TestAuthenticationDifferentialProvenance:
         )
         state.steps.append(step_base)
 
-        valid_jwt = _make_jwt({"alg": "HS256"}, {"sub": "admin", "userId": 1}, secret="any_secret")
+        trusted_secret = "trusted_differential_secret_min_32_bytes"
+        state.target_trust_config = {
+            "http://127.0.0.1:3000/rest/user/login": {"secret": trusted_secret}
+        }
+        valid_jwt = _make_jwt(
+            {"alg": "HS256"}, {"sub": "admin", "userId": 1}, secret=trusted_secret,
+        )
         tested_output = f'HTTP/1.1 200 OK\n\n{{"token": "{valid_jwt}"}}'
 
         is_ok, reason, token = verify_auth_bypass_behavior(

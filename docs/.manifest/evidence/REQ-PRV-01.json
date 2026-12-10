@@ -2,17 +2,17 @@
   "requirement_id": "REQ-PRV-01",
   "verification_level": "unit",
   "verification_command": "python3 -m pytest backend/tests/test_report_validity.py",
-  "executed_at": "2026-12-08T11:13:59.502681+00:00",
-  "source_revision": "1755301050128a7a754b951fae22d3a68cc065ad",
+  "executed_at": "2026-12-10T19:24:45.304000+00:00",
+  "source_revision": "f759e7a432d93356bb65dda6398078d9b73aef0b",
   "source_fingerprints": {
-    "backend/app/nexus/validation.py": "9a56b79a234c3e9be95965700abd1dd22a2392b768c091ebb9c15115dbd81183"
+    "backend/app/nexus/validation.py": "ac72807b38261b5ecaa61a499348cce0dc204834160bf19d6345a02f3d143ce5"
   },
-  "duration_sec": 11.224,
+  "duration_sec": 19.18,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 5,
   "assertions_verified": true,
-  "output_summary": "@app.on_event(\"shutdown\") | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================== 5 passed, 11 warnings in 0.26s ========================",
+  "output_summary": "@app.on_event(\"shutdown\") | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html | ======================== 5 passed, 11 warnings in 0.38s ========================",
   "environment": {
     "os": "Linux",
     "python": "3.13"

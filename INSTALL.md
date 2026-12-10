@@ -28,9 +28,9 @@ cd AegisCore
 #         builds the React UI, creates .env with SECRET_KEY, and runs DB migrations.
 bash install.sh
 
-# Step 3: Set your admin login password (12+ chars with letters & digits)
+# Step 3: Securely set your admin login password (12+ chars with letters & digits)
 #         This also provisions Default Organization & Default Workspace so all 43 domains load.
-python3 seed_admin.py "MyStrongPass123"
+python3 seed_admin.py
 
 # Step 4: Start AegisCore
 python3 backend/run.py
@@ -70,7 +70,7 @@ Restart the backend after editing `.env`.
 There is no in-app web form for resetting the `admin` login password; run:
 
 ```bash
-python3 seed_admin.py "NewStrongPass123"
+python3 seed_admin.py
 ```
 
 > **Note:** Check `.env` before restarting. If `DEFAULT_ADMIN_PASSWORD` is defined in `.env`, the backend will overwrite `admin`'s password on startup with that value. Remove `DEFAULT_ADMIN_PASSWORD` from `.env` (or keep both in sync).
@@ -78,7 +78,7 @@ python3 seed_admin.py "NewStrongPass123"
 ### D. Where Are All 43 Security Domains?
 All modules appear in the **Left Sidebar** automatically when an organization and workspace are selected.
 If you ever see **`ORG: NONE · WS: NONE`** and only **`Enterprise Overview`** in the sidebar:
-- Run `python3 seed_admin.py "MyStrongPass123"` (or restart the backend with the latest code)
+- Run `python3 seed_admin.py` (or restart the backend with the latest code)
 - Refresh Firefox (`Ctrl + Shift + R`), log out, and log back in.
 
 ---
@@ -88,10 +88,10 @@ If you ever see **`ORG: NONE · WS: NONE`** and only **`Enterprise Overview`** i
 Run this single line inside your `AegisCore` directory (safe in both Bash and Kali Zsh):
 
 ```bash
-cd ~/AegisCore && git pull origin main && (cd cyberai-frontend && npm run build) && (cd backend && python3 -m alembic upgrade head) && python3 seed_admin.py "MyStrongPass123" && (test -f /etc/systemd/system/cyberai.service && sudo systemctl restart cyberai || AEGISCORE_REPLACE_PORT_OWNER=true python3 backend/run.py)
+cd ~/AegisCore && git pull origin main && (cd cyberai-frontend && npm run build) && (cd backend && python3 -m alembic upgrade head) && python3 seed_admin.py && (test -f /etc/systemd/system/cyberai.service && sudo systemctl restart cyberai || python3 backend/run.py)
 ```
 
-> **Why `AEGISCORE_REPLACE_PORT_OWNER=true`?** If an older AegisCore process is still listening on port `8005`, `backend/run.py` safely refuses to collide unless you explicitly stop the old process or pass `AEGISCORE_REPLACE_PORT_OWNER=true`.
+> If port `8005` is already in use, stop the owning process before starting AegisCore. The legacy `AEGISCORE_REPLACE_PORT_OWNER=true` escape hatch is deliberately excluded from normal setup: it may stop only a same-user AegisCore development server and refuses to touch any other process.
 
 ---
 
@@ -125,7 +125,7 @@ Only needed if you want live hot-reload while editing Python or React code:
 cp cyberai.env.example .env && chmod 600 .env
 pip3 install -r requirements.txt --break-system-packages
 cd backend && python3 -m alembic upgrade head && cd ..
-python3 seed_admin.py "MyStrongPass123"
+python3 seed_admin.py
 cd backend && python3 run.py
 
 # Terminal 2 — Vite Dev Server (port 5173 -> proxies to 8005)

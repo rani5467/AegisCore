@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Seed the database with an initial admin user.
-Usage: python3 seed_admin.py <strong-password>
 
-A password argument is REQUIRED — the weak default is no longer allowed.
+Usage:
+    python3 seed_admin.py                 # securely prompt on a terminal
+    printf '%s' "$PASSWORD" | python3 seed_admin.py --password-stdin
+
+Passwords are intentionally never accepted as command-line arguments: process
+listings and shell history can expose them.
 """
+import argparse
+import getpass
 import sys
 import os
 
@@ -22,11 +28,32 @@ from app.db import models
 from app.db.bootstrap import ensure_default_admin_tenant
 from app.core import security
 
+def _read_password() -> str:
+    parser = argparse.ArgumentParser(description="Create or reset the local admin account.")
+    parser.add_argument(
+        "--password-stdin",
+        action="store_true",
+        help="read one password from standard input (for non-interactive automation)",
+    )
+    args = parser.parse_args()
+
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+        if not password:
+            parser.error("--password-stdin requires one non-empty line on standard input")
+        return password
+
+    if not sys.stdin.isatty():
+        parser.error("use --password-stdin for non-interactive use; passwords are not accepted as arguments")
+    password = getpass.getpass("Admin password: ")
+    confirmation = getpass.getpass("Confirm admin password: ")
+    if password != confirmation:
+        parser.error("password confirmation does not match")
+    return password
+
+
 def main():
-    if len(sys.argv) < 2:
-        print("ERROR: a strong password argument is required: python3 seed_admin.py <password>", file=sys.stderr)
-        sys.exit(1)
-    password = sys.argv[1]
+    password = _read_password()
     if len(password) < 12 or not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
         print("ERROR: password must be >= 12 chars and contain letters and digits", file=sys.stderr)
         sys.exit(1)
@@ -49,7 +76,7 @@ def main():
         db.add(target_admin)
         db.commit()
         db.refresh(target_admin)
-        print(f"Admin user created with password: {password}")
+        print(f"Admin user created: {target_admin.username}")
     if ensure_default_admin_tenant(db, target_admin, force=True):
         print("Default Organization & Default Workspace provisioned for admin.")
     else:

@@ -484,7 +484,11 @@ def verify_jwt_token(
     6. Applicable claims: Valid non-empty claims with identity/subject assertion.
        Validates issuer (iss), audience (aud), expiration (exp), and not-before (nbf).
     7. Fail-closed trust resolution:
-       - Failure to resolve trusted key configuration never falls back to decoding-only.
+       - Cryptographic verification requires a trusted verification key by
+         default; a well-formed token is never treated as authenticated proof.
+       - Callers performing a non-proof, structural inspection must explicitly
+         set ``require_valid_signature=False``.  That opt-out does not attest
+         that the signature is genuine.
        - Genuine tokens signed with configured algorithm and key remain accepted.
 
     Returns:
@@ -852,7 +856,11 @@ def verify_jwt_token(
             return False, f"premature JWT: token not valid before {nbf_val} (current time {now}, clock skew leeway {nbf_leeway}s)", None
 
     # 9. Cryptographic signature verification & fail-closed enforcement
-    req_sig = bool(require_valid_signature or cfg.get("require_signature") or resolved_key is not None or cfg)
+    # A proof validator must not silently turn an unknown JWT into an
+    # authenticated credential merely because it has a plausible signature
+    # segment.  Structural inspection is available only via an explicit opt-out
+    # for reconnaissance callers that do not use its result as proof.
+    req_sig = require_valid_signature is not False
     if req_sig:
         if resolved_key is None:
             return False, "cryptographic verification failed: target trust configuration missing verification key", None
@@ -934,6 +942,8 @@ def verify_jwt_token(
         elif len(sig_bytes) < 16:
             return False, "malformed JWT: signature length is insufficient for cryptographic verification", None
 
+    if not req_sig:
+        return True, "structurally valid JWT; signature not cryptographically verified", payload
     return True, "valid JWT", payload
 
 

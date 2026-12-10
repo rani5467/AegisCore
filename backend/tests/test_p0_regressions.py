@@ -36,12 +36,12 @@ def test_register_forces_analyst_role():
     assert 'role=req.role' not in src, "client-supplied role must be dropped"
 
 
-def test_seed_admin_requires_password():
+def test_seed_admin_requires_secure_input_mode_when_non_interactive():
     import subprocess
     proc = subprocess.run(
         [sys.executable, str(_ROOT_DIR / "seed_admin.py")],
         capture_output=True, text=True, cwd=str(_ROOT_DIR))
-    assert proc.returncode == 1, "seed_admin without a password must exit(1)"
+    assert proc.returncode == 2, "seed_admin must reject non-interactive password prompts"
     assert "password" in (proc.stderr or "").lower()
 
 
@@ -248,8 +248,8 @@ def test_seed_admin_provisions_user_and_default_tenant(tmp_path):
     env["DATABASE_URL"] = f"sqlite:///{db_file}"
     env["SECRET_KEY"] = "test-secret-key-at-least-32-characters-long"
     proc = subprocess.run(
-        [sys.executable, str(_ROOT_DIR / "seed_admin.py"), "StrongPass123!"],
-        capture_output=True, text=True, cwd=str(_ROOT_DIR), env=env,
+        [sys.executable, str(_ROOT_DIR / "seed_admin.py"), "--password-stdin"],
+        input="StrongPass123!\n", capture_output=True, text=True, cwd=str(_ROOT_DIR), env=env,
     )
     assert proc.returncode == 0, proc.stderr
 
@@ -388,5 +388,4 @@ def test_dashboard_report_routes_have_no_duplicate_prefix():
     assert "/api/v1/dashboard/report/generate" in paths
     assert "/api/v1/dashboard/report/generate-pdf" in paths
     assert "/api/v1/dashboard/dashboard/report/generate" not in paths
-
 

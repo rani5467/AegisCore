@@ -2,18 +2,18 @@
   "requirement_id": "REQ-RES-01",
   "verification_level": "unit",
   "verification_command": "python3 -m unittest backend/tests/test_usq3_docker_failure.py backend/tests/test_p0_service_process_gate.py",
-  "executed_at": "2026-12-08T11:13:59.502681+00:00",
-  "source_revision": "1755301050128a7a754b951fae22d3a68cc065ad",
+  "executed_at": "2026-12-10T19:24:45.304000+00:00",
+  "source_revision": "f759e7a432d93356bb65dda6398078d9b73aef0b",
   "source_fingerprints": {
     "backend/app/services/container_runner.py": "2345a755072b0787ce138dcc39da85086f23bfd5534f16b2ed6371488b29a511",
     "backend/app/services/kali.py": "31632affe13829187172e380864808e986750704242bfd3848e9b7ac73ca9d7b"
   },
-  "duration_sec": 1.39,
+  "duration_sec": 1.192,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 4,
   "assertions_verified": true,
-  "output_summary": "Ran 4 tests in 0.809s | OK | <sys>:0: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f337be84040>",
+  "output_summary": "Ran 4 tests in 0.682s | OK | <sys>:0: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f6e80924040>",
   "environment": {
     "os": "Linux",
     "python": "3.13"

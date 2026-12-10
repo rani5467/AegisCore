@@ -34,9 +34,41 @@ def _port_is_available(host: str, port: int) -> bool:
 
 
 def _replace_port_owner(port: int) -> None:
-    """Explicit opt-in compatibility escape hatch for local development."""
-    subprocess.run(["fuser", "-k", f"{port}/tcp"], check=False, timeout=5)
-    time.sleep(1.0)
+    """Stop only a same-user AegisCore development process on ``port``.
+
+    This legacy escape hatch must never terminate an unrelated process merely
+    because it happens to use the development port.
+    """
+    result = subprocess.run(
+        ["fuser", f"{port}/tcp"], check=False, timeout=5,
+        capture_output=True, text=True,
+    )
+    pids = {token for token in result.stdout.split() if token.isdigit()}
+    current_uid = os.getuid()
+    stopped = 0
+    for pid in pids:
+        proc_dir = f"/proc/{pid}"
+        try:
+            if os.stat(proc_dir).st_uid != current_uid:
+                continue
+            with open(f"{proc_dir}/cmdline", "rb") as proc_file:
+                command = proc_file.read().replace(b"\0", b" ").decode("utf-8", "replace")
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue
+        if "backend/run.py" not in command and "uvicorn app.main:app" not in command:
+            continue
+        try:
+            os.kill(int(pid), 15)
+            stopped += 1
+        except ProcessLookupError:
+            continue
+    if stopped:
+        time.sleep(1.0)
+    if not _port_is_available("127.0.0.1", port):
+        raise RuntimeError(
+            f"port {port} is owned by a process that is not an AegisCore development server; "
+            "stop it manually before starting AegisCore"
+        )
 
 if __name__ == "__main__":
     print(f"""
@@ -50,7 +82,11 @@ if __name__ == "__main__":
         if os.environ.get("AEGISCORE_REPLACE_PORT_OWNER", "").lower() in {"1", "true", "yes"}:
             logging.getLogger(__name__).warning(
                 "Replacing the process using port %d because AEGISCORE_REPLACE_PORT_OWNER is enabled.", PORT)
-            _replace_port_owner(PORT)
+            try:
+                _replace_port_owner(PORT)
+            except RuntimeError as exc:
+                print(f"AegisCore did not start: {exc}", file=sys.stderr)
+                raise SystemExit(1) from exc
         else:
             print(
                 f"AegisCore did not start: port {PORT} is already in use. "

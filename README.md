@@ -47,8 +47,9 @@ git clone https://github.com/rani5467/AegisCore.git
 cd AegisCore
 bash install.sh
 
-# 2. Set your admin password (12+ chars, letters + numbers) & create Default Org/Workspace
-python3 seed_admin.py "MyStrongPass123"
+# 2. Securely set your admin password (12+ chars, letters + numbers)
+#    (the prompt does not echo it or put it in shell history)
+python3 seed_admin.py
 
 # 3. Start AegisCore (backend + web UI on port 8005)
 python3 backend/run.py
@@ -59,7 +60,7 @@ Open **`http://127.0.0.1:8005`** in your browser and sign in with **`admin`** an
 - **All 43 Security Domains:** Expand automatically in the **left sidebar** once **`Default Organization`** and **`Default Workspace`** are active in the top bar (`seed_admin.py` and startup create these for you automatically).
 - **Updating an existing install:**
   ```bash
-  cd ~/AegisCore && git pull origin main && (cd cyberai-frontend && npm run build) && (cd backend && python3 -m alembic upgrade head) && python3 seed_admin.py "MyStrongPass123" && AEGISCORE_REPLACE_PORT_OWNER=true python3 backend/run.py
+  cd ~/AegisCore && git pull origin main && (cd cyberai-frontend && npm run build) && (cd backend && python3 -m alembic upgrade head) && python3 seed_admin.py && python3 backend/run.py
   ```
 
 ### Option 2 — Docker Compose (Production Stack)
@@ -146,8 +147,8 @@ AegisCore's OWASP Juice Shop evaluation harness ([`backend/benchmarks/run_benchm
 
 | Mode | Command | What It Measures |
 | :--- | :--- | :--- |
-| **`deterministic`** *(default)* | `cd backend && python3 -m benchmarks.run_benchmark --missions M1 --mode deterministic` | Exercises real `exec_gate` tool calls, headless DOM-XSS probes (`browser_observe`), surface/evidence pipelines, and HMAC validator proofs using canned plans (`FakeClient`). Recorded as `planner_mode: "deterministic_canned_plan"`. |
-| **`live`** | `cd backend && python3 -m benchmarks.run_benchmark --missions M1 --mode live` | Runs unscripted autonomous LLM planning and reflection via `ProviderRouter` against `http://127.0.0.1:3000/`, writing separate `_live_result.json` metrics (`planner_mode: "autonomous_llm"`). |
+| **`deterministic`** *(default)* | `cd backend && python3 -m benchmarks.run_benchmark --missions M1 --mode deterministic` | Pipeline regression only: exercises canned plans through `FakeClient`. It is not a measure of autonomous discovery. |
+| **`live`** | `cd backend && python3 -m benchmarks.run_benchmark --missions M1 --mode live` | Unscripted autonomous LLM planning and reflection via `ProviderRouter` against `http://127.0.0.1:3000/`. This is the only mode suitable for reporting autonomy metrics. No live benchmark score is currently published. |
 
 ---
 
@@ -172,7 +173,7 @@ AegisCore's OWASP Juice Shop evaluation harness ([`backend/benchmarks/run_benchm
 - **Fail-Closed Defaults:** Production mode (`AEGISCORE_ENV=production`) halts startup without an explicit high-entropy `SECRET_KEY`; `HITL_APPROVAL_REQUIRED` stays enabled unless explicitly overridden in isolated dev mode.
 - **Automated Verification (`scripts/living_doc.py` & `scripts/build_acceptance_registry.py`):**
   - `check-pr --strict`: verifies manifest consistency, documentation link integrity, critical controls, and acceptance evidence hashes across `12,789` files, `286` FastAPI routes, and `232` test suites.
-  - `registry --strict` & `release-gate --target single-node --strict`: validates all `27` registered acceptance requirements (`21` verified, `single_node` **GO**).
+  - `registry --strict` & `release-gate --target single-node --strict`: validates all `27` registered acceptance requirements: `19` verified, `4` accepted limitations, `2` partially verified, and `2` clustered-only blockers. The single-node **GO** is limited to its 15 blocking controls; see [`docs/RELEASE_ACCEPTANCE_REPORT.md`](docs/RELEASE_ACCEPTANCE_REPORT.md).
   - Continuous Gitleaks secret scanning on pushes, PRs, and scheduled runs.
 
 ---

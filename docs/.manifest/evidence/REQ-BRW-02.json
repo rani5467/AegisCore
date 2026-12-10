@@ -2,17 +2,17 @@
   "requirement_id": "REQ-BRW-02",
   "verification_level": "unit",
   "verification_command": "python3 -m unittest backend/tests/test_usq4_containment_regression.py",
-  "executed_at": "2026-12-08T11:13:59.502681+00:00",
-  "source_revision": "1755301050128a7a754b951fae22d3a68cc065ad",
+  "executed_at": "2026-12-10T19:24:45.304000+00:00",
+  "source_revision": "f759e7a432d93356bb65dda6398078d9b73aef0b",
   "source_fingerprints": {
     "backend/app/services/browser_agent.py": "850bf3747ea21793a228519a4d410df585555649fb2e71343d37b232c47b352b"
   },
-  "duration_sec": 1.279,
+  "duration_sec": 2.841,
   "exit_code": 0,
   "status": "PASSED",
   "test_count": 5,
   "assertions_verified": true,
-  "output_summary": "Ran 5 tests in 0.801s | OK | <sys>:0: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f32b5bcbc40>",
+  "output_summary": "Ran 5 tests in 1.809s | OK | <sys>:0: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f60fdddfc40>",
   "environment": {
     "os": "Linux",
     "python": "3.13"

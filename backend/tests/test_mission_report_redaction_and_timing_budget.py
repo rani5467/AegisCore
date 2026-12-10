@@ -12,6 +12,10 @@ Verifies:
 import pytest
 import time
 import asyncio
+import base64
+import hashlib
+import hmac
+import json
 from unittest.mock import patch, AsyncMock
 from app.core.secret_redaction import (
     redact_all_credentials,
@@ -497,11 +501,21 @@ class TestAuthBypassProbeDifferentialValidation:
             output="HTTP/1.1 401 Unauthorized\nInvalid email or password."
         )
         
-        sample_jwt = (
-            "eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9."
-            "eyJkYXRhIjp7ImlkIjoxLCJ1c2VybmFtZSI6IiIsImVtYWlsIjoiYWRtaW5AanVpY2Utc2gub3AiLCJyb2xlIjoiYWRtaW4ifSwiYmlkIjoxLCJpYXQiOjE3OTE4MjI5NjV9."
-            "c2lnbmF0dXJlX2Zvcl90ZXN0aW5nX2F1dGhfcHJvdmVuYW5jZV8yMDI2"
-        )
+        secret = "trusted_auth_bypass_test_secret_32bytes"
+        header = base64.urlsafe_b64encode(
+            json.dumps({"typ": "JWT", "alg": "HS256"}, separators=(",", ":")).encode()
+        ).rstrip(b"=").decode()
+        payload = base64.urlsafe_b64encode(
+            json.dumps({"data": {"id": 1, "username": "admin", "role": "admin"}}, separators=(",", ":")).encode()
+        ).rstrip(b"=").decode()
+        signing_input = f"{header}.{payload}".encode()
+        signature = base64.urlsafe_b64encode(
+            hmac.new(secret.encode(), signing_input, hashlib.sha256).digest()
+        ).rstrip(b"=").decode()
+        sample_jwt = f"{header}.{payload}.{signature}"
+        state.target_trust_config = {
+            "http://127.0.0.1:3000/rest/user/login": {"secret": secret}
+        }
         step_bypass = MissionStep(
             id=2, description="validation: web_authentication on http://127.0.0.1:3000/rest/user/login",
             tool="local_http_fetch",
@@ -709,4 +723,3 @@ class TestAuthBypassProbeDifferentialValidation:
         assert "e15" in f.evidence_refs
         assert "e11" in f.validation_evidence_refs
         assert "e15" in f.validation_evidence_refs
-
