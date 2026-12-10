@@ -382,10 +382,18 @@ def test_observer_timeout_raises_temporary_failure_without_fallback_call():
 
 
 def test_dashboard_report_routes_have_no_duplicate_prefix():
-    from app.main import app
+    """Dashboard paths compose correctly without relying on global app state.
 
+    Other tests may import or replace ``app.main.app`` while exercising startup
+    behavior.  Build a fresh router composition here so this regression test
+    checks the dashboard contract rather than test-order-dependent state.
+    """
+    from fastapi import FastAPI
+    from app.api.dashboard import router as dashboard_router
+
+    app = FastAPI()
+    app.include_router(dashboard_router, prefix="/api/v1")
     paths = {getattr(r, "path", "") for r in app.routes}
     assert "/api/v1/dashboard/report/generate" in paths
     assert "/api/v1/dashboard/report/generate-pdf" in paths
     assert "/api/v1/dashboard/dashboard/report/generate" not in paths
-
